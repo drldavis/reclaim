@@ -49,7 +49,9 @@ Reclaim's competitive angle — a focused, lower-cost app built specifically for
 | Large Shop | $650/month | |
 
 - **Rating:** ~4.5/5 across Capterra, G2 ([Capterra](https://www.capterra.com/p/160202/Encircle/reviews/), [G2](https://www.g2.com/products/encircle/reviews))
-- **Complaints:** Syncing delays, "unnecessarily complicated" for field training, no technician scheduling, can't upload estimates — users explicitly note needing a second tool to fill gaps
+- **Important caveat on ratings:** Aggregate scores likely skew toward project managers and office staff who interact with the platform at a higher level. A Capterra review from May 2024 explicitly notes that the platform is "still slightly more confusing for technicians with limited training." Firsthand accounts from restoration operators corroborate this — field workers with limited software experience struggle to adopt it consistently even on well-designed platforms. This gap doesn't show up in aggregate review scores.
+- **Complaints:** Syncing delays, no technician scheduling, can't upload estimates — users explicitly note needing a second tool to fill gaps
+- **The "scope as bloat" problem:** For a small shop whose core need is simple, reliable field documentation, paying $270/month for capabilities they'll never use is its own form of bloat. Encircle's breadth is a liability for narrow buyers, not a feature.
 - **Critical gap:** Documentation-only scope means customers need to buy and manage 2–3 tools in parallel
 
 ---
@@ -183,11 +185,13 @@ Sources: [Job-Dox](https://job-dox.com/2024/08/20/restoration-management-tools/)
 
 ### What needs refinement
 
-**Encircle is not the right primary comparison target.** Encircle is already perceived as easy to use (4.5/5 ratings), and it is priced modestly ($270/month entry). Positioning as "smaller and simpler than Encircle" risks appearing *less capable*, not more accessible.
+**The Encircle comparison is valid — but the mechanism matters.** Encircle's 4.5/5 aggregate rating gives the impression of a universally well-regarded tool, but that rating doesn't capture the field technician experience. Reviews that note confusion "for technicians with limited training" reflect a real adoption gap that isn't visible in summary scores. The ease-of-use advantage is real; it just needs to be framed around the specific user who matters most: the tech in the field, not the PM in the office.
 
-More importantly: Encircle is a documentation-only tool. If Reclaim covers the full job lifecycle — from field documentation through submission packets — then the real differentiator against Encircle is *scope*, not simplicity. Encircle users are paying $270–$650/month *and still* need separate tools for everything else.
+**Narrow scope is a feature, not a weakness.** Encircle's feature set is broader than what a small fire/water/mold shop actually needs. Paying $270/month for capabilities that don't apply to your work is a real cost — not just financially, but in UI complexity and onboarding overhead. Reclaim's deliberate narrowness means less to learn, less to ignore, and a lower price point.
 
-**The true bloat targets are DASH and Jonas** — aging, expensive, over-engineered for small shops, with genuinely poor user sentiment.
+**The scope gap is still the most powerful differentiator against Encircle.** Encircle is documentation-only. Reclaim handles the full job lifecycle — field documentation through insurance submission packets — without requiring 2–3 additional tools alongside it.
+
+**The true enterprise bloat targets are DASH and Jonas** — aging, expensive, over-engineered for small shops, with genuinely poor user sentiment.
 
 ---
 
@@ -200,7 +204,7 @@ The data supports a sharper angle than the original:
 Key points to hit:
 - **Against DASH:** "Half the cost, built this decade, doesn't crash in the field."
 - **Against Jonas:** "No $20,000 implementation fee. No construction industry overhead you'll never use."
-- **Against Encircle:** "Encircle handles documentation. We handle the whole job — and you don't need three other subscriptions alongside it."
+- **Against Encircle:** "Encircle is powerful — if you're a PM reviewing reports from the office. If you're a tech in the field with limited training, it's more than you need and more than you'll consistently use. Reclaim is built for the field first, covers the full job lifecycle, and costs less."
 - **Against the status quo (multi-tool stacks):** "Stop managing four apps. Do the whole job in one."
 
 ---
