@@ -9,25 +9,15 @@
 ```mermaid
 flowchart LR
   A(Login View) --> B(Jobs View)
-  B --Create Job-->C(Create Job View)
+  B --Create Job--> C(Create Job View)
   C -.-> D[Enter Job Details]
-  C -- Add Room --> E(New Room View)
-  E -- Add Item --> F(Select Item Component)
-  E -- Add Item --> H(Select Item Component)
-  E -- Add Item --> I(Select Item Component)
-  C -- Add Room --> G(New Room View)
-  G -- Add Item --> J(Select Item Component)
-  G -- Add Item --> K(Select Item Component)
-  G -- Add Item --> L(Select Item Component)
-  C --> B
-  E --> C
-  G --> C
-  F --> E
-  H --> E
-  I --> E
-  J --> G
-  K --> G
-  L --> G
+  C --Submit--> E(Job Detail View)
+  E --Add Room--> F(New Room View)
+  F -.-> G[Name Room]
+  F --Add Item--> H(Select Item Sheet)
+  H --> F
+  F --Confirm--> E
+  E --> B
 ```
 
 ---
@@ -49,12 +39,17 @@ flowchart LR
 
 1. From Jobs list → tap "Create Job"
 2. Land on Create Job View
-3. Enter job details `[? fields TBD — e.g. property address, client name, date]`
-4. Add rooms (repeatable):
+3. Enter job details (insured name, property address, date of loss, insurance info, adjuster info)
+4. Tap "Create" → job is saved → land on Job Detail View
+5. Add rooms (repeatable):
    - Tap "Add Room" → New Room View opens
-   - Add items to the room (repeatable): tap "Add Item" → Select Item Component
-5. Tap "Create" (or equivalent confirm action)
-6. Return to Jobs list
+   - Name the room (e.g. "Kitchen", "Master Bath")
+   - Add items (repeatable): tap "Add Item" → Select Item sheet opens → pick item → sheet closes
+   - Tap "Confirm" → room and its items are saved → return to Job Detail View
+6. Repeat step 5 for each room
+7. Return to Jobs list when done
+
+> Rooms can be added to any existing job at any time — this flow is the same whether setting up a new job or returning to add rooms later.
 
 ---
 

@@ -259,18 +259,21 @@ app/
     ├── _layout.tsx               # Auth guard + Clerk session provider
     ├── index.tsx                 # Jobs list (home)
     └── jobs/
-        ├── new.tsx               # Create job form (includes room + item selection)
+        ├── new.tsx               # Create job form (job details only — step 1)
         └── [id]/
-            ├── index.tsx         # Job detail (rooms list)
+            ├── index.tsx         # Job detail (rooms list + job header) — also the post-creation hub
             ├── edit.tsx          # Edit job fields
             └── rooms/
+                ├── new.tsx       # Add room + pick items (bottom sheet item picker)
                 └── [roomId].tsx  # Room view (items + inline quantity editing)
 ```
 
+**Creation flow:** `new.tsx` → `POST /jobs` → redirect to `[id]/index.tsx`. Rooms are added from the job detail screen at any time — during initial setup or on return visits.
+
 **State management boundaries:**
 - **TanStack Query** — all server state: job lists, job detail, line items
-- **Zustand** — ephemeral UI state: multi-step form progress, modal visibility
-- **React Hook Form** — all form state (job creation, job editing)
+- **Zustand** — ephemeral UI state: modal/sheet visibility
+- **React Hook Form** — all form state (job creation, job editing, room creation)
 
 ---
 

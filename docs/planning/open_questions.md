@@ -20,7 +20,7 @@ The number of rooms varies per job — rooms are added during job creation and e
 
 *Suggestion:* The Job record has a `rooms` JSONB array (each room has an `id` and a `name`). Rooms can be added when creating or editing a job. Room IDs in `rooms` are referenced by the `quantities` JSONB field on `line_items`.
 
-*Decision:* Rooms are stored as a JSONB array on `jobs.rooms`. Room IDs in that array are used as keys in `line_items.quantities`.
+*Decision:* Rooms are stored as a JSONB array on `jobs.rooms`. Room IDs in that array are used as keys in `line_items.quantities`. Rooms are added from the Job Detail screen — both immediately after job creation and on any return visit. Adding a room navigates to a New Room View where the user names the room and picks items before saving.
 
 ---
 
@@ -68,6 +68,26 @@ The tech stack doc flags this as "pick one early."
 *Suggestion:* Two: `staging` and `prod`. Developers run the database locally via Docker Compose; staging is the shared integration environment. A separate dev environment per developer is overkill for MVP.
 
 *Decision:* Dev and Prod
+
+---
+
+## Mobile App
+
+**Q9: What is the job creation flow?**
+
+*Decision:* Two-phase. Phase 1: fill out job details form → `POST /jobs` → redirect to Job Detail screen. The job exists in the DB after phase 1. Phase 2: add rooms from the Job Detail screen (same screen used for all return visits). This ensures no progress is lost if a tech is interrupted mid-setup.
+
+**Q10: How is room creation structured?**
+
+*Decision:* New Room View is a pushed route (`/jobs/[id]/rooms/new`). The user names the room and picks items (via a bottom sheet item picker) before confirming. On confirm: `PATCH /jobs/{id}` (add room to `rooms` JSONB array) + `POST /jobs/{id}/line-items` per selected item. Back without confirming discards the in-progress room.
+
+**Q11: Is the item picker a screen or a component?**
+
+*Decision:* A bottom sheet component rendered inside the New Room View — not a separate route. Avoids back-navigation complexity of a pushed route.
+
+**Q12: What state management is used for the multi-step creation flow?**
+
+*Decision:* No Zustand draft needed. The job is saved to the DB after step 1, so the DB is the source of truth. Zustand is used only for ephemeral UI state (sheet visibility). React Hook Form handles all form state.
 
 ---
 
