@@ -7,34 +7,16 @@
 ## 1. Architecture Overview
 
 ```
-┌─────────────────────────────────────────────────────────────┐
-│                        Mobile App                           │
-│               React Native (Expo Managed)                   │
-│         Expo Router · TanStack Query · Zustand              │
-└────────────────────────┬────────────────────────────────────┘
-                         │ HTTPS / REST
-                         ▼
-┌─────────────────────────────────────────────────────────────┐
-│                      Go REST API                            │
-│                   Railway (prod/dev)                        │
-│          Clerk JWT validation on every request              │
-└────┬────────────────┬──────────────────┬────────────────────┘
-     │                │                  │
-     ▼                ▼                  ▼
-┌─────────┐   ┌──────────────┐   ┌─────────────────┐
-│Postgres │   │Cloudflare R2 │   │   Gotenberg     │
-│(Railway)│   │(photos, PDFs)│   │(Railway sidecar)│
-└─────────┘   └──────────────┘   └─────────────────┘
-                         ▲
-                         │ presigned PUT (direct upload)
-                    Mobile App
+Mobile App (React Native/Expo)
+    ↓ HTTPS/REST
+Go REST API (Railway)
+    ↓
+PostgreSQL (Railway)
 ```
 
 **Service responsibilities:**
-- **Go API** — business logic, auth enforcement, data access, PDF orchestration
+- **Go API** — business logic, auth enforcement, data access
 - **PostgreSQL** — source of truth for all structured data
-- **Cloudflare R2** — binary storage (photos, generated PDFs); client uploads photos directly via presigned URLs
-- **Gotenberg** — stateless HTML→PDF conversion; called only by the API, never by the client
 - **Clerk** — identity, session management, org/tenant membership
 
 ---
@@ -89,13 +71,8 @@ CREATE TABLE jobs (
   adjuster_name      TEXT,
   adjuster_phone     TEXT,
 
-  -- [TBD Q6: rooms stored as a jsonb array of {id, name} objects]
+  -- [Q2: rooms stored as a jsonb array of {id, name} objects]
   rooms              JSONB NOT NULL DEFAULT '[]',
-
-  -- [TBD Q5: work authorization checkboxes]
-  work_auth_signed        BOOLEAN NOT NULL DEFAULT FALSE,
-  health_disclosure_signed BOOLEAN NOT NULL DEFAULT FALSE,
-  early_equip_removal     BOOLEAN NOT NULL DEFAULT FALSE,
 
   created_at         TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at         TIMESTAMPTZ NOT NULL DEFAULT NOW()
@@ -105,73 +82,22 @@ CREATE INDEX ON jobs(tenant_id);
 CREATE INDEX ON jobs(status);
 ```
 
-### tasks
+### line_items
 ```sql
-CREATE TABLE tasks (
-  id             UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  job_id         UUID NOT NULL REFERENCES jobs(id),
-  created_by     UUID NOT NULL REFERENCES users(id),
-
-  -- [TBD Q2/Q3: task type enum to be finalized]
-  task_type      TEXT NOT NULL,
-  description    TEXT,
-  location       TEXT,
-
-  signed_off_by  UUID REFERENCES users(id),
-  signed_off_at  TIMESTAMPTZ,
-
-  created_at     TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  updated_at     TIMESTAMPTZ NOT NULL DEFAULT NOW()
+CREATE TABLE line_items (
+  id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  job_id      UUID NOT NULL REFERENCES jobs(id),
+  item_name   TEXT NOT NULL,
+  quantities  JSONB NOT NULL DEFAULT '{}',
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
-CREATE INDEX ON tasks(job_id);
+CREATE INDEX ON line_items(job_id);
+CREATE UNIQUE INDEX ON line_items(job_id, item_name);
 ```
 
-### photos
-```sql
-CREATE TABLE photos (
-  id             UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  task_id        UUID NOT NULL REFERENCES tasks(id),
-  uploaded_by    UUID NOT NULL REFERENCES users(id),
-  r2_object_key  TEXT NOT NULL,
-  confirmed      BOOLEAN NOT NULL DEFAULT FALSE,
-  created_at     TIMESTAMPTZ NOT NULL DEFAULT NOW()
-);
-
-CREATE INDEX ON photos(task_id);
-```
-
-### documents
-Document form data is stored as JSONB. Each document type has a known schema (see Section 6). This avoids a separate table per document type while keeping queries simple for MVP.
-
-```sql
-CREATE TABLE documents (
-  id             UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  job_id         UUID NOT NULL REFERENCES jobs(id),
-  created_by     UUID NOT NULL REFERENCES users(id),
-  doc_type       TEXT NOT NULL
-                   CHECK (doc_type IN ('daily_log', 'demo_sheet', 'moisture_point', 'equipment_log')),
-  data           JSONB NOT NULL DEFAULT '{}',
-  created_at     TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  updated_at     TIMESTAMPTZ NOT NULL DEFAULT NOW()
-);
-
-CREATE INDEX ON documents(job_id);
-CREATE INDEX ON documents(doc_type);
-```
-
-### submission_packets
-```sql
-CREATE TABLE submission_packets (
-  id             UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  job_id         UUID NOT NULL REFERENCES jobs(id),
-  generated_by   UUID NOT NULL REFERENCES users(id),
-  r2_object_key  TEXT NOT NULL,
-  generated_at   TIMESTAMPTZ NOT NULL DEFAULT NOW()
-);
-
-CREATE INDEX ON submission_packets(job_id);
-```
+`quantities` is a JSONB map of `{room_id: quantity_string}` where room IDs reference the `rooms` JSONB array on the job. For job-level items (PPE, haul debris, etc.) that are not room-specific, the sentinel key `"job"` is used. Example: `{"room-uuid-1": "24 SF", "room-uuid-2": "12 LF"}`. Job-level example: `{"job": "3"}`.
 
 ---
 
@@ -184,39 +110,16 @@ All endpoints require a valid Clerk JWT. The API extracts `org_id` from the JWT 
 |--------|------|-------------|
 | `GET` | `/jobs` | List jobs for the tenant. Offset-based pagination (`limit`, `offset` query params). |
 | `POST` | `/jobs` | Create a new job. |
-| `GET` | `/jobs/{id}` | Get job detail (includes tasks, documents, packets). |
+| `GET` | `/jobs/{id}` | Get job detail. |
 | `PATCH` | `/jobs/{id}` | Update job fields. |
 
-### Tasks
+### Line Items
 | Method | Path | Description |
 |--------|------|-------------|
-| `POST` | `/jobs/{id}/tasks` | Add a task to a job. |
-| `GET` | `/jobs/{id}/tasks` | List tasks for a job. |
-| `GET` | `/tasks/{id}` | Get task detail (includes photos). |
-| `PATCH` | `/tasks/{id}` | Update task fields. Blocked if signed off. |
-| `POST` | `/tasks/{id}/sign-off` | Sign off on a task. Records user + timestamp. |
-| `DELETE` | `/tasks/{id}/sign-off` | Revoke sign-off. [TBD Q9: confirm this is allowed] |
-
-### Photos
-| Method | Path | Description |
-|--------|------|-------------|
-| `POST` | `/tasks/{id}/photos` | Request a presigned upload URL. Returns `{photo_id, upload_url}`. |
-| `POST` | `/photos/{id}/confirm` | Mark photo upload as complete after client finishes PUT to R2. |
-| `DELETE` | `/photos/{id}` | Delete a photo. Blocked if parent task is signed off. |
-
-### Documents
-| Method | Path | Description |
-|--------|------|-------------|
-| `POST` | `/jobs/{id}/documents` | Create a document of a given type. |
-| `GET` | `/jobs/{id}/documents` | List documents for a job. |
-| `GET` | `/documents/{id}` | Get document detail. |
-| `PATCH` | `/documents/{id}` | Update document data. |
-
-### Submission Packets
-| Method | Path | Description |
-|--------|------|-------------|
-| `POST` | `/jobs/{id}/generate-packet` | Trigger PDF generation. Async — returns `202 Accepted` with a packet ID. [TBD Q8: warn vs block on unsigned tasks] |
-| `GET` | `/packets/{id}` | Get packet status and presigned download URL once ready. |
+| `GET` | `/jobs/{id}/line-items` | List all line items for a job |
+| `POST` | `/jobs/{id}/line-items` | Create a line item with item_name and initial quantities |
+| `PATCH` | `/line-items/{id}` | Update quantities (shallow JSONB merge) |
+| `DELETE` | `/line-items/{id}` | Delete a line item |
 
 ---
 
@@ -238,130 +141,109 @@ Client                    API                      Clerk
 
 Every handler receives a `RequestContext` that includes the resolved `tenantID` and `userID`. No handler performs its own auth check — this is enforced by middleware.
 
-### 4b. Photo Upload
-
-```
-Client                         API                    R2
-  │                             │                      │
-  │── POST /tasks/{id}/photos ──▶│                      │
-  │                             │── INSERT photo row   │
-  │                             │   (confirmed=false)  │
-  │◀── { photo_id, upload_url } │                      │
-  │                             │                      │
-  │── PUT upload_url (binary) ───────────────────────▶│
-  │◀── 200 OK ─────────────────────────────────────── │
-  │                             │                      │
-  │── POST /photos/{id}/confirm ▶│                      │
-  │                             │── UPDATE confirmed=true
-  │◀── 200 OK ──────────────────│                      │
-```
-
-Photos with `confirmed=false` older than 24 hours can be cleaned up in a background job (post-MVP). For MVP, only confirmed photos are included in packet generation and task detail responses.
-
-### 4c. Packet Generation
-
-```
-Client              API                  Postgres    Gotenberg      R2
-  │                  │                      │            │           │
-  │── POST /jobs/{id}/generate-packet ──────│            │           │
-  │                  │── Query full job ───▶│            │           │
-  │                  │◀─ job + tasks +      │            │           │
-  │                  │   photos + docs      │            │           │
-  │◀── 202 { id } ──│                      │            │           │
-  │                  │── Render HTML templates           │           │
-  │                  │── POST HTML ──────────────────▶  │           │
-  │                  │◀─ PDF bytes ──────────────────── │           │
-  │                  │── PUT PDF ──────────────────────────────────▶│
-  │                  │── INSERT submission_packet        │           │
-  │                  │                      │            │           │
-  │── GET /packets/{id} ────────────────────│            │           │
-  │◀── { status, download_url } ───────────│            │           │
-```
-
-Packet generation is synchronous for MVP (the `202` is aspirational scaffolding — the endpoint can block and return the packet ID on completion until job sizes warrant async). Gotenberg runs as a sidecar on Railway, not exposed externally.
-
 ---
 
-## 5. Document Data Schemas (JSONB)
+## 5. Line Item Schema
 
-These are the expected shapes stored in `documents.data`. All fields are optional at save time — documents can be partially filled.
+The `quantities` JSONB field stores a map of room ID to quantity string:
 
-### Daily Log
 ```json
-{
-  "what_happened": "string",
-  "humidity_readings": [
-    {
-      "date": "YYYY-MM-DD",
-      "location": "affected_area | unaffected_area | outdoors | dehu_one | dehu_two | ac_unit",
-      "rh": "number",
-      "temp": "number",
-      "gpp": "number"
-    }
-  ],
-  "daily_notes": [
-    {
-      "date": "YYYY-MM-DD",
-      "tech_count": "number",
-      "after_hours": "boolean",
-      "activity": "string",
-      "start_time": "string",
-      "end_time": "string",
-      "customer_initials": "string"
-    }
-  ]
-}
+{ "room-uuid-1": "24 SF", "room-uuid-2": "12 LF" }
 ```
 
-### Demo Sheet
-```json
-{
-  "line_items": [
-    {
-      "item_name": "string",
-      "rooms": [
-        { "room_id": "uuid", "quantity": "string" }
-      ]
-    }
-  ]
-}
-```
-`room_id` references the job's `rooms` JSONB array.
+Room IDs reference the `rooms` JSONB array on the job. Quantity strings are free-form text (e.g., "24 SF", "12 LF", "AH"). For job-level items not tied to a specific room, the sentinel key `"job"` is used: `{"job": "3"}`.
 
-### Moisture Point
-```json
-{
-  "points": [
-    {
-      "label": "string",
-      "readings": [
-        {
-          "date": "YYYY-MM-DD",
-          "material": "DW | C | PI | PN | PB | SPW | PW | CO | B",
-          "moisture_pct": "number"
-        }
-      ]
-    }
-  ]
-}
-```
+### Pre-defined Item List
 
-### Equipment Log
-```json
-{
-  "equipment": [
-    {
-      "type": "AM | Dehu | H | Duct | AX",
-      "room": "string",
-      "date_set": "YYYY-MM-DD",
-      "date_picked_up": "YYYY-MM-DD",
-      "daily_checks": [
-        { "date": "YYYY-MM-DD", "checked": "boolean" }
-      ]
-    }
-  ]
-}
-```
+The mobile app ships with the following hardcoded list of line items available for selection. `item_name` stores these strings exactly.
+
+| # | Item Name |
+|---|-----------|
+| 1 | Contents Manipulation |
+| 2 | Water Extraction |
+| 3 | Plastic Protection/Cover Contents - SF |
+| 4 | Containment Plastic - SF |
+| 5 | Zippers |
+| 6 | Detach Door |
+| 7 | Floor Protection |
+| 8 | Block Furniture |
+| 9 | Temporary Decon Chamber # |
+| 10 | Refrigerator |
+| 11 | Washing Machine |
+| 12 | Dryer |
+| 13 | Dishwasher |
+| 14 | Stove |
+| 15 | Garbage Disposal |
+| 16 | Detach Water Softener or RO |
+| 17 | Lift Carpet for Drying - SF |
+| 18 | Tear Out Carpet - SF |
+| 19 | Tear Out Carpet Pad - SF |
+| 20 | Tear Out Tack Strip - LF |
+| 21 | Tear Out Laminate/Floating Floor - SF |
+| 22 | Tear Out Wood Floor - SF |
+| 23 | Tear Out Tile - SF |
+| 24 | Tear Out Vinyl - SF |
+| 25 | Tear Out Subfloor |
+| 26 | Tear Out Drywall up to 2' High - LF |
+| 27 | Tear Out Drywall up to 4' High - LF |
+| 28 | Tear Out Drywall - SF |
+| 29 | Tear Out Plaster - SF |
+| 30 | Tear Out Paneling/Plywood - SF |
+| 31 | Tear Out Insulation |
+| 32 | Baseboard - LF |
+| 33 | Tear Out Trim / Door Casing - LF |
+| 34 | Detach Upper Cabinets - LF |
+| 35 | Detach Lower Cabinets - LF |
+| 36 | Detach Full Height Cabinets - LF |
+| 37 | Detach Lowers & Prop Countertops - LF |
+| 38 | Detach Countertop - Granite/Solid Surface - SF |
+| 39 | Detach Countertop - Tile - SF |
+| 40 | Detach Countertop Laminate - LF |
+| 41 | Detach Backsplash - LF |
+| 42 | Tear Out Toe Kick - LF |
+| 43 | Detach Vanity Lower Cab/Single Unit - LF |
+| 44 | Detach Vanity Counter Top |
+| 45 | Detach Sink - Single (remove from counter) |
+| 46 | Detach Sink - Double (remove from counter) |
+| 47 | Detach Sink - Pedestal |
+| 48 | Tear Out Surround |
+| 49 | Tear Out Surround - Fiberglass (1 Piece) |
+| 50 | Tear Out Tile Shower (walls + floor) - SF |
+| 51 | Tear Out Shower Pan - Fiberglass |
+| 52 | Tear Out Shower Pan - Concrete - SF |
+| 53 | Tear Out Tub |
+| 54 | Shower Door(s) |
+| 55 | Shower Enclosure (ex. Glass wall/half wall) - SF |
+| 56 | Shower/Tub - Spout/Head/Handle |
+| 57 | Detach Mirror - SF |
+| 58 | Detach Supply Line |
+| 59 | Detach P-Trap |
+| 60 | Angle Stop - Cap/Replace |
+| 61 | Cap Plumbing Line # |
+| 62 | Toilet |
+| 63 | Water Heater |
+| 64 | Install Temp Sink |
+| 65 | Temp Sink - Detach/Reset |
+| 66 | HVAC |
+| 67 | Mask Vents |
+| 68 | Cat 1/2 Cleaning |
+| 69 | HEPA Vacuuming - HR |
+| 70 | Apply Antimicrobial - SF |
+| 71 | Cat 3 Cleaning |
+| 72 | HEPA Vacuuming - SF |
+| 73 | Apply Antimicrobial - SF (Cat 3) |
+| 74 | Clean/Sanitize Surface/Pre - SF |
+| 75 | Clean/Sanitize Surface/Post - SF |
+| 76 | Clean Studs Heavy - SF |
+| 77 | Sealing/Encapsulation/Wire Brush |
+| 78 | PPE - Suit Per Job # |
+| 79 | PPE - Respirator Per Job # |
+| 80 | PPE - 2 Pack Cartridge # |
+| 81 | Haul Debris - # Truck Loads |
+| 82 | HEPA Vac Filter |
+| 83 | Air Scrubber HEPA Filter |
+
+Items 78–83 are job-level (not room-specific). The app uses the `"job"` sentinel key for these in the `quantities` map.
 
 ---
 
@@ -376,25 +258,19 @@ app/
 └── (app)/
     ├── _layout.tsx               # Auth guard + Clerk session provider
     ├── index.tsx                 # Jobs list (home)
-    ├── jobs/
-    │   ├── new.tsx               # Create job form
-    │   └── [id]/
-    │       ├── index.tsx         # Job detail (tasks + documents + generate packet)
-    │       ├── edit.tsx          # Edit job fields
-    │       ├── tasks/
-    │       │   ├── new.tsx       # Add task form + camera
-    │       │   └── [taskId].tsx  # Task detail (photos + sign-off)
-    │       └── documents/
-    │           ├── new.tsx       # Document type picker
-    │           └── [docId].tsx   # Document form (type-specific)
-    └── packets/
-        └── [id].tsx              # Packet status + view/share
+    └── jobs/
+        ├── new.tsx               # Create job form (includes room + item selection)
+        └── [id]/
+            ├── index.tsx         # Job detail (rooms list)
+            ├── edit.tsx          # Edit job fields
+            └── rooms/
+                └── [roomId].tsx  # Room view (items + inline quantity editing)
 ```
 
 **State management boundaries:**
-- **TanStack Query** — all server state: job lists, job detail, tasks, documents, packet status
-- **Zustand** — ephemeral UI state: camera flow, multi-step form progress, modal visibility
-- **React Hook Form** — all form state (job creation, task creation, document forms)
+- **TanStack Query** — all server state: job lists, job detail, line items
+- **Zustand** — ephemeral UI state: multi-step form progress, modal visibility
+- **React Hook Form** — all form state (job creation, job editing)
 
 ---
 
@@ -407,17 +283,14 @@ app/
 | `dev` | Developer integration | Shared dev DB; developers run API locally against this DB |
 | `prod` | Production | Isolated; no developer access to data |
 
-Local development uses Docker Compose for Postgres and Gotenberg. A `.env.local` file points the local API at the dev R2 bucket and dev Clerk instance.
+Local development uses Docker Compose for Postgres. A `.env.local` file points the local API at the dev Clerk instance.
 
 ### Services per Environment (Railway)
 
 | Service | Type |
 |---------|------|
 | Go API | Railway service (Docker) |
-| Gotenberg | Railway service (Docker, internal only) |
 | PostgreSQL | Railway managed plugin |
-
-Gotenberg is not exposed via a public port. The API communicates with it over Railway's internal network using the service's private hostname.
 
 ### Migrations
 
@@ -432,35 +305,15 @@ golang-migrate. Migrations live in `db/migrations/` as numbered SQL files (`0000
 
 ---
 
-## 8. PDF Template Strategy
-
-HTML templates live in `internal/templates/` and are embedded into the Go binary via `//go:embed`. The API renders them with Go's `html/template` package before POSTing the rendered HTML to Gotenberg.
-
-One template per document type, plus a cover page template and a task-photos template:
-
-```
-internal/templates/
-├── cover_page.html
-├── daily_log.html
-├── demo_sheet.html
-├── moisture_point.html
-├── equipment_log.html
-└── task_photos.html
-```
-
-Gotenberg receives a single HTML payload (all sections concatenated with page-break CSS) and returns one PDF.
-
----
-
-## 9. Deferred / Out of Scope
+## 8. Deferred / Out of Scope
 
 These are intentionally excluded from this spec and should not influence MVP implementation decisions:
 
-- Offline mode
+- PDF generation / submission packets
+- Photo capture
+- Task sign-off
 - Role-based access control
 - Web app
-- Email / portal delivery of packets
-- Custom form builder
-- Signature pad (using text-based approval for MVP — see Q11)
+- Offline mode
+- Custom line item configuration
 - Push notifications (infrastructure is in place via Expo, but no use case in MVP)
-- Background job queue (packet generation is synchronous for MVP)

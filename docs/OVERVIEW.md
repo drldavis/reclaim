@@ -2,7 +2,7 @@
 
 ## Purpose
 
-A mobile-first SaaS application for water disaster cleanup companies. Field techs use it on-site to document jobs — filling out industry-standard forms, capturing photo evidence per task, and assembling everything into a submission packet for insurance companies.
+A mobile-first SaaS application for water disaster cleanup companies. Field techs use it on-site to document jobs — filling out the Demo Sheet to record demolition work performed at a property.
 
 ---
 
@@ -15,7 +15,7 @@ A mobile-first SaaS application for water disaster cleanup companies. Field tech
 
 ## Multi-Tenancy
 
-Each cleanup company is an isolated tenant. Company A cannot access Company B's data. A company account contains its own users, jobs, and documents.
+Each cleanup company is an isolated tenant. Company A cannot access Company B's data. A company account contains its own users, jobs, and line items.
 
 ---
 
@@ -24,20 +24,12 @@ Each cleanup company is an isolated tenant. Company A cannot access Company B's 
 ### 1. Jobs
 - A job represents a single cleanup engagement at a property
 - Any user can create a job
-- A job holds all associated tasks and documents
+- A job holds associated line items and room information
 
-### 2. Tasks (Line Items)
-- Techs add tasks to a job on-site as work is discovered
-- Each task requires at least one photo as evidence
-- Task details (fields beyond photo) TBD
-
-### 3. Documents
-- Pre-built form templates filled out on-site via mobile
-- Forms are static (same fields every time)
-
-### 4. Submission Packet
-- Bundles all job documents and task photos into a deliverable
-- Format and delivery mechanism TBD
+### 2. Rooms & Line Items
+- A job has one or more rooms, added during job creation
+- Field techs select pre-defined demolition items per room via an item picker
+- Item quantities are entered inline per room and can be edited at any time from the Room view
 
 ---
 
@@ -45,9 +37,8 @@ Each cleanup company is an isolated tenant. Company A cannot access Company B's 
 
 - Role-based access control
 - Web application
-- Offline mode
+- PDF generation / submission packet delivery (deferred post-MVP)
 - Regulatory compliance / data retention policies
-- Submission packet delivery (email, portal integrations, etc.)
 - Custom form builder
 
 ---
@@ -59,11 +50,14 @@ Each cleanup company is an isolated tenant. Company A cannot access Company B's 
 
 ## Tech Stack
 
-- TBD
+- Mobile: React Native (Expo managed workflow)
+- API: Go / REST, deployed on Railway
+- Database: PostgreSQL (Railway managed)
+- Auth: Clerk
+- Migrations: golang-migrate
 
 ---
 
 ## Open Questions
 
-1. Where do photos go? How are they linked to tasks and jobs?
-2. Do PM sign-offs on completed work items need to appear as a drawn/typed signature in the PDF, or is "Approved by [Name] on [Date]" sufficient for insurance companies?
+See `open_questions.md` for all open questions and decisions.

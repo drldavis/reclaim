@@ -1,4 +1,4 @@
-# Plan: Task 9 — CI/CD (GitHub Actions)
+# Plan: Task 7 — CI/CD (GitHub Actions)
 
 ## Context
 The repo has a working Go API and Expo mobile app. This task introduces two GitHub Actions workflows to automate quality gates and deployment. `ci.yml` runs on every PR and branch push to catch test and lint failures early. `deploy.yml` runs on merge to `main` and handles the full prod deployment sequence: run migrations against the prod DB, then deploy the Go API to Railway.

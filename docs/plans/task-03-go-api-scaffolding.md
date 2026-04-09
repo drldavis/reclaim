@@ -1,7 +1,7 @@
 # Plan: Task 3 — Go API Scaffolding
 
 ## Context
-Tasks 1 and 2 established local dev tooling and Railway infrastructure. The repo currently has a placeholder `cmd/api/main.go` (empty `main()`), a `db/migrations/` directory, and no Go module. This task wires up the real API skeleton: `go mod init`, the full internal package layout, a `chi` router, Clerk JWT middleware, a `/health` endpoint, structured logging via `log/slog`, graceful shutdown, and a multi-stage `Dockerfile`. The store layer (sqlc) and real DB upserts land in task 5; the middleware will stub those calls with TODOs.
+Tasks 1 and 2 established local dev tooling and Railway infrastructure. The repo currently has a placeholder `cmd/api/main.go` (empty `main()`), a `db/migrations/` directory, and no Go module. This task wires up the real API skeleton: `go mod init`, the full internal package layout, an Echo router, Clerk JWT middleware, a `/health` endpoint, structured logging via `log/slog`, graceful shutdown, and a multi-stage `Dockerfile`. The store layer (sqlc) and real DB upserts land in task 5; the middleware will stub those calls with TODOs.
 
 ---
 
@@ -37,19 +37,17 @@ internal/
   handler/          health.go
   service/          (placeholder — populated in later tasks)
   store/            (placeholder — populated in task 5)
-  pdf/              (placeholder — populated in task 8)
-  templates/        (placeholder — populated in task 8)
 db/
   migrations/       (already exists)
   queries/          (placeholder — populated in task 5)
 Dockerfile
 ```
 
-For directories that have no real code yet (`service/`, `store/`, `pdf/`, `templates/`, `db/queries/`), add a `doc.go` with just a `package` declaration so the directory is tracked by git and the intent is clear:
+For directories that have no real code yet (`service/`, `store/`, `db/queries/`), add a `doc.go` with just a `package` declaration so the directory is tracked by git and the intent is clear:
 
 ```go
 // Package service contains business logic for the Reclaim API.
-// Populated in task 5+.
+// Populated in later tasks.
 package service
 ```
 
@@ -64,12 +62,9 @@ package service
 **Key types:**
 
 ```go
-// contextKey is an unexported type for context keys to avoid collisions.
-type contextKey string
-
 const (
-    ContextKeyTenantID contextKey = "tenantID"
-    ContextKeyUserID   contextKey = "userID"
+    ContextKeyTenantID = "tenantID"
+    ContextKeyUserID   = "userID"
 )
 
 // TenantIDFromCtx retrieves the resolved tenant UUID from the Echo context.
@@ -93,7 +88,7 @@ func Auth(next echo.HandlerFunc) echo.HandlerFunc
 3. Extract `claims.Subject` (Clerk user ID) and `claims.ActiveOrganizationID` (Clerk org ID).
 4. `// TODO(task-5): upsert user and tenant records via store; for now, pass Clerk IDs directly.`
 5. Set `tenantID = orgID` (or `sub` if org is empty) and `userID = sub` as placeholders until the DB layer exists.
-6. Attach to Echo context via `c.Set(string(ContextKeyTenantID), tenantID)` and `c.Set(string(ContextKeyUserID), userID)`, then call `next(c)`.
+6. Attach to Echo context via `c.Set(ContextKeyTenantID, tenantID)` and `c.Set(ContextKeyUserID, userID)`, then call `next(c)`.
 
 Echo's default error handler serializes `*echo.HTTPError` to JSON automatically — no custom `writeUnauthorized` helper needed.
 
@@ -121,7 +116,7 @@ Replace the placeholder with the real entry point.
 **Responsibilities:**
 - Load `.env.local` via `godotenv` (dev only — Railway injects vars directly in prod; `godotenv.Load` is a no-op when the file doesn't exist if called with `godotenv.Load(".env.local")` — wrap in an `os.IsNotExist` check or use `godotenv.Overload` only in dev)
 - Call `clerk.SetKey(os.Getenv("CLERK_SECRET_KEY"))` to initialize the Clerk SDK
-- Build the `chi` router
+- Build the Echo router
 - Mount routes (see below)
 - Start Echo on the port from `PORT` env var (Railway sets this; default to `8080` locally)
 - Listen for `SIGTERM`/`SIGINT` and call `e.Shutdown(ctx)` with a 10-second deadline
@@ -133,7 +128,30 @@ e := echo.New()
 e.HideBanner = true
 
 // Global middleware
-e.Use(echomiddleware.Logger())
+e.Use(echomiddleware.RequestLoggerWithConfig(echomiddleware.RequestLoggerConfig{
+    LogStatus:    true,
+    LogMethod:    true,
+    LogURI:       true,
+    LogLatency:   true,
+    LogRequestID: true,
+    LogError:     true,
+    HandleError:  true,
+    LogValuesFunc: func(c echo.Context, v echomiddleware.RequestLoggerValues) error {
+        level := slog.LevelInfo
+        if v.Error != nil {
+            level = slog.LevelError
+        }
+        slog.LogAttrs(c.Request().Context(), level, "request",
+            slog.String("method", v.Method),
+            slog.String("uri", v.URI),
+            slog.Int("status", v.Status),
+            slog.Duration("latency", v.Latency),
+            slog.String("request_id", v.RequestID),
+            slog.Any("error", v.Error),
+        )
+        return nil
+    },
+}))
 e.Use(echomiddleware.Recover())
 
 // Unprotected routes

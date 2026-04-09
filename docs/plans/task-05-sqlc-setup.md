@@ -101,138 +101,42 @@ OFFSET $3;
 
 Uses offset pagination: callers pass `limit` and `offset` directly. This is simpler to implement and debug than cursor-based pagination, and appropriate for the scale of this application (a restoration company won't have thousands of active jobs).
 
-### `db/queries/tasks.sql`
+### `db/queries/line_items.sql`
 
 ```sql
--- name: InsertTask :one
-INSERT INTO tasks (job_id, created_by, task_type, description, location)
-VALUES ($1, $2, $3, $4, $5)
-RETURNING *;
-
--- name: GetTask :one
-SELECT * FROM tasks
-WHERE id = $1;
-
--- name: ListTasksByJob :many
-SELECT * FROM tasks
-WHERE job_id = $1
-ORDER BY created_at ASC;
-
--- name: UpdateTask :one
-UPDATE tasks
-SET
-  task_type   = COALESCE($2, task_type),
-  description = COALESCE($2, description),
-  location    = COALESCE($3, location),
-  updated_at  = NOW()
-WHERE id = $1
-RETURNING *;
-
--- name: SetTaskSignOff :one
-UPDATE tasks
-SET
-  signed_off_by = $2,
-  signed_off_at = NOW(),
-  updated_at    = NOW()
-WHERE id = $1
-RETURNING *;
-
--- name: ClearTaskSignOff :one
-UPDATE tasks
-SET
-  signed_off_by = NULL,
-  signed_off_at = NULL,
-  updated_at    = NOW()
-WHERE id = $1
-RETURNING *;
-```
-
-`UpdateTask` uses `COALESCE` so that a `NULL` parameter leaves the existing value in place — this supports partial updates without requiring a fetch-then-write pattern. The sign-off queries are separate from the general update to make the intent explicit and to avoid accidentally overwriting sign-off state during a normal field update.
-
-Note: the `UpdateTask` query above is illustrative; the actual parameter numbering must be corrected when all updateable fields are finalized. sqlc will catch parameter mismatches at generation time.
-
-### `db/queries/photos.sql`
-
-```sql
--- name: InsertPhoto :one
-INSERT INTO photos (task_id, uploaded_by, r2_object_key)
+-- name: InsertLineItem :one
+INSERT INTO line_items (job_id, item_name, quantities)
 VALUES ($1, $2, $3)
 RETURNING *;
 
--- name: ConfirmPhoto :exec
-UPDATE photos SET confirmed = true WHERE id = $1;
-
--- name: DeletePhoto :exec
-DELETE FROM photos WHERE id = $1;
-
--- name: GetPhotoWithTenantScope :one
-SELECT p.*, t.signed_off_at, j.tenant_id
-FROM photos p
-JOIN tasks t ON t.id = p.task_id
-JOIN jobs j ON j.id = t.job_id
-WHERE p.id = $1;
-
--- name: ListConfirmedPhotosByTask :many
-SELECT * FROM photos
-WHERE task_id = $1 AND confirmed = true
-ORDER BY created_at ASC;
-```
-
-`ConfirmPhoto` is `:exec` (no return needed — the service only needs to know it succeeded). `GetPhotoWithTenantScope` provides everything the service needs for confirm/delete authorization checks — task sign-off state and tenant ID — in a single round trip. Only confirmed photos are returned from the list query.
-
-### `db/queries/documents.sql`
-
-```sql
--- name: InsertDocument :one
-INSERT INTO documents (job_id, created_by, doc_type, data)
-VALUES ($1, $2, $3, $4)
-RETURNING *;
-
--- name: GetDocument :one
-SELECT d.*
-FROM documents d
-JOIN jobs j ON j.id = d.job_id
-WHERE d.id = $1
+-- name: GetLineItem :one
+SELECT li.*
+FROM line_items li
+JOIN jobs j ON j.id = li.job_id
+WHERE li.id = $1
   AND j.tenant_id = $2;
 
--- name: ListDocumentsByJob :many
-SELECT d.*
-FROM documents d
-JOIN jobs j ON j.id = d.job_id
-WHERE d.job_id = $1
+-- name: ListLineItemsByJob :many
+SELECT li.*
+FROM line_items li
+JOIN jobs j ON j.id = li.job_id
+WHERE li.job_id = $1
   AND j.tenant_id = $2
-ORDER BY d.created_at ASC;
+ORDER BY li.created_at ASC;
 
--- name: UpdateDocumentData :one
-UPDATE documents
+-- name: UpdateLineItemQuantities :one
+UPDATE line_items
 SET
-  data       = data || $2::jsonb,
-  updated_at = NOW()
+  quantities = quantities || $2::jsonb,
+  updated_at      = NOW()
 WHERE id = $1
 RETURNING *;
+
+-- name: DeleteLineItem :exec
+DELETE FROM line_items WHERE id = $1;
 ```
 
-`GetDocument` and `ListDocumentsByJob` join through `jobs` to enforce tenant scoping in a single query — no separate authorization round-trip needed in the service layer. `UpdateDocumentData` does not tenant-scope directly; the service calls `GetDocument` first (which does scope), then calls `UpdateDocumentData` only if the get succeeds.
-
-`data || $2::jsonb` is PostgreSQL's JSONB merge operator. It performs a shallow merge: top-level keys in `$2` overwrite keys in the existing `data`, and keys absent from `$2` are preserved. This is the correct behavior for document patching — callers send only the fields they want to change.
-
-### `db/queries/submission_packets.sql`
-
-```sql
--- name: InsertSubmissionPacket :one
-INSERT INTO submission_packets (job_id, generated_by, r2_object_key)
-VALUES ($1, $2, $3)
-RETURNING *;
-
--- name: GetSubmissionPacket :one
-SELECT sp.*
-FROM submission_packets sp
-JOIN jobs j ON j.id = sp.job_id
-WHERE sp.id = $1
-  AND j.tenant_id = $2;
-```
-
-`GetSubmissionPacket` joins through `jobs` to enforce tenant scoping — `submission_packets` has no `tenant_id` column. The handler passes `(packetID, tenantID)` and receives a not-found error if the packet belongs to a different tenant.
+`GetLineItem` and `ListLineItemsByJob` join through `jobs` to enforce tenant scoping in a single query — no separate authorization round-trip needed in the service layer. `UpdateLineItemQuantities` uses the JSONB merge operator (`||`) which performs a shallow merge: room IDs in `$2` overwrite existing entries, and room IDs absent from `$2` are preserved. `DeleteLineItem` is `:exec` (no return needed).
 
 ---
 
@@ -252,7 +156,7 @@ sqlc generate
 Output lands in `internal/store/`:
 - `db.go` — `New(db DBTX) *Queries` constructor and the `DBTX` interface
 - `models.go` — one Go struct per table
-- `*.sql.go` — one file per query file with the typed method implementations
+- `*.sql.go` — one file per query file with the typed method implementations (`tenants.sql.go`, `users.sql.go`, `jobs.sql.go`, `line_items.sql.go`)
 
 ---
 
@@ -324,7 +228,7 @@ func Middleware(q *store.Queries) func(http.Handler) http.Handler {
 ## Verification
 - [ ] `sqlc generate` completes with no errors or warnings
 - [ ] `go build ./...` compiles successfully (including `internal/store/`)
-- [ ] `internal/store/` contains `db.go`, `models.go`, and one `*.sql.go` per query file
+- [ ] `internal/store/` contains `db.go`, `models.go`, and one `*.sql.go` per query file (`tenants.sql.go`, `users.sql.go`, `jobs.sql.go`, `line_items.sql.go`)
 - [ ] Auth middleware calls `q.UpsertTenant` and `q.UpsertUser` and attaches the results to request context
 - [ ] A request with a valid Clerk JWT results in a tenant and user row being inserted (or updated) in the local DB
 - [ ] Running `sqlc generate` a second time produces identical output (idempotent)

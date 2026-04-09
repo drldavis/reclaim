@@ -4,6 +4,34 @@
 
 ---
 
+## Overview
+
+```mermaid
+flowchart LR
+  A(Login View) --> B(Jobs View)
+  B --Create Job-->C(Create Job View)
+  C -.-> D[Enter Job Details]
+  C -- Add Room --> E(New Room View)
+  E -- Add Item --> F(Select Item Component)
+  E -- Add Item --> H(Select Item Component)
+  E -- Add Item --> I(Select Item Component)
+  C -- Add Room --> G(New Room View)
+  G -- Add Item --> J(Select Item Component)
+  G -- Add Item --> K(Select Item Component)
+  G -- Add Item --> L(Select Item Component)
+  C --> B
+  E --> C
+  G --> C
+  F --> E
+  H --> E
+  I --> E
+  J --> G
+  K --> G
+  L --> G
+```
+
+---
+
 ## 1. Authentication
 
 **Actor:** Any user
@@ -19,69 +47,40 @@
 
 **Actor:** Any user
 
-1. From Jobs list → tap "New Job"
-2. Fill in job details `[? fields TBD — e.g. property address, client name, date]`
-3. Tap "Create Job"
-4. Land on Job detail screen (empty — no tasks or documents yet)
+1. From Jobs list → tap "Create Job"
+2. Land on Create Job View
+3. Enter job details `[? fields TBD — e.g. property address, client name, date]`
+4. Add rooms (repeatable):
+   - Tap "Add Room" → New Room View opens
+   - Add items to the room (repeatable): tap "Add Item" → Select Item Component
+5. Tap "Create" (or equivalent confirm action)
+6. Return to Jobs list
 
 ---
 
-## 3. Add a Task to a Job
-
-**Actor:** Field Tech (on-site)
-
-1. From Job detail → tap "Add Task"
-2. Fill in task details `[? fields TBD — e.g. task type, description, location in property]`
-3. Tap "Add Photo"
-4. Camera opens → capture photo → preview
-5. Confirm photo or retake
-6. Optionally tap "Add Another Photo" and repeat
-7. Tap "Save Task"
-8. Return to Job detail — task appears in task list
-
----
-
-## 4. Fill Out a Document
-
-**Actor:** Field Tech (on-site)
-
-1. From Job detail → tap "Add Document"
-2. Select a document template from the list `[? what templates exist — see documents.md]`
-3. Fill in form fields
-4. Tap "Save Document"
-5. Return to Job detail — document appears in document list
-
----
-
-## 5. PM Sign-Off on a Task
-
-**Actor:** Project Manager
-
-1. From Job detail → tap a task to open Task detail
-2. Review task details and photo evidence
-3. Tap "Sign Off"
-4. Confirmation prompt: "Sign off on [task name]?"
-5. Confirm → task marked as signed off with PM name + timestamp
-6. Return to Task detail — sign-off status visible
-
----
-
-## 6. Generate Submission Packet
+## 3. Edit Item Quantity
 
 **Actor:** Any user
 
-1. From Job detail → tap "Generate Packet"
-2. Review summary: tasks included, documents included, sign-off status `[? do all tasks need to be signed off before generating?]`
-3. Tap "Confirm & Generate"
-4. Loading state while backend assembles PDF
-5. Success screen — packet available to view or share `[? delivery mechanism TBD]`
+```mermaid
+flowchart LR
+  A(Jobs View) --> B(Job Detail View)
+  B --> C(Room View)
+  C -.-> D[Edit Item Quantity]
+  C -.-> E[Edit Item Quantity]
+  C -.-> F[Edit Item Quantity]
+  B --> G(Room View)
+  G -.-> H[Edit Item Quantity]
+  G -.-> I[Edit Item Quantity]
+  G -.-> J[Edit Item Quantity]
+  B --> A
+  C --> B
+  G --> B
+```
 
----
+1. From Jobs list → tap a job → Job detail view
+2. Tap a room → Room view (lists items and current quantities)
+3. Tap the quantity field on an item → field becomes editable inline
+4. Enter new quantity
+5. Tap away or confirm → quantity saves automatically
 
-## Open Questions Raised by These Flows
-
-- What fields does a Job have at creation time?
-- What fields does a Task have beyond photos?
-- Does packet generation require all tasks to be signed off, or is it available at any point?
-- Can a task be edited after sign-off, or does sign-off lock it?
-- Can a document be edited after it's been saved?

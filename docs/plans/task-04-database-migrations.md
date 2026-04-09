@@ -1,9 +1,9 @@
 # Plan: Task 4 — Database Migrations
 
 ## Context
-The repo has a `db/migrations/` directory (currently empty) and a Makefile with `migrate-up` / `migrate-down` targets pointing at it. This task writes the initial schema migration and wires up auto-migration on API startup in dev. In prod, migrations will run as a CI pre-deploy step (task 9).
+The repo has a `db/migrations/` directory (currently empty) and a Makefile with `migrate-up` / `migrate-down` targets pointing at it. This task writes the initial schema migration and wires up auto-migration on API startup in dev. In prod, migrations will run as a CI pre-deploy step (task 7).
 
-`tasks.task_type` is `TEXT NOT NULL` for now — the enum values will be added once open questions Q2/Q3 are resolved. All other fields in the schema are considered stable.
+All fields in the schema are considered stable. The `jobs` table includes all currently known fields even though some are TBD — these are additive and safe to include.
 
 ---
 
@@ -30,77 +30,39 @@ CREATE TABLE users (
 CREATE INDEX ON users(tenant_id);
 
 CREATE TABLE jobs (
-  id                        UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  tenant_id                 UUID NOT NULL REFERENCES tenants(id),
-  created_by                UUID NOT NULL REFERENCES users(id),
-  status                    TEXT NOT NULL DEFAULT 'active'
-                              CHECK (status IN ('active', 'completed', 'archived')),
-  insured_name              TEXT,
-  insured_phone             TEXT,
-  insured_email             TEXT,
-  property_address          TEXT,
-  date_of_loss              DATE,
-  date_started              DATE,
-  insurance_company         TEXT,
-  policy_number             TEXT,
-  claim_number              TEXT,
-  adjuster_name             TEXT,
-  adjuster_phone            TEXT,
-  rooms                     JSONB NOT NULL DEFAULT '[]',
-  work_auth_signed          BOOLEAN NOT NULL DEFAULT FALSE,
-  health_disclosure_signed  BOOLEAN NOT NULL DEFAULT FALSE,
-  early_equip_removal       BOOLEAN NOT NULL DEFAULT FALSE,
-  created_at                TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  updated_at                TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  id                 UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  tenant_id          UUID NOT NULL REFERENCES tenants(id),
+  created_by         UUID NOT NULL REFERENCES users(id),
+  status             TEXT NOT NULL DEFAULT 'active'
+                       CHECK (status IN ('active', 'completed', 'archived')),
+  insured_name       TEXT,
+  insured_phone      TEXT,
+  insured_email      TEXT,
+  property_address   TEXT,
+  date_of_loss       DATE,
+  date_started       DATE,
+  insurance_company  TEXT,
+  policy_number      TEXT,
+  claim_number       TEXT,
+  adjuster_name      TEXT,
+  adjuster_phone     TEXT,
+  rooms              JSONB NOT NULL DEFAULT '[]',
+  created_at         TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at         TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 CREATE INDEX ON jobs(tenant_id);
 CREATE INDEX ON jobs(status);
 
-CREATE TABLE tasks (
-  id             UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  job_id         UUID NOT NULL REFERENCES jobs(id),
-  created_by     UUID NOT NULL REFERENCES users(id),
-  task_type      TEXT NOT NULL,
-  description    TEXT,
-  location       TEXT,
-  signed_off_by  UUID REFERENCES users(id),
-  signed_off_at  TIMESTAMPTZ,
-  created_at     TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  updated_at     TIMESTAMPTZ NOT NULL DEFAULT NOW()
+CREATE TABLE line_items (
+  id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  job_id      UUID NOT NULL REFERENCES jobs(id),
+  item_name   TEXT NOT NULL,
+  quantities  JSONB NOT NULL DEFAULT '{}',
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
-CREATE INDEX ON tasks(job_id);
-
-CREATE TABLE photos (
-  id             UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  task_id        UUID NOT NULL REFERENCES tasks(id),
-  uploaded_by    UUID NOT NULL REFERENCES users(id),
-  r2_object_key  TEXT NOT NULL,
-  confirmed      BOOLEAN NOT NULL DEFAULT FALSE,
-  created_at     TIMESTAMPTZ NOT NULL DEFAULT NOW()
-);
-CREATE INDEX ON photos(task_id);
-
-CREATE TABLE documents (
-  id             UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  job_id         UUID NOT NULL REFERENCES jobs(id),
-  created_by     UUID NOT NULL REFERENCES users(id),
-  doc_type       TEXT NOT NULL
-                   CHECK (doc_type IN ('daily_log', 'demo_sheet', 'moisture_point', 'equipment_log')),
-  data           JSONB NOT NULL DEFAULT '{}',
-  created_at     TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  updated_at     TIMESTAMPTZ NOT NULL DEFAULT NOW()
-);
-CREATE INDEX ON documents(job_id);
-CREATE INDEX ON documents(doc_type);
-
-CREATE TABLE submission_packets (
-  id             UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  job_id         UUID NOT NULL REFERENCES jobs(id),
-  generated_by   UUID NOT NULL REFERENCES users(id),
-  r2_object_key  TEXT NOT NULL,
-  generated_at   TIMESTAMPTZ NOT NULL DEFAULT NOW()
-);
-CREATE INDEX ON submission_packets(job_id);
+CREATE INDEX ON line_items(job_id);
+CREATE UNIQUE INDEX ON line_items(job_id, item_name);
 ```
 
 ### `db/migrations/000001_init.down.sql`
@@ -108,10 +70,7 @@ CREATE INDEX ON submission_packets(job_id);
 Drop tables in reverse dependency order so foreign key constraints are never violated. No `CASCADE` needed.
 
 ```sql
-DROP TABLE IF EXISTS submission_packets;
-DROP TABLE IF EXISTS documents;
-DROP TABLE IF EXISTS photos;
-DROP TABLE IF EXISTS tasks;
+DROP TABLE IF EXISTS line_items;
 DROP TABLE IF EXISTS jobs;
 DROP TABLE IF EXISTS users;
 DROP TABLE IF EXISTS tenants;
@@ -180,16 +139,16 @@ func main() {
 Notes:
 - `migrate.ErrNoChange` is not an error — it means the DB is already up to date. This is explicitly handled so re-running is a no-op.
 - `file://db/migrations` is resolved relative to the working directory where the binary runs. In dev (`make dev` from repo root) this resolves correctly.
-- In prod, set `APP_ENV=production` as an environment variable in Railway. Migrations run via CI before deploy (task 9) — the startup call is skipped entirely.
+- In prod, set `APP_ENV=production` as an environment variable in Railway. Migrations run via CI before deploy (task 7) — the startup call is skipped entirely.
 - `github.com/lib/pq` is the Postgres driver for the migrate library; add it with `go get github.com/lib/pq` if not already present. (The main pgx/v5 pool added in task 5 is separate.)
 
 ---
 
 ## Verification
 - [ ] `make migrate-up` applies the migration cleanly against a fresh local DB (no errors)
-- [ ] `psql $DATABASE_URL -c '\dt'` shows all 7 tables: `tenants`, `users`, `jobs`, `tasks`, `photos`, `documents`, `submission_packets`
+- [ ] `psql $DATABASE_URL -c '\dt'` shows all 4 tables: `tenants`, `users`, `jobs`, `line_items`
 - [ ] `make migrate-up` a second time is a no-op (exits 0, no error)
-- [ ] `make migrate-down` rolls back cleanly — all 7 tables are dropped
+- [ ] `make migrate-down` rolls back cleanly — all 4 tables are dropped
 - [ ] `make migrate-up` after a rollback re-applies cleanly
 - [ ] `make dev` starts without errors and logs `migrations applied`
 - [ ] Indexes and constraints match the schema in `tech_spec.md` Section 2 (verify with `\d <table>` in psql)

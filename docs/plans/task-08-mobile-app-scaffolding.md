@@ -1,7 +1,7 @@
-# Plan: Task 10 — Mobile App Scaffolding
+# Plan: Task 8 — Mobile App Scaffolding
 
 ## Context
-The Go API is operational (tasks 3–9). This task bootstraps the mobile client. The app lives in a `mobile/` subdirectory at the repo root to keep Go source and React Native source cleanly separated. The stack is Expo SDK 51+ with managed workflow, Expo Router v3 for file-based routing, Clerk for auth, TanStack Query for server state, Zustand for UI state, and React Hook Form for future form handling. No real API calls are wired beyond a health-check smoke test; placeholder screens stub every route. The goal is a runnable app where auth flow works end-to-end and all route files exist.
+The Go API is operational (tasks 3–7). This task bootstraps the mobile client. The app lives in a `mobile/` subdirectory at the repo root to keep Go source and React Native source cleanly separated. The stack is Expo SDK 51+ with managed workflow, Expo Router v3 for file-based routing, Clerk for auth, TanStack Query for server state, Zustand for UI state, and React Hook Form for future form handling. No real API calls are wired beyond a health-check smoke test; placeholder screens stub every route. The goal is a runnable app where auth flow works end-to-end and all route files exist.
 
 ---
 
@@ -93,19 +93,12 @@ mobile/
 │   └── (app)/
 │       ├── _layout.tsx              # Auth guard + redirect to sign-in
 │       ├── index.tsx                # Jobs list (home) — placeholder
-│       ├── jobs/
-│       │   ├── new.tsx              # Create job form — placeholder
-│       │   └── [id]/
-│       │       ├── index.tsx        # Job detail — placeholder
-│       │       ├── edit.tsx         # Edit job — placeholder
-│       │       ├── tasks/
-│       │       │   ├── new.tsx      # Add task — placeholder
-│       │       │   └── [taskId].tsx # Task detail — placeholder
-│       │       └── documents/
-│       │           ├── new.tsx      # Document type picker — placeholder
-│       │           └── [docId].tsx  # Document form — placeholder
-│       └── packets/
-│           └── [id].tsx             # Packet status — placeholder
+│       └── jobs/
+│           ├── new.tsx              # Create job form — placeholder
+│           └── [id]/
+│               ├── index.tsx        # Job detail — placeholder
+│               ├── edit.tsx         # Edit job — placeholder
+│               └── demo-sheet.tsx   # Demo Sheet grid — placeholder
 └── lib/
     ├── api.ts                       # Typed fetch wrapper with Clerk JWT
     └── store.ts                     # Zustand UI state store
@@ -330,28 +323,23 @@ export function useApiClient() {
 Notes:
 - `useApiClient` is a hook because it calls `useAuth`, so it follows the rules of hooks (must be called at the top level of a component or another hook).
 - Pass the result of `useApiClient()` into your `queryFn` closures — do not call `useApiClient` inside the `queryFn` directly (it won't be a valid hook call context at that point).
-- The health-check usage pattern (see Verification) demonstrates the correct pattern.
 
 ---
 
 ## Step 9 — Zustand Store (`lib/store.ts`)
 
-Initial UI state store. Populated with camera flow and modal state as scaffolding; expanded in later tasks.
+Initial UI state store. Populated with modal visibility and form progress state as scaffolding; expanded in later tasks.
 
 ```ts
 import { create } from 'zustand';
 
 interface UIState {
-  cameraFlowActive: boolean;
   activeModal: string | null;
-  setCameraFlowActive: (active: boolean) => void;
   setActiveModal: (modal: string | null) => void;
 }
 
 export const useUIStore = create<UIState>((set) => ({
-  cameraFlowActive: false,
   activeModal: null,
-  setCameraFlowActive: (active) => set({ cameraFlowActive: active }),
   setActiveModal: (modal) => set({ activeModal: modal }),
 }));
 ```
@@ -383,11 +371,7 @@ Apply the same pattern to all remaining routes:
 | `app/(app)/jobs/new.tsx` | `(app)/jobs/new — Create Job` |
 | `app/(app)/jobs/[id]/index.tsx` | `(app)/jobs/[id] — Job Detail` |
 | `app/(app)/jobs/[id]/edit.tsx` | `(app)/jobs/[id]/edit — Edit Job` |
-| `app/(app)/jobs/[id]/tasks/new.tsx` | `(app)/jobs/[id]/tasks/new — Add Task` |
-| `app/(app)/jobs/[id]/tasks/[taskId].tsx` | `(app)/jobs/[id]/tasks/[taskId] — Task Detail` |
-| `app/(app)/jobs/[id]/documents/new.tsx` | `(app)/jobs/[id]/documents/new — Document Picker` |
-| `app/(app)/jobs/[id]/documents/[docId].tsx` | `(app)/jobs/[id]/documents/[docId] — Document Form` |
-| `app/(app)/packets/[id].tsx` | `(app)/packets/[id] — Packet Status` |
+| `app/(app)/jobs/[id]/demo-sheet.tsx` | `(app)/jobs/[id]/demo-sheet — Demo Sheet` |
 
 ---
 
@@ -431,4 +415,4 @@ export default function JobsListScreen() {
 - [ ] The health-check query on the jobs list screen shows `API status: ok` (requires the Go API to be running locally on `EXPO_PUBLIC_API_URL`)
 - [ ] Network inspector (Expo Dev Tools or Charles) confirms the `Authorization: Bearer <token>` header is present on the `/health` request
 - [ ] `npx expo install --check` reports no SDK version mismatches
-- [ ] `lib/store.ts` Zustand store is importable; `useUIStore.getState()` returns `{ cameraFlowActive: false, activeModal: null }` in a dev console test
+- [ ] `lib/store.ts` Zustand store is importable; `useUIStore.getState()` returns `{ activeModal: null }` in a dev console test
