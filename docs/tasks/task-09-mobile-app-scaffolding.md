@@ -1,7 +1,7 @@
-# Plan: Task 8 — Mobile App Scaffolding
+# Plan: Task 9 — Mobile App Scaffolding
 
 ## Context
-The Go API is operational (tasks 3–7). This task bootstraps the mobile client. The app lives in a `mobile/` subdirectory at the repo root to keep Go source and React Native source cleanly separated. The stack is Expo SDK 51+ with managed workflow, Expo Router v3 for file-based routing, Clerk for auth, TanStack Query for server state, Zustand for UI state, and React Hook Form for future form handling. No real API calls are wired beyond a health-check smoke test; placeholder screens stub every route. The goal is a runnable app where auth flow works end-to-end and all route files exist.
+The Go API is operational (tasks 3–8). This task bootstraps the mobile client. The app lives in a `mobile/` subdirectory at the repo root to keep Go source and React Native source cleanly separated. The stack is Expo SDK 51+ with managed workflow, Expo Router v3 for file-based routing, Clerk for auth, TanStack Query for server state, Zustand for UI state, and React Hook Form for future form handling. No real API calls are wired beyond a health-check smoke test; placeholder screens stub every route. The goal is a runnable app where auth flow works end-to-end and all route files exist.
 
 ---
 
@@ -96,9 +96,11 @@ mobile/
 │       └── jobs/
 │           ├── new.tsx              # Create job form — placeholder
 │           └── [id]/
-│               ├── index.tsx        # Job detail — placeholder
-│               ├── edit.tsx         # Edit job — placeholder
-│               └── demo-sheet.tsx   # Demo Sheet grid — placeholder
+│               ├── index.tsx        # Job detail (rooms list + header) — placeholder
+│               ├── edit.tsx         # Edit job fields — placeholder
+│               └── rooms/
+│                   ├── new.tsx      # Add room + item picker — placeholder
+│                   └── [roomId].tsx # Room view (items + quantities) — placeholder
 └── lib/
     ├── api.ts                       # Typed fetch wrapper with Clerk JWT
     └── store.ts                     # Zustand UI state store
@@ -371,7 +373,8 @@ Apply the same pattern to all remaining routes:
 | `app/(app)/jobs/new.tsx` | `(app)/jobs/new — Create Job` |
 | `app/(app)/jobs/[id]/index.tsx` | `(app)/jobs/[id] — Job Detail` |
 | `app/(app)/jobs/[id]/edit.tsx` | `(app)/jobs/[id]/edit — Edit Job` |
-| `app/(app)/jobs/[id]/demo-sheet.tsx` | `(app)/jobs/[id]/demo-sheet — Demo Sheet` |
+| `app/(app)/jobs/[id]/rooms/new.tsx` | `(app)/jobs/[id]/rooms/new — Add Room` |
+| `app/(app)/jobs/[id]/rooms/[roomId].tsx` | `(app)/jobs/[id]/rooms/[roomId] — Room View` |
 
 ---
 
@@ -411,7 +414,7 @@ export default function JobsListScreen() {
 - [ ] On a simulator/device with no stored session: app loads the sign-in screen at `/(auth)/sign-in`
 - [ ] Signing in with a valid Clerk account transitions to `/(app)/index` (jobs list placeholder)
 - [ ] Signing out (manually clear session or add a temporary sign-out button calling `signOut()` from `useAuth`) redirects back to sign-in
-- [ ] Navigating to every route in the table above renders its placeholder text without crashing
+- [ ] Navigating to every route in the table above (including `rooms/new` and `rooms/[roomId]`) renders its placeholder text without crashing
 - [ ] The health-check query on the jobs list screen shows `API status: ok` (requires the Go API to be running locally on `EXPO_PUBLIC_API_URL`)
 - [ ] Network inspector (Expo Dev Tools or Charles) confirms the `Authorization: Bearer <token>` header is present on the `/health` request
 - [ ] `npx expo install --check` reports no SDK version mismatches

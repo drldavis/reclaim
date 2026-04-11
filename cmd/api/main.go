@@ -1,3 +1,163 @@
 package main
 
-func main() {}
+import (
+	"context"
+	"database/sql"
+	"log/slog"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+
+	"github.com/clerk/clerk-sdk-go/v2"
+	"github.com/drldavis/reclaim/internal/handler"
+	"github.com/drldavis/reclaim/internal/middleware"
+	"github.com/drldavis/reclaim/internal/service"
+	"github.com/drldavis/reclaim/internal/store"
+	"github.com/golang-migrate/migrate/v4"
+	migratepostgres "github.com/golang-migrate/migrate/v4/database/postgres"
+	_ "github.com/golang-migrate/migrate/v4/source/file"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/joho/godotenv"
+	"github.com/labstack/echo/v4"
+	echomiddleware "github.com/labstack/echo/v4/middleware"
+	_ "github.com/lib/pq"
+)
+
+func runMigrations(databaseURL string) {
+	db, err := sql.Open("postgres", databaseURL)
+	if err != nil {
+		slog.Error("failed to open db for migrations", "error", err)
+		os.Exit(1)
+	}
+	defer db.Close()
+
+	driver, err := migratepostgres.WithInstance(db, &migratepostgres.Config{})
+	if err != nil {
+		slog.Error("failed to create migrate driver", "error", err)
+		os.Exit(1)
+	}
+
+	m, err := migrate.NewWithDatabaseInstance(
+		"file://db/migrations",
+		"postgres",
+		driver,
+	)
+	if err != nil {
+		slog.Error("failed to create migrator", "error", err)
+		os.Exit(1)
+	}
+
+	if err := m.Up(); err != nil && err != migrate.ErrNoChange {
+		slog.Error("migration failed", "error", err)
+		os.Exit(1)
+	}
+
+	slog.Info("migrations applied")
+}
+
+func main() {
+	// Load .env.local in dev (no-op if file doesn't exist)
+	if err := godotenv.Load(".env.local"); err != nil && !os.IsNotExist(err) {
+		slog.Warn("could not load .env.local", "error", err)
+	}
+
+	// Initialize Clerk SDK
+	clerk.SetKey(os.Getenv("CLERK_SECRET_KEY"))
+
+	// Set up structured logging
+	logger := slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{
+		Level: slog.LevelInfo,
+	}))
+	slog.SetDefault(logger)
+
+	// Auto-migrate in dev; prod migrations run via CI (task 8)
+	if os.Getenv("APP_ENV") != "production" {
+		runMigrations(os.Getenv("DATABASE_URL"))
+	}
+
+	// Connect database pool
+	ctx := context.Background()
+	pool, err := pgxpool.New(ctx, os.Getenv("DATABASE_URL"))
+	if err != nil {
+		slog.Error("failed to connect to database", "error", err)
+		os.Exit(1)
+	}
+	defer pool.Close()
+
+	queries := store.New(pool)
+
+	e := echo.New()
+	e.HideBanner = true
+
+	// Global middleware
+	e.Use(echomiddleware.RequestLoggerWithConfig(echomiddleware.RequestLoggerConfig{
+		LogStatus:    true,
+		LogMethod:    true,
+		LogURI:       true,
+		LogLatency:   true,
+		LogRequestID: true,
+		LogError:     true,
+		HandleError:  true,
+		LogValuesFunc: func(c echo.Context, v echomiddleware.RequestLoggerValues) error {
+			level := slog.LevelInfo
+			if v.Error != nil {
+				level = slog.LevelError
+			}
+			slog.LogAttrs(c.Request().Context(), level, "request",
+				slog.String("method", v.Method),
+				slog.String("uri", v.URI),
+				slog.Int("status", v.Status),
+				slog.Duration("latency", v.Latency),
+				slog.String("request_id", v.RequestID),
+				slog.Any("error", v.Error),
+			)
+			return nil
+		},
+	}))
+	e.Use(echomiddleware.Recover())
+
+	// Unprotected routes
+	e.GET("/health", handler.Health)
+
+	// Protected routes — everything under /api/v1 requires a valid Clerk JWT
+	api := e.Group("/api/v1")
+	api.Use(middleware.Auth(queries))
+
+	jobHandler := handler.NewJobHandler(service.NewJobService(queries))
+	api.GET("/jobs", jobHandler.List)
+	api.POST("/jobs", jobHandler.Create)
+	api.GET("/jobs/:id", jobHandler.Get)
+	api.PATCH("/jobs/:id", jobHandler.Update)
+
+	lineItemHandler := handler.NewLineItemHandler(service.NewLineItemService(queries))
+	api.GET("/jobs/:id/line-items", lineItemHandler.List)
+	api.POST("/jobs/:id/line-items", lineItemHandler.Create)
+	api.PATCH("/line-items/:id", lineItemHandler.UpdateQuantities)
+	api.DELETE("/line-items/:id", lineItemHandler.Delete)
+
+	port := os.Getenv("PORT")
+	if port == "" {
+		port = "8080"
+	}
+
+	// Start server in a goroutine
+	go func() {
+		slog.Info("starting server", "port", port)
+		if err := e.Start(":" + port); err != nil {
+			slog.Info("server stopped", "reason", err)
+		}
+	}()
+
+	// Graceful shutdown
+	quit := make(chan os.Signal, 1)
+	signal.Notify(quit, syscall.SIGINT, syscall.SIGTERM)
+	<-quit
+
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if err := e.Shutdown(shutdownCtx); err != nil {
+		slog.Error("server shutdown error", "err", err)
+	}
+	slog.Info("server stopped")
+}

@@ -4,27 +4,6 @@
 
 ---
 
-## Route Structure
-
-```
-app/
-├── (auth)/
-│   └── sign-in.tsx
-└── (app)/
-    ├── _layout.tsx
-    ├── index.tsx                    # Jobs list
-    └── jobs/
-        ├── new.tsx                  # Create job (details form only)
-        └── [id]/
-            ├── index.tsx            # Job detail + room list
-            ├── edit.tsx             # Edit job fields
-            └── rooms/
-                ├── new.tsx          # Add room + pick items
-                └── [roomId].tsx     # Room view (quantities)
-```
-
----
-
 ## Navigation Flow
 
 ```

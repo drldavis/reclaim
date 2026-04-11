@@ -1,0 +1,208 @@
+package service
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+
+	"github.com/drldavis/reclaim/internal/store"
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+)
+
+type JobService struct {
+	q *store.Queries
+}
+
+func NewJobService(q *store.Queries) *JobService {
+	return &JobService{q: q}
+}
+
+type JobParams struct {
+	InsuredName      *string `json:"insured_name"`
+	InsuredPhone     *string `json:"insured_phone"`
+	InsuredEmail     *string `json:"insured_email"`
+	PropertyAddress  *string `json:"property_address"`
+	DateOfLoss       *string `json:"date_of_loss"`    // "2006-01-02"
+	DateStarted      *string `json:"date_started"`    // "2006-01-02"
+	InsuranceCompany *string `json:"insurance_company"`
+	PolicyNumber     *string `json:"policy_number"`
+	ClaimNumber      *string `json:"claim_number"`
+	AdjusterName     *string `json:"adjuster_name"`
+	AdjusterPhone    *string `json:"adjuster_phone"`
+}
+
+type AppendRoomParams struct {
+	Name string
+}
+
+func (s *JobService) ListJobs(ctx context.Context, tenantID string, limit, offset int32) ([]*store.Job, error) {
+	tid, err := parseUUID(tenantID)
+	if err != nil {
+		return nil, fmt.Errorf("%w: invalid tenantID", ErrNotFound)
+	}
+	jobs, err := s.q.ListJobsByTenant(ctx, &store.ListJobsByTenantParams{
+		TenantID: tid,
+		Limit:    limit,
+		Offset:   offset,
+	})
+	if err != nil {
+		return nil, err
+	}
+	if jobs == nil {
+		jobs = []*store.Job{}
+	}
+	return jobs, nil
+}
+
+func (s *JobService) CreateJob(ctx context.Context, tenantID, userID string, p JobParams) (*store.Job, error) {
+	tid, err := parseUUID(tenantID)
+	if err != nil {
+		return nil, fmt.Errorf("%w: invalid tenantID", ErrNotFound)
+	}
+	uid, err := parseUUID(userID)
+	if err != nil {
+		return nil, fmt.Errorf("%w: invalid userID", ErrNotFound)
+	}
+	dol, err := toDate(p.DateOfLoss)
+	if err != nil {
+		return nil, fmt.Errorf("%w: invalid date_of_loss", ErrValidation)
+	}
+	ds, err := toDate(p.DateStarted)
+	if err != nil {
+		return nil, fmt.Errorf("%w: invalid date_started", ErrValidation)
+	}
+	return s.q.InsertJob(ctx, &store.InsertJobParams{
+		TenantID:         tid,
+		CreatedBy:        uid,
+		InsuredName:      toText(p.InsuredName),
+		InsuredPhone:     toText(p.InsuredPhone),
+		InsuredEmail:     toText(p.InsuredEmail),
+		PropertyAddress:  toText(p.PropertyAddress),
+		DateOfLoss:       dol,
+		DateStarted:      ds,
+		InsuranceCompany: toText(p.InsuranceCompany),
+		PolicyNumber:     toText(p.PolicyNumber),
+		ClaimNumber:      toText(p.ClaimNumber),
+		AdjusterName:     toText(p.AdjusterName),
+		AdjusterPhone:    toText(p.AdjusterPhone),
+	})
+}
+
+func (s *JobService) GetJob(ctx context.Context, jobID, tenantID string) (*store.Job, error) {
+	jid, err := parseUUID(jobID)
+	if err != nil {
+		return nil, ErrNotFound
+	}
+	tid, err := parseUUID(tenantID)
+	if err != nil {
+		return nil, ErrNotFound
+	}
+	job, err := s.q.GetJob(ctx, &store.GetJobParams{ID: jid, TenantID: tid})
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, ErrNotFound
+		}
+		return nil, err
+	}
+	return job, nil
+}
+
+func (s *JobService) UpdateJob(ctx context.Context, jobID, tenantID string, p JobParams) (*store.Job, error) {
+	jid, err := parseUUID(jobID)
+	if err != nil {
+		return nil, ErrNotFound
+	}
+	tid, err := parseUUID(tenantID)
+	if err != nil {
+		return nil, ErrNotFound
+	}
+	dol, err := toDate(p.DateOfLoss)
+	if err != nil {
+		return nil, fmt.Errorf("%w: invalid date_of_loss", ErrValidation)
+	}
+	ds, err := toDate(p.DateStarted)
+	if err != nil {
+		return nil, fmt.Errorf("%w: invalid date_started", ErrValidation)
+	}
+	job, err := s.q.UpdateJobFields(ctx, &store.UpdateJobFieldsParams{
+		ID:               jid,
+		TenantID:         tid,
+		InsuredName:      toText(p.InsuredName),
+		InsuredPhone:     toText(p.InsuredPhone),
+		InsuredEmail:     toText(p.InsuredEmail),
+		PropertyAddress:  toText(p.PropertyAddress),
+		DateOfLoss:       dol,
+		DateStarted:      ds,
+		InsuranceCompany: toText(p.InsuranceCompany),
+		PolicyNumber:     toText(p.PolicyNumber),
+		ClaimNumber:      toText(p.ClaimNumber),
+		AdjusterName:     toText(p.AdjusterName),
+		AdjusterPhone:    toText(p.AdjusterPhone),
+	})
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, ErrNotFound
+		}
+		return nil, err
+	}
+	return job, nil
+}
+
+func (s *JobService) AppendRoom(ctx context.Context, jobID, tenantID string, p AppendRoomParams) (*store.Job, error) {
+	jid, err := parseUUID(jobID)
+	if err != nil {
+		return nil, ErrNotFound
+	}
+	tid, err := parseUUID(tenantID)
+	if err != nil {
+		return nil, ErrNotFound
+	}
+	roomID := uuid.New().String()
+	roomJSON, err := json.Marshal([]map[string]string{{"id": roomID, "name": p.Name}})
+	if err != nil {
+		return nil, err
+	}
+	job, err := s.q.AppendRoom(ctx, &store.AppendRoomParams{
+		ID:       jid,
+		TenantID: tid,
+		Column3:  roomJSON,
+	})
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, ErrNotFound
+		}
+		return nil, err
+	}
+	return job, nil
+}
+
+// --- helpers ---
+
+func parseUUID(s string) (pgtype.UUID, error) {
+	id, err := uuid.Parse(s)
+	if err != nil {
+		return pgtype.UUID{}, err
+	}
+	return pgtype.UUID{Bytes: [16]byte(id), Valid: true}, nil
+}
+
+func toText(s *string) pgtype.Text {
+	if s == nil {
+		return pgtype.Text{}
+	}
+	return pgtype.Text{String: *s, Valid: true}
+}
+
+func toDate(s *string) (pgtype.Date, error) {
+	if s == nil {
+		return pgtype.Date{}, nil
+	}
+	var t pgtype.Date
+	if err := t.Scan(*s); err != nil {
+		return pgtype.Date{}, err
+	}
+	return t, nil
+}

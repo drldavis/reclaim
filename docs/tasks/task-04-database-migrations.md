@@ -1,7 +1,7 @@
 # Plan: Task 4 — Database Migrations
 
 ## Context
-The repo has a `db/migrations/` directory (currently empty) and a Makefile with `migrate-up` / `migrate-down` targets pointing at it. This task writes the initial schema migration and wires up auto-migration on API startup in dev. In prod, migrations will run as a CI pre-deploy step (task 7).
+The repo has a `db/migrations/` directory (currently empty) and a Makefile with `migrate-up` / `migrate-down` targets pointing at it. This task writes the initial schema migration and wires up auto-migration on API startup in dev. In prod, migrations will run as a CI pre-deploy step (task 8).
 
 All fields in the schema are considered stable. The `jobs` table includes all currently known fields even though some are TBD — these are additive and safe to include.
 
@@ -92,7 +92,7 @@ go get github.com/golang-migrate/migrate/v4/source/file
 
 ## Auto-Migration on Startup (dev only)
 
-Update `cmd/api/main.go` to run `migrate.Up()` on startup, but only when `APP_ENV` is not `production`. In prod, migrations run as a CI pre-deploy step (task 9) — the API never needs to migrate itself there.
+Update `cmd/api/main.go` to run `migrate.Up()` on startup, but only when `APP_ENV` is not `production`. In prod, migrations run as a CI pre-deploy step (task 8) — the API never needs to migrate itself there.
 
 ```go
 func runMigrations(databaseURL string) {
@@ -139,7 +139,7 @@ func main() {
 Notes:
 - `migrate.ErrNoChange` is not an error — it means the DB is already up to date. This is explicitly handled so re-running is a no-op.
 - `file://db/migrations` is resolved relative to the working directory where the binary runs. In dev (`make dev` from repo root) this resolves correctly.
-- In prod, set `APP_ENV=production` as an environment variable in Railway. Migrations run via CI before deploy (task 7) — the startup call is skipped entirely.
+- In prod, set `APP_ENV=production` as an environment variable in Railway. Migrations run via CI before deploy (task 8) — the startup call is skipped entirely.
 - `github.com/lib/pq` is the Postgres driver for the migrate library; add it with `go get github.com/lib/pq` if not already present. (The main pgx/v5 pool added in task 5 is separate.)
 
 ---
@@ -151,4 +151,4 @@ Notes:
 - [ ] `make migrate-down` rolls back cleanly — all 4 tables are dropped
 - [ ] `make migrate-up` after a rollback re-applies cleanly
 - [ ] `make dev` starts without errors and logs `migrations applied`
-- [ ] Indexes and constraints match the schema in `tech_spec.md` Section 2 (verify with `\d <table>` in psql)
+- [ ] Indexes and constraints match the schema in `tech_spec.md` Section 3 (verify with `\d <table>` in psql)

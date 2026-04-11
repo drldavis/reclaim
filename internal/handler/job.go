@@ -1,0 +1,127 @@
+package handler
+
+import (
+	"encoding/json"
+	"errors"
+	"net/http"
+	"strconv"
+
+	"github.com/drldavis/reclaim/internal/middleware"
+	"github.com/drldavis/reclaim/internal/service"
+	"github.com/labstack/echo/v4"
+)
+
+type JobHandler struct {
+	svc *service.JobService
+}
+
+func NewJobHandler(svc *service.JobService) *JobHandler {
+	return &JobHandler{svc: svc}
+}
+
+func (h *JobHandler) List(c echo.Context) error {
+	tenantID, _ := middleware.TenantIDFromCtx(c)
+
+	limit := int32(20)
+	offset := int32(0)
+	if v := c.QueryParam("limit"); v != "" {
+		if n, err := strconv.Atoi(v); err == nil {
+			if n > 100 {
+				n = 100
+			}
+			limit = int32(n)
+		}
+	}
+	if v := c.QueryParam("offset"); v != "" {
+		if n, err := strconv.Atoi(v); err == nil {
+			offset = int32(n)
+		}
+	}
+
+	jobs, err := h.svc.ListJobs(c.Request().Context(), tenantID, limit, offset)
+	if err != nil {
+		return echo.NewHTTPError(http.StatusInternalServerError)
+	}
+	return c.JSON(http.StatusOK, jobs)
+}
+
+func (h *JobHandler) Create(c echo.Context) error {
+	tenantID, _ := middleware.TenantIDFromCtx(c)
+	userID, _ := middleware.UserIDFromCtx(c)
+
+	var p service.JobParams
+	if err := c.Bind(&p); err != nil {
+		return echo.NewHTTPError(http.StatusBadRequest, err.Error())
+	}
+
+	job, err := h.svc.CreateJob(c.Request().Context(), tenantID, userID, p)
+	if err != nil {
+		return mapServiceError(err)
+	}
+	return c.JSON(http.StatusCreated, job)
+}
+
+func (h *JobHandler) Get(c echo.Context) error {
+	tenantID, _ := middleware.TenantIDFromCtx(c)
+	jobID := c.Param("id")
+
+	job, err := h.svc.GetJob(c.Request().Context(), jobID, tenantID)
+	if err != nil {
+		return mapServiceError(err)
+	}
+	return c.JSON(http.StatusOK, job)
+}
+
+func (h *JobHandler) Update(c echo.Context) error {
+	tenantID, _ := middleware.TenantIDFromCtx(c)
+	jobID := c.Param("id")
+
+	// Decode raw body to detect operation type
+	var body map[string]json.RawMessage
+	if err := json.NewDecoder(c.Request().Body).Decode(&body); err != nil {
+		return echo.NewHTTPError(http.StatusBadRequest, "invalid JSON")
+	}
+
+	if roomRaw, ok := body["room"]; ok {
+		// Append room operation
+		var roomReq struct {
+			Name string `json:"name"`
+		}
+		if err := json.Unmarshal(roomRaw, &roomReq); err != nil {
+			return echo.NewHTTPError(http.StatusBadRequest, "invalid room")
+		}
+		job, err := h.svc.AppendRoom(c.Request().Context(), jobID, tenantID, service.AppendRoomParams{
+			Name: roomReq.Name,
+		})
+		if err != nil {
+			return mapServiceError(err)
+		}
+		return c.JSON(http.StatusOK, job)
+	}
+
+	// Field update operation — re-encode body and bind into JobParams
+	rebind, err := json.Marshal(body)
+	if err != nil {
+		return echo.NewHTTPError(http.StatusBadRequest, "invalid JSON")
+	}
+	var p service.JobParams
+	if err := json.Unmarshal(rebind, &p); err != nil {
+		return echo.NewHTTPError(http.StatusBadRequest, "invalid body")
+	}
+	job, err := h.svc.UpdateJob(c.Request().Context(), jobID, tenantID, p)
+	if err != nil {
+		return mapServiceError(err)
+	}
+	return c.JSON(http.StatusOK, job)
+}
+
+func mapServiceError(err error) *echo.HTTPError {
+	switch {
+	case errors.Is(err, service.ErrNotFound):
+		return echo.NewHTTPError(http.StatusNotFound)
+	case errors.Is(err, service.ErrValidation):
+		return echo.NewHTTPError(http.StatusBadRequest, err.Error())
+	default:
+		return echo.NewHTTPError(http.StatusInternalServerError)
+	}
+}

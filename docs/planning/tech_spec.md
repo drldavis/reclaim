@@ -1,6 +1,6 @@
 # Reclaim — Technical Specification
 
-> This is a living document. Sections marked `[TBD]` correspond to open questions in `open_questions.md`. Work can proceed on all other sections.
+> This is a living document. Items marked `[TBD]` should be resolved before implementation begins.
 
 ---
 
@@ -21,7 +21,53 @@ PostgreSQL (Railway)
 
 ---
 
-## 2. Database Schema
+## 2. Tech Stack
+
+### Backend
+
+| Concern | Decision | Notes |
+|---|---|---|
+| Language | Go | |
+| API Style | REST | Better HTTP caching on mobile; simpler for MVP |
+| Database | PostgreSQL (Railway managed) | |
+| ORM/Query Builder | sqlc | Type-safe, compile-time SQL, zero deps |
+| Migrations | golang-migrate | More widely used in Go ecosystem; good Railway compatibility |
+| Auth | Clerk (`clerk-sdk-go`) | Multi-tenant org support; JWT validation server-side |
+| File Storage | Cloudflare R2 | Zero egress fees; S3-compatible; presigned URLs |
+| PDF Generation | Gotenberg (Railway sidecar) | HTML→PDF via headless Chrome; forms too complex for coordinate-based layout |
+| Logging | `log/slog` (stdlib, Go 1.21+) | Structured JSON logs; Railway log viewer sufficient for MVP |
+| Error Tracking | Sentry (`sentry-go`) | |
+| Testing | testify + mockery | mockery auto-generates mocks from interfaces |
+
+### Mobile (React Native / Expo)
+
+| Concern | Decision | Notes |
+|---|---|---|
+| Navigation | Expo Router | File-based routing; native to Expo managed workflow |
+| Server State | TanStack Query | Caching, background sync, optimistic updates |
+| Client State | Zustand | UI state (modals, camera, form steps) |
+| Forms | React Hook Form | Fewer re-renders than Formik; actively maintained |
+| Camera | expo-camera | Stays in managed workflow; sufficient for basic photo capture |
+| Push Notifications | Expo Push Notifications | Zero setup in managed workflow |
+| Testing | Jest + React Native Testing Library | Unit/integration; Detox for critical E2E flows |
+
+### CI/CD
+
+| Concern | Decision | Notes |
+|---|---|---|
+| Pipeline | GitHub Actions | |
+| Mobile Builds | EAS Build (`expo/expo-github-action@v8`) | Async builds; can take 10+ min |
+| Backend Deploy | Railway CLI (`RAILWAY_TOKEN` secret) | |
+
+### Technology-Level Deferrals
+
+- **react-native-vision-camera** — requires ejecting from managed workflow; expo-camera is sufficient for MVP
+- **Grafana Cloud / Datadog** — overkill until scale demands it; Railway log viewer + Sentry covers MVP
+- **GraphQL** — revisit post-MVP if over/under-fetching becomes a problem
+
+---
+
+## 3. Database Schema
 
 All tables include `created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()`. UUIDs are used for all primary keys (`gen_random_uuid()`).
 
@@ -58,7 +104,6 @@ CREATE TABLE jobs (
   status             TEXT NOT NULL DEFAULT 'active'
                        CHECK (status IN ('active', 'completed', 'archived')),
 
-  -- [TBD Q1: confirm these fields and add any missing ones]
   insured_name       TEXT,
   insured_phone      TEXT,
   insured_email      TEXT,
@@ -71,7 +116,7 @@ CREATE TABLE jobs (
   adjuster_name      TEXT,
   adjuster_phone     TEXT,
 
-  -- [Q2: rooms stored as a jsonb array of {id, name} objects]
+  -- rooms stored as a JSONB array of {id, name} objects
   rooms              JSONB NOT NULL DEFAULT '[]',
 
   created_at         TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -101,9 +146,11 @@ CREATE UNIQUE INDEX ON line_items(job_id, item_name);
 
 ---
 
-## 3. API Endpoints
+## 4. API Endpoints
 
 All endpoints require a valid Clerk JWT. The API extracts `org_id` from the JWT to scope all queries to the correct tenant. A user record is provisioned on first authenticated request if one does not exist (`upsert` on `clerk_user_id`).
+
+List endpoints use offset-based pagination (`limit`, `offset` query params).
 
 ### Jobs
 | Method | Path | Description |
@@ -123,9 +170,11 @@ All endpoints require a valid Clerk JWT. The API extracts `org_id` from the JWT 
 
 ---
 
-## 4. Key Flows
+## 5. Key Flows
 
-### 4a. Authentication & Tenant Resolution
+### 5a. Authentication & Tenant Resolution
+
+Each company maps to a Clerk organization. Users are invited via Clerk's built-in invite flow. The backend validates the `org_id` claim from the Clerk JWT on every request.
 
 ```
 Client                    API                      Clerk
@@ -143,7 +192,7 @@ Every handler receives a `RequestContext` that includes the resolved `tenantID` 
 
 ---
 
-## 5. Line Item Schema
+## 6. Line Item Schema
 
 The `quantities` JSONB field stores a map of room ID to quantity string:
 
@@ -247,7 +296,7 @@ Items 78–83 are job-level (not room-specific). The app uses the `"job"` sentin
 
 ---
 
-## 6. Mobile App Structure
+## 7. Mobile App Structure
 
 Using Expo Router's file-based routing. Auth is enforced via a layout guard — unauthenticated users are redirected to `/(auth)/sign-in`.
 
@@ -275,9 +324,11 @@ app/
 - **Zustand** — ephemeral UI state: modal/sheet visibility
 - **React Hook Form** — all form state (job creation, job editing, room creation)
 
+For detailed screen interfaces and component contracts, see `mobile-interface-design.md`.
+
 ---
 
-## 7. Infrastructure & Environments
+## 8. Infrastructure & Environments
 
 ### Railway Environments
 
@@ -308,7 +359,7 @@ golang-migrate. Migrations live in `db/migrations/` as numbered SQL files (`0000
 
 ---
 
-## 8. Deferred / Out of Scope
+## 9. Deferred / Out of Scope
 
 These are intentionally excluded from this spec and should not influence MVP implementation decisions:
 
@@ -317,6 +368,6 @@ These are intentionally excluded from this spec and should not influence MVP imp
 - Task sign-off
 - Role-based access control
 - Web app
-- Offline mode
+- Offline mode (would require SQLite + sync queue + Expo TaskManager)
 - Custom line item configuration
 - Push notifications (infrastructure is in place via Expo, but no use case in MVP)

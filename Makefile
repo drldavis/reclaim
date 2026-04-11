@@ -1,7 +1,7 @@
 include .env.local
 export
 
-.PHONY: dev docker-up docker-down migrate-up migrate-down
+.PHONY: dev docker-up docker-down migrate-up migrate-down build docker-build test-integration
 
 docker-up:
 	docker compose --env-file .env.local up -d
@@ -17,3 +17,12 @@ migrate-up:
 
 migrate-down:
 	migrate -path db/migrations -database "$(DATABASE_URL)" down 1
+
+build:
+	go build ./...
+
+docker-build:
+	docker build -t reclaim-api .
+
+test-integration:
+	go test -tags=integration -v -count=1 -timeout=120s ./internal/integration/...

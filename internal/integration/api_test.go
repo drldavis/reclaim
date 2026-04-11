@@ -1,0 +1,531 @@
+//go:build integration
+
+package integration
+
+import (
+	"bytes"
+	"context"
+	"database/sql"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"runtime"
+	"testing"
+	"time"
+
+	"github.com/drldavis/reclaim/internal/handler"
+	"github.com/drldavis/reclaim/internal/middleware"
+	"github.com/drldavis/reclaim/internal/service"
+	"github.com/drldavis/reclaim/internal/store"
+	"github.com/golang-migrate/migrate/v4"
+	migratepostgres "github.com/golang-migrate/migrate/v4/database/postgres"
+	_ "github.com/golang-migrate/migrate/v4/source/file"
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/labstack/echo/v4"
+	_ "github.com/lib/pq"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"github.com/testcontainers/testcontainers-go"
+	"github.com/testcontainers/testcontainers-go/modules/postgres"
+	"github.com/testcontainers/testcontainers-go/wait"
+)
+
+var (
+	baseURL  string
+	tenantID string
+	userID   string
+)
+
+func TestMain(m *testing.M) {
+	ctx := context.Background()
+
+	// Start Postgres container
+	container, err := postgres.Run(ctx,
+		"postgres:17-alpine",
+		postgres.WithDatabase("reclaim_test"),
+		postgres.WithUsername("test"),
+		postgres.WithPassword("test"),
+		testcontainers.WithWaitStrategy(
+			wait.ForLog("database system is ready to accept connections").
+				WithOccurrence(2).
+				WithStartupTimeout(30*time.Second),
+		),
+	)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "failed to start postgres container: %v\n", err)
+		os.Exit(1)
+	}
+	defer container.Terminate(ctx)
+
+	connStr, err := container.ConnectionString(ctx, "sslmode=disable")
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "failed to get connection string: %v\n", err)
+		os.Exit(1)
+	}
+
+	// Run migrations
+	migDB, err := sql.Open("postgres", connStr)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "failed to open db for migrations: %v\n", err)
+		os.Exit(1)
+	}
+	driver, err := migratepostgres.WithInstance(migDB, &migratepostgres.Config{})
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "failed to create migrate driver: %v\n", err)
+		os.Exit(1)
+	}
+	mig, err := migrate.NewWithDatabaseInstance("file://"+migrationsDir(), "postgres", driver)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "failed to create migrator: %v\n", err)
+		os.Exit(1)
+	}
+	if err := mig.Up(); err != nil && err != migrate.ErrNoChange {
+		fmt.Fprintf(os.Stderr, "migration failed: %v\n", err)
+		os.Exit(1)
+	}
+	migDB.Close()
+
+	// Create pgx pool
+	pool, err := pgxpool.New(ctx, connStr)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "failed to create pool: %v\n", err)
+		os.Exit(1)
+	}
+	defer pool.Close()
+
+	// Seed tenant and user
+	queries := store.New(pool)
+	tenant, err := queries.UpsertTenant(ctx, &store.UpsertTenantParams{
+		ClerkOrgID: "org_integration_test",
+		Name:       "Integration Test Org",
+	})
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "failed to seed tenant: %v\n", err)
+		os.Exit(1)
+	}
+	user, err := queries.UpsertUser(ctx, &store.UpsertUserParams{
+		TenantID:    tenant.ID,
+		ClerkUserID: "user_integration_test",
+		Email:       "test@example.com",
+		Name:        "Test User",
+	})
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "failed to seed user: %v\n", err)
+		os.Exit(1)
+	}
+
+	tenantID = pgUUIDToString(tenant.ID)
+	userID = pgUUIDToString(user.ID)
+
+	// Build Echo app and start test server
+	app := buildApp(pool, tenantID, userID)
+	ts := httptest.NewServer(app)
+	defer ts.Close()
+	baseURL = ts.URL
+
+	os.Exit(m.Run())
+}
+
+func migrationsDir() string {
+	_, filename, _, _ := runtime.Caller(0)
+	return filepath.Join(filepath.Dir(filename), "..", "..", "db", "migrations")
+}
+
+func buildApp(pool *pgxpool.Pool, tid, uid string) *echo.Echo {
+	queries := store.New(pool)
+
+	e := echo.New()
+	e.HideBanner = true
+
+	e.GET("/health", handler.Health)
+
+	api := e.Group("/api/v1")
+	api.Use(testAuthMiddleware(tid, uid))
+
+	jobH := handler.NewJobHandler(service.NewJobService(queries))
+	api.GET("/jobs", jobH.List)
+	api.POST("/jobs", jobH.Create)
+	api.GET("/jobs/:id", jobH.Get)
+	api.PATCH("/jobs/:id", jobH.Update)
+
+	liH := handler.NewLineItemHandler(service.NewLineItemService(queries))
+	api.GET("/jobs/:id/line-items", liH.List)
+	api.POST("/jobs/:id/line-items", liH.Create)
+	api.PATCH("/line-items/:id", liH.UpdateQuantities)
+	api.DELETE("/line-items/:id", liH.Delete)
+
+	return e
+}
+
+func testAuthMiddleware(tid, uid string) echo.MiddlewareFunc {
+	return func(next echo.HandlerFunc) echo.HandlerFunc {
+		return func(c echo.Context) error {
+			c.Set(middleware.ContextKeyTenantID, tid)
+			c.Set(middleware.ContextKeyUserID, uid)
+			return next(c)
+		}
+	}
+}
+
+func pgUUIDToString(id pgtype.UUID) string {
+	if !id.Valid {
+		return ""
+	}
+	b := id.Bytes
+	return fmt.Sprintf("%s-%s-%s-%s-%s",
+		hex.EncodeToString(b[0:4]),
+		hex.EncodeToString(b[4:6]),
+		hex.EncodeToString(b[6:8]),
+		hex.EncodeToString(b[8:10]),
+		hex.EncodeToString(b[10:16]),
+	)
+}
+
+// doRequest makes an HTTP request and returns the response.
+func doRequest(t *testing.T, method, path string, body interface{}) *http.Response {
+	t.Helper()
+	var reqBody io.Reader
+	if body != nil {
+		b, err := json.Marshal(body)
+		require.NoError(t, err)
+		reqBody = bytes.NewReader(b)
+	}
+	req, err := http.NewRequest(method, baseURL+path, reqBody)
+	require.NoError(t, err)
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	resp, err := http.DefaultClient.Do(req)
+	require.NoError(t, err)
+	return resp
+}
+
+// readJSON reads the response body into the target value.
+// Caller is responsible for closing resp.Body.
+func readJSON(t *testing.T, resp *http.Response, v interface{}) {
+	t.Helper()
+	err := json.NewDecoder(resp.Body).Decode(v)
+	require.NoError(t, err)
+}
+
+// --- Tests ---
+
+func TestAPI(t *testing.T) {
+	var jobID string
+	var jobID2 string
+	var lineItemID string
+
+	// ---- Health ----
+
+	t.Run("GET /health", func(t *testing.T) {
+		resp := doRequest(t, http.MethodGet, "/health", nil)
+		defer resp.Body.Close()
+		assert.Equal(t, http.StatusOK, resp.StatusCode)
+
+		var body map[string]string
+		readJSON(t, resp, &body)
+		assert.Equal(t, "ok", body["status"])
+	})
+
+	// ---- Jobs CRUD ----
+
+	t.Run("GET /jobs returns empty list", func(t *testing.T) {
+		resp := doRequest(t, http.MethodGet, "/api/v1/jobs", nil)
+		defer resp.Body.Close()
+		assert.Equal(t, http.StatusOK, resp.StatusCode)
+
+		var jobs []json.RawMessage
+		readJSON(t, resp, &jobs)
+		assert.Len(t, jobs, 0)
+	})
+
+	t.Run("POST /jobs creates a job", func(t *testing.T) {
+		resp := doRequest(t, http.MethodPost, "/api/v1/jobs", map[string]interface{}{
+			"insured_name":     "John Doe",
+			"property_address": "123 Main St",
+			"date_of_loss":     "2025-06-15",
+		})
+		defer resp.Body.Close()
+		require.Equal(t, http.StatusCreated, resp.StatusCode)
+
+		var job map[string]interface{}
+		readJSON(t, resp, &job)
+
+		// Capture ID for later tests
+		id, ok := job["id"].(string)
+		require.True(t, ok, "id should be a string")
+		require.NotEmpty(t, id)
+		jobID = id
+
+		assert.Equal(t, "active", job["status"])
+		assert.Equal(t, "John Doe", job["insured_name"])
+		assert.Equal(t, "123 Main St", job["property_address"])
+		assert.Equal(t, tenantID, job["tenant_id"])
+		assert.Equal(t, userID, job["created_by"])
+	})
+
+	t.Run("GET /jobs/:id returns the created job", func(t *testing.T) {
+		require.NotEmpty(t, jobID)
+
+		resp := doRequest(t, http.MethodGet, "/api/v1/jobs/"+jobID, nil)
+		defer resp.Body.Close()
+		assert.Equal(t, http.StatusOK, resp.StatusCode)
+
+		var job map[string]interface{}
+		readJSON(t, resp, &job)
+		assert.Equal(t, jobID, job["id"])
+		assert.Equal(t, "John Doe", job["insured_name"])
+		assert.Equal(t, "123 Main St", job["property_address"])
+	})
+
+	t.Run("GET /jobs returns list with one job", func(t *testing.T) {
+		resp := doRequest(t, http.MethodGet, "/api/v1/jobs", nil)
+		defer resp.Body.Close()
+		assert.Equal(t, http.StatusOK, resp.StatusCode)
+
+		var jobs []map[string]interface{}
+		readJSON(t, resp, &jobs)
+		require.Len(t, jobs, 1)
+		assert.Equal(t, jobID, jobs[0]["id"])
+	})
+
+	t.Run("PATCH /jobs/:id updates fields", func(t *testing.T) {
+		require.NotEmpty(t, jobID)
+
+		resp := doRequest(t, http.MethodPatch, "/api/v1/jobs/"+jobID, map[string]interface{}{
+			"insured_name": "Jane Doe",
+			"claim_number": "CLM-999",
+		})
+		defer resp.Body.Close()
+		assert.Equal(t, http.StatusOK, resp.StatusCode)
+
+		var job map[string]interface{}
+		readJSON(t, resp, &job)
+		assert.Equal(t, "Jane Doe", job["insured_name"])
+		assert.Equal(t, "CLM-999", job["claim_number"])
+		// property_address should be preserved (COALESCE)
+		assert.Equal(t, "123 Main St", job["property_address"])
+	})
+
+	t.Run("PATCH /jobs/:id appends a room", func(t *testing.T) {
+		require.NotEmpty(t, jobID)
+
+		resp := doRequest(t, http.MethodPatch, "/api/v1/jobs/"+jobID, map[string]interface{}{
+			"room": map[string]string{"name": "Living Room"},
+		})
+		defer resp.Body.Close()
+		assert.Equal(t, http.StatusOK, resp.StatusCode)
+
+		var job map[string]interface{}
+		readJSON(t, resp, &job)
+
+		rooms, ok := job["rooms"].([]interface{})
+		require.True(t, ok, "rooms should be an array")
+		require.Len(t, rooms, 1)
+
+		room := rooms[0].(map[string]interface{})
+		assert.Equal(t, "Living Room", room["name"])
+		assert.NotEmpty(t, room["id"])
+	})
+
+	t.Run("PATCH /jobs/:id appends a second room", func(t *testing.T) {
+		require.NotEmpty(t, jobID)
+
+		resp := doRequest(t, http.MethodPatch, "/api/v1/jobs/"+jobID, map[string]interface{}{
+			"room": map[string]string{"name": "Kitchen"},
+		})
+		defer resp.Body.Close()
+		assert.Equal(t, http.StatusOK, resp.StatusCode)
+
+		var job map[string]interface{}
+		readJSON(t, resp, &job)
+
+		rooms, ok := job["rooms"].([]interface{})
+		require.True(t, ok, "rooms should be an array")
+		assert.Len(t, rooms, 2)
+	})
+
+	t.Run("GET /jobs with pagination", func(t *testing.T) {
+		// Create a second job for pagination test
+		resp := doRequest(t, http.MethodPost, "/api/v1/jobs", map[string]interface{}{
+			"insured_name": "Bob Smith",
+		})
+		defer resp.Body.Close()
+		require.Equal(t, http.StatusCreated, resp.StatusCode)
+		var job2 map[string]interface{}
+		readJSON(t, resp, &job2)
+		jobID2 = job2["id"].(string)
+
+		// Page 1
+		resp1 := doRequest(t, http.MethodGet, "/api/v1/jobs?limit=1&offset=0", nil)
+		defer resp1.Body.Close()
+		assert.Equal(t, http.StatusOK, resp1.StatusCode)
+		var page1 []map[string]interface{}
+		readJSON(t, resp1, &page1)
+		require.Len(t, page1, 1)
+
+		// Page 2
+		resp2 := doRequest(t, http.MethodGet, "/api/v1/jobs?limit=1&offset=1", nil)
+		defer resp2.Body.Close()
+		assert.Equal(t, http.StatusOK, resp2.StatusCode)
+		var page2 []map[string]interface{}
+		readJSON(t, resp2, &page2)
+		require.Len(t, page2, 1)
+
+		// Different jobs on each page
+		assert.NotEqual(t, page1[0]["id"], page2[0]["id"])
+	})
+
+	// ---- Line Items CRUD ----
+
+	t.Run("GET /jobs/:id/line-items returns empty list", func(t *testing.T) {
+		require.NotEmpty(t, jobID)
+
+		resp := doRequest(t, http.MethodGet, "/api/v1/jobs/"+jobID+"/line-items", nil)
+		defer resp.Body.Close()
+		assert.Equal(t, http.StatusOK, resp.StatusCode)
+
+		var items []json.RawMessage
+		readJSON(t, resp, &items)
+		assert.Len(t, items, 0)
+	})
+
+	t.Run("POST /jobs/:id/line-items creates a line item", func(t *testing.T) {
+		require.NotEmpty(t, jobID)
+
+		resp := doRequest(t, http.MethodPost, "/api/v1/jobs/"+jobID+"/line-items", map[string]interface{}{
+			"item_name":  "Tear Out Drywall - SF",
+			"quantities": map[string]string{"room-1": "24 SF"},
+		})
+		defer resp.Body.Close()
+		require.Equal(t, http.StatusCreated, resp.StatusCode)
+
+		var item map[string]interface{}
+		readJSON(t, resp, &item)
+
+		id, ok := item["id"].(string)
+		require.True(t, ok)
+		require.NotEmpty(t, id)
+		lineItemID = id
+
+		assert.Equal(t, "Tear Out Drywall - SF", item["item_name"])
+		assert.Equal(t, jobID, item["job_id"])
+	})
+
+	t.Run("POST /jobs/:id/line-items creates a second line item", func(t *testing.T) {
+		require.NotEmpty(t, jobID)
+
+		resp := doRequest(t, http.MethodPost, "/api/v1/jobs/"+jobID+"/line-items", map[string]interface{}{
+			"item_name":  "Baseboard - LF",
+			"quantities": map[string]string{"room-1": "12 LF"},
+		})
+		defer resp.Body.Close()
+		require.Equal(t, http.StatusCreated, resp.StatusCode)
+	})
+
+	t.Run("GET /jobs/:id/line-items returns two items", func(t *testing.T) {
+		require.NotEmpty(t, jobID)
+
+		resp := doRequest(t, http.MethodGet, "/api/v1/jobs/"+jobID+"/line-items", nil)
+		defer resp.Body.Close()
+		assert.Equal(t, http.StatusOK, resp.StatusCode)
+
+		var items []map[string]interface{}
+		readJSON(t, resp, &items)
+		assert.Len(t, items, 2)
+	})
+
+	t.Run("PATCH /line-items/:id merges quantities", func(t *testing.T) {
+		require.NotEmpty(t, lineItemID)
+
+		resp := doRequest(t, http.MethodPatch, "/api/v1/line-items/"+lineItemID, map[string]string{
+			"room-2": "36 SF",
+		})
+		defer resp.Body.Close()
+		assert.Equal(t, http.StatusOK, resp.StatusCode)
+
+		var item map[string]interface{}
+		readJSON(t, resp, &item)
+
+		quantities, ok := item["quantities"].(map[string]interface{})
+		require.True(t, ok, "quantities should be a JSON object")
+		assert.Equal(t, "24 SF", quantities["room-1"])
+		assert.Equal(t, "36 SF", quantities["room-2"])
+	})
+
+	t.Run("DELETE /line-items/:id removes a line item", func(t *testing.T) {
+		require.NotEmpty(t, lineItemID)
+
+		resp := doRequest(t, http.MethodDelete, "/api/v1/line-items/"+lineItemID, nil)
+		defer resp.Body.Close()
+		assert.Equal(t, http.StatusNoContent, resp.StatusCode)
+	})
+
+	t.Run("GET /jobs/:id/line-items returns one item after delete", func(t *testing.T) {
+		require.NotEmpty(t, jobID)
+
+		resp := doRequest(t, http.MethodGet, "/api/v1/jobs/"+jobID+"/line-items", nil)
+		defer resp.Body.Close()
+		assert.Equal(t, http.StatusOK, resp.StatusCode)
+
+		var items []map[string]interface{}
+		readJSON(t, resp, &items)
+		assert.Len(t, items, 1)
+	})
+
+	// ---- Error Cases ----
+
+	t.Run("GET /jobs/:id returns 404 for non-existent job", func(t *testing.T) {
+		resp := doRequest(t, http.MethodGet, "/api/v1/jobs/00000000-0000-0000-0000-000000000000", nil)
+		defer resp.Body.Close()
+		assert.Equal(t, http.StatusNotFound, resp.StatusCode)
+	})
+
+	t.Run("GET /jobs/:id returns 404 for invalid UUID", func(t *testing.T) {
+		resp := doRequest(t, http.MethodGet, "/api/v1/jobs/not-a-uuid", nil)
+		defer resp.Body.Close()
+		assert.Equal(t, http.StatusNotFound, resp.StatusCode)
+	})
+
+	t.Run("POST /jobs with invalid date returns 400", func(t *testing.T) {
+		resp := doRequest(t, http.MethodPost, "/api/v1/jobs", map[string]interface{}{
+			"date_of_loss": "not-a-date",
+		})
+		defer resp.Body.Close()
+		assert.Equal(t, http.StatusBadRequest, resp.StatusCode)
+	})
+
+	t.Run("POST /jobs/:id/line-items with empty item_name returns 400", func(t *testing.T) {
+		require.NotEmpty(t, jobID)
+
+		resp := doRequest(t, http.MethodPost, "/api/v1/jobs/"+jobID+"/line-items", map[string]interface{}{
+			"item_name":  "",
+			"quantities": map[string]string{},
+		})
+		defer resp.Body.Close()
+		assert.Equal(t, http.StatusBadRequest, resp.StatusCode)
+	})
+
+	t.Run("POST /jobs/:id/line-items for non-existent job returns 404", func(t *testing.T) {
+		resp := doRequest(t, http.MethodPost, "/api/v1/jobs/00000000-0000-0000-0000-000000000000/line-items", map[string]interface{}{
+			"item_name": "Test Item",
+		})
+		defer resp.Body.Close()
+		assert.Equal(t, http.StatusNotFound, resp.StatusCode)
+	})
+
+	t.Run("DELETE /line-items/:id for non-existent item returns 404", func(t *testing.T) {
+		resp := doRequest(t, http.MethodDelete, "/api/v1/line-items/00000000-0000-0000-0000-000000000000", nil)
+		defer resp.Body.Close()
+		assert.Equal(t, http.StatusNotFound, resp.StatusCode)
+	})
+
+	// Suppress unused variable warning
+	_ = jobID2
+}

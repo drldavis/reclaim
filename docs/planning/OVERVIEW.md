@@ -48,16 +48,8 @@ Each cleanup company is an isolated tenant. Company A cannot access Company B's 
 - iOS and Android (mobile-first)
 - Web app deferred post-MVP
 
-## Tech Stack
-
-- Mobile: React Native (Expo managed workflow)
-- API: Go / REST, deployed on Railway
-- Database: PostgreSQL (Railway managed)
-- Auth: Clerk
-- Migrations: golang-migrate
-
 ---
 
-## Open Questions
+## Technical Reference
 
-See `open_questions.md` for all open questions and decisions.
+See `tech_spec.md` for the full technical specification: stack decisions, database schema, API design, mobile app structure, and infrastructure.
