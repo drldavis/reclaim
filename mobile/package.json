@@ -29,6 +29,8 @@
   },
   "devDependencies": {
     "@types/react": "~19.1.0",
+    "eslint": "^9.0.0",
+    "eslint-config-expo": "~9.2.0",
     "typescript": "~5.9.2"
   },
   "private": true,
