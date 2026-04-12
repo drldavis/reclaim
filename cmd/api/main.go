@@ -30,7 +30,11 @@ func runMigrations(databaseURL string) {
 		slog.Error("failed to open db for migrations", "error", err)
 		os.Exit(1)
 	}
-	defer db.Close()
+	defer func() {
+		if err := db.Close(); err != nil {
+			slog.Error("failed to close migration db", "error", err)
+		}
+	}()
 
 	driver, err := migratepostgres.WithInstance(db, &migratepostgres.Config{})
 	if err != nil {

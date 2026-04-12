@@ -330,16 +330,13 @@ For detailed screen interfaces and component contracts, see `mobile-interface-de
 
 ## 8. Infrastructure & Environments
 
-### Railway Environments
+### Environments
 
-| Environment | Purpose | Notes |
-|-------------|---------|-------|
-| `dev` | Developer integration | Shared dev DB; developers run API locally against this DB |
-| `prod` | Production | Isolated; no developer access to data |
+Single deployed environment: **prod** (Railway). No dev environment — overhead isn't justified for a solo project at MVP stage. Add a dev environment if/when the team grows and shared deployed state becomes necessary.
 
 Local development uses Docker Compose for Postgres. A `.env.local` file points the local API at the dev Clerk instance.
 
-### Services per Environment (Railway)
+### Services (Railway — prod only)
 
 | Service | Type |
 |---------|------|
@@ -348,7 +345,7 @@ Local development uses Docker Compose for Postgres. A `.env.local` file points t
 
 ### Migrations
 
-golang-migrate. Migrations live in `db/migrations/` as numbered SQL files (`000001_init.up.sql` / `000001_init.down.sql`). Migrations run at API startup in dev; in prod they run as a pre-deploy step in CI.
+golang-migrate. Migrations live in `db/migrations/` as numbered SQL files (`000001_init.up.sql` / `000001_init.down.sql`). Migrations run at API startup locally; in prod they run as a pre-deploy step in CI.
 
 ### CI/CD (GitHub Actions)
 
