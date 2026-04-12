@@ -342,7 +342,313 @@ export { Text } from './text';
 
 ---
 
-## Step 9 — Usage Pattern in Subsequent Tasks
+## Step 9 — Storybook Setup
+
+### Install
+
+```bash
+cd mobile
+npx storybook@latest init --type react_native
+```
+
+The init wizard installs `@storybook/react-native`, `@storybook/addon-ondevice-controls`, `@storybook/addon-ondevice-actions`, and creates a `.storybook/` config directory.
+
+### Entry Point Toggle
+
+Storybook replaces the app entry point when `STORYBOOK_ENABLED=true`. Update `mobile/package.json`:
+
+```json
+{
+  "main": "expo-router/entry"
+}
+```
+
+Create `mobile/index.js` as a conditional entry:
+
+```js
+import { registerRootComponent } from 'expo';
+import { ExpoRoot } from 'expo-router';
+
+// Toggle via STORYBOOK_ENABLED env var.
+// Run with: STORYBOOK_ENABLED=true npx expo start
+const isStorybookEnabled = process.env.STORYBOOK_ENABLED === 'true';
+
+async function main() {
+  if (isStorybookEnabled) {
+    const StorybookUI = (await import('./.storybook')).default;
+    registerRootComponent(StorybookUI);
+  } else {
+    registerRootComponent(ExpoRoot);
+  }
+}
+
+main();
+```
+
+Update `package.json` main field:
+
+```json
+{
+  "main": "index.js"
+}
+```
+
+Add a convenience script to `package.json`:
+
+```json
+{
+  "scripts": {
+    "storybook": "STORYBOOK_ENABLED=true expo start"
+  }
+}
+```
+
+### `.storybook/main.ts`
+
+```ts
+import type { StorybookConfig } from '@storybook/react-native';
+
+const main: StorybookConfig = {
+  stories: ['../components/**/*.stories.?(ts|tsx)'],
+  addons: [
+    '@storybook/addon-ondevice-controls',
+    '@storybook/addon-ondevice-actions',
+  ],
+};
+
+export default main;
+```
+
+### `.storybook/preview.tsx`
+
+```tsx
+import '../global.css';
+import type { Preview } from '@storybook/react-native';
+import { View } from 'react-native';
+
+const preview: Preview = {
+  decorators: [
+    (Story) => (
+      <View className="flex-1 bg-background p-6 justify-center">
+        <Story />
+      </View>
+    ),
+  ],
+};
+
+export default preview;
+```
+
+The decorator wraps every story in a padded white container — consistent with how components will appear in the real app.
+
+---
+
+## Step 10 — Stories
+
+Create a story file alongside each component in `components/ui/`.
+
+### `components/ui/button.stories.tsx`
+
+```tsx
+import type { Meta, StoryObj } from '@storybook/react-native';
+import { View } from 'react-native';
+import { Button } from './button';
+
+const meta: Meta<typeof Button> = {
+  title: 'UI/Button',
+  component: Button,
+  argTypes: {
+    variant: {
+      control: 'select',
+      options: ['default', 'outline', 'ghost', 'destructive'],
+    },
+    size: {
+      control: 'select',
+      options: ['sm', 'default', 'lg'],
+    },
+    loading: { control: 'boolean' },
+    disabled: { control: 'boolean' },
+  },
+};
+
+export default meta;
+type Story = StoryObj<typeof Button>;
+
+export const Default: Story = { args: { children: 'Create Job', variant: 'default' } };
+export const Outline: Story = { args: { children: 'Cancel', variant: 'outline' } };
+export const Ghost: Story = { args: { children: 'Skip', variant: 'ghost' } };
+export const Destructive: Story = { args: { children: 'Delete Job', variant: 'destructive' } };
+export const Loading: Story = { args: { children: 'Saving…', loading: true } };
+export const Disabled: Story = { args: { children: 'Unavailable', disabled: true } };
+export const Small: Story = { args: { children: 'Add Item', size: 'sm' } };
+export const Large: Story = { args: { children: 'Create Job', size: 'lg' } };
+
+// Show all variants side by side
+export const AllVariants: Story = {
+  render: () => (
+    <View className="gap-3">
+      <Button variant="default">Default</Button>
+      <Button variant="outline">Outline</Button>
+      <Button variant="ghost">Ghost</Button>
+      <Button variant="destructive">Destructive</Button>
+      <Button loading>Loading</Button>
+      <Button disabled>Disabled</Button>
+    </View>
+  ),
+};
+```
+
+### `components/ui/input.stories.tsx`
+
+```tsx
+import type { Meta, StoryObj } from '@storybook/react-native';
+import { Input } from './input';
+
+const meta: Meta<typeof Input> = {
+  title: 'UI/Input',
+  component: Input,
+  argTypes: {
+    label: { control: 'text' },
+    error: { control: 'text' },
+    placeholder: { control: 'text' },
+  },
+};
+
+export default meta;
+type Story = StoryObj<typeof Input>;
+
+export const Default: Story = {
+  args: { placeholder: 'Enter value…' },
+};
+export const WithLabel: Story = {
+  args: { label: 'Insured Name', placeholder: 'John Smith' },
+};
+export const WithError: Story = {
+  args: { label: 'Insured Name', placeholder: 'John Smith', error: 'This field is required' },
+};
+export const Filled: Story = {
+  args: { label: 'Property Address', value: '123 Main St, Anytown, AZ' },
+};
+```
+
+### `components/ui/card.stories.tsx`
+
+```tsx
+import type { Meta, StoryObj } from '@storybook/react-native';
+import { Card, CardContent, CardHeader, CardTitle } from './card';
+import { Text } from './text';
+
+const meta: Meta = { title: 'UI/Card' };
+export default meta;
+
+export const Default: StoryObj = {
+  render: () => (
+    <Card>
+      <CardHeader>
+        <CardTitle>Kitchen</CardTitle>
+      </CardHeader>
+      <CardContent>
+        <Text className="text-muted-foreground">4 items</Text>
+      </CardContent>
+    </Card>
+  ),
+};
+
+export const Plain: StoryObj = {
+  render: () => (
+    <Card>
+      <Text>Simple card with no header.</Text>
+    </Card>
+  ),
+};
+```
+
+### `components/ui/badge.stories.tsx`
+
+```tsx
+import type { Meta, StoryObj } from '@storybook/react-native';
+import { View } from 'react-native';
+import { Badge } from './badge';
+
+const meta: Meta<typeof Badge> = {
+  title: 'UI/Badge',
+  component: Badge,
+  argTypes: {
+    variant: {
+      control: 'select',
+      options: ['default', 'secondary', 'destructive', 'outline'],
+    },
+  },
+};
+
+export default meta;
+type Story = StoryObj<typeof Badge>;
+
+export const Default: Story = { args: { children: 'Active', variant: 'default' } };
+export const Secondary: Story = { args: { children: 'Archived', variant: 'secondary' } };
+export const Destructive: Story = { args: { children: 'Error', variant: 'destructive' } };
+export const Outline: Story = { args: { children: 'Job', variant: 'outline' } };
+
+export const AllVariants: Story = {
+  render: () => (
+    <View className="flex-row gap-2 flex-wrap">
+      <Badge variant="default">Active</Badge>
+      <Badge variant="secondary">Archived</Badge>
+      <Badge variant="destructive">Error</Badge>
+      <Badge variant="outline">Job</Badge>
+    </View>
+  ),
+};
+```
+
+### `components/ui/text.stories.tsx`
+
+```tsx
+import type { Meta, StoryObj } from '@storybook/react-native';
+import { View } from 'react-native';
+import { Text } from './text';
+
+const meta: Meta = { title: 'UI/Text' };
+export default meta;
+
+export const Scale: StoryObj = {
+  render: () => (
+    <View className="gap-2">
+      <Text className="text-2xl font-bold">Heading</Text>
+      <Text className="text-lg font-semibold">Subheading</Text>
+      <Text className="text-base">Body text</Text>
+      <Text className="text-sm text-muted-foreground">Caption / helper text</Text>
+      <Text className="text-xs text-muted-foreground uppercase tracking-wide">Label</Text>
+    </View>
+  ),
+};
+```
+
+### `components/ui/separator.stories.tsx`
+
+```tsx
+import type { Meta, StoryObj } from '@storybook/react-native';
+import { View } from 'react-native';
+import { Separator } from './separator';
+import { Text } from './text';
+
+const meta: Meta = { title: 'UI/Separator' };
+export default meta;
+
+export const Default: StoryObj = {
+  render: () => (
+    <View className="gap-4">
+      <Text>Above</Text>
+      <Separator />
+      <Text>Below</Text>
+    </View>
+  ),
+};
+```
+
+---
+
+## Step 12 — Usage Pattern in Subsequent Tasks
 
 All screens (tasks 11–16) import from `@/components/ui` using the path alias. Add the alias to `tsconfig.json`:
 
@@ -393,8 +699,13 @@ import { Button, Card, Input, Text } from '@/components/ui';
 
 ## Verification
 
+**NativeWind**
 - [ ] `npx expo start` launches without errors after NativeWind config changes
 - [ ] A `className` prop on a `<View>` (e.g. `className="flex-1 bg-primary"`) applies the correct color — confirms NativeWind is wired up
+- [ ] TypeScript reports no errors on `className` props (`nativewind-env.d.ts` is in place)
+- [ ] `@/components/ui` path alias resolves correctly — no TypeScript import errors
+
+**Components**
 - [ ] `<Button>` renders with correct default (blue) and outline styles
 - [ ] `<Button loading>` shows an ActivityIndicator instead of text
 - [ ] `<Button disabled>` shows at 50% opacity and is not tappable
@@ -402,5 +713,14 @@ import { Button, Card, Input, Text } from '@/components/ui';
 - [ ] `<Input error="Required" />` renders with a red border and error message below
 - [ ] `<Card>` renders with a rounded border
 - [ ] `<Badge variant="secondary">` renders with the muted background
-- [ ] `@/components/ui` path alias resolves correctly — no TypeScript import errors
-- [ ] TypeScript reports no errors on `className` props (`nativewind-env.d.ts` is in place)
+
+**Storybook**
+- [ ] `npm run storybook` launches the Expo app in Storybook mode
+- [ ] The Storybook navigator sidebar lists all 6 component groups (Button, Input, Card, Badge, Text, Separator)
+- [ ] Button — all 6 variants render correctly; the Controls panel knobs (variant, size, loading, disabled) update the component live
+- [ ] Input — WithLabel story shows label above field; WithError story shows red border and message below
+- [ ] Card — Default story renders a card with header and content
+- [ ] Badge — AllVariants story shows all 4 variants
+- [ ] Text — Scale story shows the full type scale
+- [ ] Separator — Default story renders a hairline between two text elements
+- [ ] `npx expo start` (without `STORYBOOK_ENABLED`) runs the normal app, not Storybook
