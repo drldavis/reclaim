@@ -1,4 +1,4 @@
-# Plan: Task 10 — Jobs List Screen
+# Plan: Task 11 — Jobs List Screen
 
 ## Context
 Task 9 scaffolded all mobile route files as placeholder stubs. This task replaces `app/(app)/index.tsx` with a real, functional Jobs List screen. The screen fetches paginated jobs from `GET /jobs`, displays them in a scrollable list, and navigates to the job detail or create-job screens. This is the app's home screen — every user lands here after sign-in.

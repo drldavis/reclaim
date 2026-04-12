@@ -1,4 +1,4 @@
-# Plan: Task 14 — Add Room Screen + SelectItem Component
+# Plan: Task 15 — Add Room Screen + SelectItem Component
 
 ## Context
 Task 9 scaffolded `app/(app)/jobs/[id]/rooms/new.tsx` as a placeholder. This task implements the Add Room screen — the most complex screen in the app. The user names a room, then taps "Add Item" to open a bottom sheet showing all 83 catalog items. Items can be toggled on/off. When the user taps "Confirm", the app:

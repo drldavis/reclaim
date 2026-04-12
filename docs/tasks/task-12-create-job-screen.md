@@ -1,17 +1,16 @@
-# Plan: Task 13 — Edit Job Screen
+# Plan: Task 12 — Create Job Screen
 
 ## Context
-Task 9 scaffolded `app/(app)/jobs/[id]/edit.tsx` as a placeholder. This task implements the Edit Job screen. The user navigates here from the Job Detail screen's "Edit job details" link. The form pre-fills with the job's current field values, the user edits what they want, and tapping Save calls `PATCH /jobs/:id` with the updated fields.
+Task 9 scaffolded `app/(app)/jobs/new.tsx` as a placeholder. This task implements the real Create Job form. The user fills in job details (insured info, property address, dates, insurance info, adjuster info), taps Create, and the app POSTs to `/jobs` then navigates to the new job's detail screen. All fields are optional at creation — the job can be filled in more completely later via the Edit Job screen (task 13).
 
-The form shape is identical to the Create Job form (task 11), so the same `Field` helper pattern is reused. The key difference is pre-filled initial values and a PATCH mutation instead of POST.
+State is entirely React Hook Form — no Zustand, no TanStack Query until after submission.
 
 ---
 
-## Step 1 — Edit Job Screen (`app/(app)/jobs/[id]/edit.tsx`)
+## Step 1 — Create Job Screen (`app/(app)/jobs/new.tsx`)
 
 ```tsx
-import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useEffect } from 'react';
+import { useRouter } from 'expo-router';
 import { Controller, useForm } from 'react-hook-form';
 import {
   ActivityIndicator,
@@ -25,11 +24,9 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import { useQueryClient } from '@tanstack/react-query';
-import { useApiClient } from '../../../../lib/api';
-import { useJobDetail } from '../../../../lib/hooks/useJobDetail';
+import { useApiClient } from '../../../lib/api';
 
-type EditJobFormValues = {
+type NewJobFormValues = {
   insuredName: string;
   insuredPhone: string;
   insuredEmail: string;
@@ -43,19 +40,17 @@ type EditJobFormValues = {
   adjusterPhone: string;
 };
 
-export default function EditJobScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+type CreatedJob = { id: string };
+
+export default function NewJobScreen() {
   const router = useRouter();
   const api = useApiClient();
-  const queryClient = useQueryClient();
-  const { job, isLoading } = useJobDetail(id);
 
   const {
     control,
     handleSubmit,
-    reset,
     formState: { isSubmitting },
-  } = useForm<EditJobFormValues>({
+  } = useForm<NewJobFormValues>({
     defaultValues: {
       insuredName: '',
       insuredPhone: '',
@@ -71,28 +66,9 @@ export default function EditJobScreen() {
     },
   });
 
-  // Pre-fill form once job data loads. `reset` replaces all field values at once.
-  useEffect(() => {
-    if (job) {
-      reset({
-        insuredName: job.insured_name ?? '',
-        insuredPhone: job.insured_phone ?? '',
-        insuredEmail: job.insured_email ?? '',
-        propertyAddress: job.property_address ?? '',
-        dateOfLoss: job.date_of_loss ?? '',
-        dateStarted: job.date_started ?? '',
-        insuranceCompany: job.insurance_company ?? '',
-        policyNumber: job.policy_number ?? '',
-        claimNumber: job.claim_number ?? '',
-        adjusterName: job.adjuster_name ?? '',
-        adjusterPhone: job.adjuster_phone ?? '',
-      });
-    }
-  }, [job, reset]);
-
-  async function onSubmit(values: EditJobFormValues) {
+  async function onSubmit(values: NewJobFormValues) {
     try {
-      await api.patch(`/jobs/${id}`, {
+      const body = {
         insured_name: values.insuredName || null,
         insured_phone: values.insuredPhone || null,
         insured_email: values.insuredEmail || null,
@@ -104,22 +80,13 @@ export default function EditJobScreen() {
         claim_number: values.claimNumber || null,
         adjuster_name: values.adjusterName || null,
         adjuster_phone: values.adjusterPhone || null,
-      });
+      };
 
-      // Invalidate the job detail cache so the Job Detail screen reflects the changes.
-      await queryClient.invalidateQueries({ queryKey: ['jobs', id] });
-      router.back();
+      const job = await api.post<CreatedJob>('/jobs', body);
+      router.replace(`/jobs/${job.id}`);
     } catch (err: any) {
-      Alert.alert('Failed to save', err.message ?? 'Unknown error');
+      Alert.alert('Failed to create job', err.message ?? 'Unknown error');
     }
-  }
-
-  if (isLoading) {
-    return (
-      <View style={styles.center}>
-        <ActivityIndicator size="large" />
-      </View>
-    );
   }
 
   return (
@@ -159,7 +126,7 @@ export default function EditJobScreen() {
           {isSubmitting ? (
             <ActivityIndicator color="#fff" />
           ) : (
-            <Text style={styles.buttonText}>Save</Text>
+            <Text style={styles.buttonText}>Create Job</Text>
           )}
         </TouchableOpacity>
 
@@ -171,6 +138,7 @@ export default function EditJobScreen() {
   );
 }
 
+// Inline field component — used only on this screen, not worth a separate file.
 function Field({
   label,
   name,
@@ -179,7 +147,7 @@ function Field({
   placeholder,
 }: {
   label: string;
-  name: keyof EditJobFormValues;
+  name: keyof NewJobFormValues;
   control: any;
   keyboardType?: 'default' | 'phone-pad' | 'email-address';
   placeholder?: string;
@@ -209,7 +177,6 @@ function Field({
 
 const styles = StyleSheet.create({
   flex: { flex: 1, backgroundColor: '#fff' },
-  center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   content: { padding: 16, paddingBottom: 48 },
   sectionHeader: {
     fontSize: 13,
@@ -247,48 +214,22 @@ const styles = StyleSheet.create({
 
 ---
 
-## Step 2 — Expand `useJobDetail` Return Type
-
-The `useJobDetail` hook introduced in task 12 returns a `Job` type with a subset of fields. The Edit screen needs additional fields to pre-fill the form. Update `mobile/lib/hooks/useJobDetail.ts` to include all job fields:
-
-```ts
-type Job = {
-  id: string;
-  insured_name: string | null;
-  insured_phone: string | null;
-  insured_email: string | null;
-  property_address: string | null;
-  date_of_loss: string | null;
-  date_started: string | null;
-  insurance_company: string | null;
-  policy_number: string | null;
-  claim_number: string | null;
-  adjuster_name: string | null;
-  adjuster_phone: string | null;
-  status: 'active' | 'completed' | 'archived';
-  rooms: { id: string; name: string }[];
-};
-```
-
-The Go API already returns all fields on `GET /jobs/:id` — this is purely a TypeScript type update.
-
----
-
 ## Notes
 
-- **`reset` in `useEffect`:** React Hook Form's `reset` replaces all field values atomically. Calling it inside a `useEffect` that depends on `job` means it fires once when the data arrives. The `job` dependency means if the query refetches (e.g., after navigating back to this screen), the form reflects the latest values.
-- **Cache invalidation:** After a successful save, `invalidateQueries(['jobs', id])` causes the Job Detail screen to re-fetch so it immediately reflects the updated values when the user navigates back.
-- **PATCH body:** Empty strings are coerced to `null` to match the API's COALESCE pattern. A field set to `null` in the PATCH body leaves the DB value unchanged (COALESCE returns the existing value).
+- **Empty strings → null:** All optional fields are coerced to `null` before sending. The API treats `null` and missing fields identically (COALESCE pattern), but explicit `null` is cleaner.
+- **Date format:** Date fields accept free-form text for MVP. The API stores them as `DATE` — invalid formats will produce a 400/500 from the API, caught by the `Alert`. Date pickers can replace these text inputs post-MVP.
+- **No validation:** MVP skips client-side validation beyond what the API enforces. A required `insuredName` validator could be added by passing `rules={{ required: true }}` to `Controller`.
+- **`router.replace`:** After creation the app replaces the nav stack entry so pressing Back from the Job Detail screen goes to the Jobs List, not back to the create form.
 
 ---
 
 ## Verification
 
 - [ ] Screen renders without TypeScript errors
-- [ ] Form pre-fills with the job's existing field values when the screen loads
-- [ ] Editing a field and tapping Save persists the change (verify on Job Detail screen or via API)
-- [ ] Clearing a field (setting it to empty string) and saving sends `null` — existing value is preserved via COALESCE
-- [ ] Job Detail screen header reflects updated values after returning from Edit
-- [ ] Loading spinner shown while job data is being fetched on first open
-- [ ] API error on save shows an Alert
-- [ ] Cancel navigates back without saving
+- [ ] All 11 fields accept input
+- [ ] Tapping "Create Job" with all fields empty submits successfully and navigates to the new job's detail screen
+- [ ] Tapping "Create Job" with fields filled in stores those values (verify by checking the Job Detail screen header or the API response)
+- [ ] Back press from Job Detail goes to Jobs List (not back to Create Job)
+- [ ] "Cancel" navigates back to the Jobs List without creating a job
+- [ ] Loading state (spinner in button) shows during the API call
+- [ ] API error (e.g., network down) shows an Alert with the error message

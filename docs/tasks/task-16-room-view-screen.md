@@ -1,4 +1,4 @@
-# Plan: Task 15 — Room View Screen
+# Plan: Task 16 — Room View Screen
 
 ## Context
 Task 9 scaffolded `app/(app)/jobs/[id]/rooms/[roomId].tsx` as a placeholder. This task implements the Room View screen — the final screen in the app. The user sees a list of items for the room, each with an inline editable quantity field. Quantities are free-form strings (e.g. "24 SF", "12 LF", "AH"). Each field auto-saves on blur via `PATCH /line-items/:id`. No "save all" button — each field saves independently.

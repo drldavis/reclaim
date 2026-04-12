@@ -1,4 +1,4 @@
-# Plan: Task 12 — Job Detail Screen
+# Plan: Task 13 — Job Detail Screen
 
 ## Context
 Task 9 scaffolded `app/(app)/jobs/[id]/index.tsx` as a placeholder. This task implements the real Job Detail screen. It is the hub for a job — it shows the job header (insured name, address, loss date) and a list of rooms with item counts. From here the user can add a room, tap into a room to view/edit items, or navigate to the edit-job screen.
