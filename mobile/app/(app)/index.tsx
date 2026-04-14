@@ -6,11 +6,6 @@ import { useApiClient } from '../../lib/api';
 
 export default function JobsListScreen() {
   const api = useApiClient();
-  const { getToken } = useAuth();
-
-  useEffect(() => {
-    getToken().then(t => console.log('TOKEN:', t));
-  }, []);
 
   const { data, isLoading, error } = useQuery({
     queryKey: ['health'],
