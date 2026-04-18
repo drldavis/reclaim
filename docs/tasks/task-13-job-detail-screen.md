@@ -3,7 +3,7 @@
 ## Context
 Task 9 scaffolded `app/(app)/jobs/[id]/index.tsx` as a placeholder. This task implements the real Job Detail screen. It is the hub for a job — it shows the job header (insured name, address, loss date) and a list of rooms with item counts. From here the user can add a room, tap into a room to view/edit items, or navigate to the edit-job screen.
 
-This screen is also the landing page after job creation (task 11 redirects here via `router.replace`).
+This screen is also the landing page after job creation (task 12 redirects here via `router.replace`).
 
 ---
 
@@ -273,4 +273,4 @@ This is implemented in task 14 — noted here so the query key structure is unde
 - [ ] Tapping "Edit job details" navigates to `/jobs/:id/edit`
 - [ ] Tapping "Add Room" navigates to `/jobs/:id/rooms/new`
 - [ ] After adding a room (task 14), returning to this screen shows the new room
-- [ ] After creating a job (task 11), this screen loads correctly as the replace target
+- [ ] After creating a job (task 12), this screen loads correctly as the replace target

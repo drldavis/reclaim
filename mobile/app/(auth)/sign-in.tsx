@@ -1,7 +1,8 @@
 import { useSignIn } from '@clerk/clerk-expo';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { Alert, Button, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, View } from 'react-native';
+import { Button, Input, Text } from '../../components/ui';
 
 export default function SignInScreen() {
   const { signIn, setActive, isLoaded } = useSignIn();
@@ -12,7 +13,6 @@ export default function SignInScreen() {
   const [loading, setLoading] = useState(false);
 
   async function handleSignIn() {
-    console.log('handleSignIn called, isLoaded:', isLoaded);
     if (!isLoaded) return;
 
     setLoading(true);
@@ -22,13 +22,11 @@ export default function SignInScreen() {
         password,
       });
 
-      console.log('Sign-in result:', JSON.stringify(result, null, 2));
       if (result.status === 'complete') {
         await setActive({ session: result.createdSessionId });
         router.replace('/(app)');
       }
     } catch (err: any) {
-      console.log('Sign-in error:', JSON.stringify(err, null, 2));
       Alert.alert('Sign-in failed', err.errors?.[0]?.message ?? 'Unknown error');
     } finally {
       setLoading(false);
@@ -36,33 +34,25 @@ export default function SignInScreen() {
   }
 
   return (
-    <View style={styles.container}>
-      <Text style={styles.title}>Reclaim</Text>
-      <TextInput
-        style={styles.input}
-        placeholder="Email"
+    <View className="flex-1 bg-background justify-center px-6">
+      <Text className="text-3xl font-bold text-foreground text-center mb-8">Reclaim</Text>
+      <Input
+        label="Email"
         autoCapitalize="none"
         keyboardType="email-address"
         value={email}
         onChangeText={setEmail}
       />
-      <TextInput
-        style={styles.input}
-        placeholder="Password"
+      <Input
+        label="Password"
         secureTextEntry
         value={password}
         onChangeText={setPassword}
+        className="mt-4"
       />
-      <Button title={loading ? 'Signing in…' : 'Sign In'} onPress={handleSignIn} disabled={loading} />
+      <Button loading={loading} onPress={handleSignIn} className="mt-6">
+        Sign In
+      </Button>
     </View>
   );
 }
-
-const styles = StyleSheet.create({
-  container: { flex: 1, justifyContent: 'center', padding: 24 },
-  title: { fontSize: 28, fontWeight: 'bold', marginBottom: 32, textAlign: 'center' },
-  input: {
-    borderWidth: 1, borderColor: '#ccc', borderRadius: 8,
-    padding: 12, marginBottom: 16, fontSize: 16,
-  },
-});

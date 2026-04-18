@@ -1,0 +1,38 @@
+import { useInfiniteQuery, type InfiniteData, type QueryKey } from '@tanstack/react-query';
+import { useApiClient } from '../api';
+
+const PAGE_SIZE = 20;
+
+type Job = {
+  id: string;
+  insured_name: string | null;
+  property_address: string | null;
+  date_of_loss: string | null;
+  status: 'active' | 'completed' | 'archived';
+};
+
+export function useJobsList() {
+  const api = useApiClient();
+
+  const query = useInfiniteQuery<Job[], Error, InfiniteData<Job[]>, QueryKey, number>({
+    queryKey: ['jobs'],
+    queryFn: ({ pageParam }) =>
+      api.get<Job[]>(`/jobs?limit=${PAGE_SIZE}&offset=${pageParam}`),
+    getNextPageParam: (lastPage, allPages) => {
+      if (lastPage.length < PAGE_SIZE) return undefined;
+      return allPages.flatMap((p) => p).length;
+    },
+    initialPageParam: 0,
+  });
+
+  const jobs = query.data?.pages.flatMap((p) => p) ?? [];
+
+  return {
+    jobs,
+    isLoading: query.isLoading,
+    error: query.error as Error | null,
+    fetchNextPage: query.fetchNextPage,
+    hasNextPage: query.hasNextPage ?? false,
+    isFetchingNextPage: query.isFetchingNextPage,
+  };
+}

@@ -1,9 +1,302 @@
-import { Text, View } from 'react-native';
+import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
+import { useEffect } from 'react';
+import { Controller, useForm } from 'react-hook-form';
+import { Alert, ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from 'react-native';
+import { useQueryClient } from '@tanstack/react-query';
+import { useApiClient } from '../../../../lib/api';
+import { useJobDetail } from '../../../../lib/hooks/useJobDetail';
+import { DateInput, Input, Text } from '../../../../components/ui';
+
+type EditJobFormValues = {
+  insuredName: string;
+  insuredPhone: string;
+  insuredEmail: string;
+  propertyAddress: string;
+  dateOfLoss: string;
+  dateStarted: string;
+  insuranceCompany: string;
+  policyNumber: string;
+  claimNumber: string;
+  adjusterName: string;
+  adjusterPhone: string;
+};
 
 export default function EditJobScreen() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const { job, isLoading } = useJobDetail(id);
+  const api = useApiClient();
+  const queryClient = useQueryClient();
+  const router = useRouter();
+
+  const {
+    control,
+    handleSubmit,
+    reset,
+    trigger,
+    formState: { isSubmitting },
+  } = useForm<EditJobFormValues>({
+    mode: 'onChange',
+    defaultValues: {
+      insuredName: '',
+      insuredPhone: '',
+      insuredEmail: '',
+      propertyAddress: '',
+      dateOfLoss: '',
+      dateStarted: '',
+      insuranceCompany: '',
+      policyNumber: '',
+      claimNumber: '',
+      adjusterName: '',
+      adjusterPhone: '',
+    },
+  });
+
+  useEffect(() => {
+    if (!job) return;
+    reset({
+      insuredName: job.insured_name ?? '',
+      insuredPhone: job.insured_phone ?? '',
+      insuredEmail: job.insured_email ?? '',
+      propertyAddress: job.property_address ?? '',
+      dateOfLoss: job.date_of_loss ?? '',
+      dateStarted: job.date_started ?? '',
+      insuranceCompany: job.insurance_company ?? '',
+      policyNumber: job.policy_number ?? '',
+      claimNumber: job.claim_number ?? '',
+      adjusterName: job.adjuster_name ?? '',
+      adjusterPhone: job.adjuster_phone ?? '',
+    });
+    void trigger();
+  }, [job, reset, trigger]);
+
+  const onSubmit = async (values: EditJobFormValues) => {
+    try {
+      await api.patch(`/jobs/${id}`, {
+        insured_name: values.insuredName || null,
+        insured_phone: values.insuredPhone || null,
+        insured_email: values.insuredEmail || null,
+        property_address: values.propertyAddress || null,
+        date_of_loss: values.dateOfLoss || null,
+        date_started: values.dateStarted || null,
+        insurance_company: values.insuranceCompany || null,
+        policy_number: values.policyNumber || null,
+        claim_number: values.claimNumber || null,
+        adjuster_name: values.adjusterName || null,
+        adjuster_phone: values.adjusterPhone || null,
+      });
+      await queryClient.invalidateQueries({ queryKey: ['jobs', id] });
+      router.back();
+    } catch (err) {
+      Alert.alert('Error', err instanceof Error ? err.message : 'Failed to save job.');
+    }
+  };
+
+  if (isLoading) {
+    return <ActivityIndicator size="large" className="flex-1" />;
+  }
+
   return (
-    <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
-      <Text>Screen: (app)/jobs/[id]/edit — Edit Job</Text>
-    </View>
+    <>
+      <Stack.Screen
+        options={{
+          title: 'Edit Job',
+          headerRight: () => (
+            <Pressable
+              onPress={handleSubmit(onSubmit)}
+              disabled={isSubmitting}
+              style={{ paddingHorizontal: 8 }}
+            >
+              <Text className="text-primary font-semibold text-base">
+                {isSubmitting ? 'Saving…' : 'Save'}
+              </Text>
+            </Pressable>
+          ),
+        }}
+      />
+      <KeyboardAvoidingView
+        className="flex-1 bg-background"
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      >
+        <ScrollView contentContainerClassName="px-4 pb-4">
+          {/* Insured */}
+          <Text className="text-xs font-semibold text-hint uppercase tracking-widest mt-6 mb-2">
+            Insured
+          </Text>
+          <View className="gap-3">
+            <Controller
+              control={control}
+              name="insuredName"
+              rules={{ required: 'Job name is required' }}
+              render={({ field: { onChange, onBlur, value }, fieldState: { error } }) => (
+                <Input
+                  label="Name"
+                  required
+                  onChangeText={onChange}
+                  onBlur={onBlur}
+                  value={value}
+                  error={error?.message}
+                />
+              )}
+            />
+            <Controller
+              control={control}
+              name="insuredPhone"
+              render={({ field: { onChange, onBlur, value }, fieldState: { error } }) => (
+                <Input
+                  label="Phone"
+                  keyboardType="phone-pad"
+                  onChangeText={onChange}
+                  onBlur={onBlur}
+                  value={value}
+                  error={error?.message}
+                />
+              )}
+            />
+            <Controller
+              control={control}
+              name="insuredEmail"
+              render={({ field: { onChange, onBlur, value }, fieldState: { error } }) => (
+                <Input
+                  label="Email"
+                  keyboardType="email-address"
+                  autoCapitalize="none"
+                  onChangeText={onChange}
+                  onBlur={onBlur}
+                  value={value}
+                  error={error?.message}
+                />
+              )}
+            />
+            <Controller
+              control={control}
+              name="propertyAddress"
+              render={({ field: { onChange, onBlur, value }, fieldState: { error } }) => (
+                <Input
+                  label="Property Address"
+                  onChangeText={onChange}
+                  onBlur={onBlur}
+                  value={value}
+                  error={error?.message}
+                />
+              )}
+            />
+          </View>
+
+          {/* Dates */}
+          <Text className="text-xs font-semibold text-hint uppercase tracking-widest mt-6 mb-2">
+            Dates
+          </Text>
+          <View className="gap-3">
+            <Controller
+              control={control}
+              name="dateOfLoss"
+              render={({ field: { onChange, onBlur, value }, fieldState: { error } }) => (
+                <DateInput
+                  label="Date of Loss"
+                  value={value}
+                  onChange={onChange}
+                  onBlur={onBlur}
+                  error={error?.message}
+                />
+              )}
+            />
+            <Controller
+              control={control}
+              name="dateStarted"
+              render={({ field: { onChange, onBlur, value }, fieldState: { error } }) => (
+                <DateInput
+                  label="Date Started"
+                  value={value}
+                  onChange={onChange}
+                  onBlur={onBlur}
+                  error={error?.message}
+                />
+              )}
+            />
+          </View>
+
+          {/* Insurance */}
+          <Text className="text-xs font-semibold text-hint uppercase tracking-widest mt-6 mb-2">
+            Insurance
+          </Text>
+          <View className="gap-3">
+            <Controller
+              control={control}
+              name="insuranceCompany"
+              render={({ field: { onChange, onBlur, value }, fieldState: { error } }) => (
+                <Input
+                  label="Insurance Company"
+                  onChangeText={onChange}
+                  onBlur={onBlur}
+                  value={value}
+                  error={error?.message}
+                />
+              )}
+            />
+            <Controller
+              control={control}
+              name="policyNumber"
+              render={({ field: { onChange, onBlur, value }, fieldState: { error } }) => (
+                <Input
+                  label="Policy Number"
+                  onChangeText={onChange}
+                  onBlur={onBlur}
+                  value={value}
+                  error={error?.message}
+                />
+              )}
+            />
+            <Controller
+              control={control}
+              name="claimNumber"
+              render={({ field: { onChange, onBlur, value }, fieldState: { error } }) => (
+                <Input
+                  label="Claim Number"
+                  onChangeText={onChange}
+                  onBlur={onBlur}
+                  value={value}
+                  error={error?.message}
+                />
+              )}
+            />
+          </View>
+
+          {/* Adjuster */}
+          <Text className="text-xs font-semibold text-hint uppercase tracking-widest mt-6 mb-2">
+            Adjuster
+          </Text>
+          <View className="gap-3">
+            <Controller
+              control={control}
+              name="adjusterName"
+              render={({ field: { onChange, onBlur, value }, fieldState: { error } }) => (
+                <Input
+                  label="Adjuster Name"
+                  onChangeText={onChange}
+                  onBlur={onBlur}
+                  value={value}
+                  error={error?.message}
+                />
+              )}
+            />
+            <Controller
+              control={control}
+              name="adjusterPhone"
+              render={({ field: { onChange, onBlur, value }, fieldState: { error } }) => (
+                <Input
+                  label="Adjuster Phone"
+                  keyboardType="phone-pad"
+                  onChangeText={onChange}
+                  onBlur={onBlur}
+                  value={value}
+                  error={error?.message}
+                />
+              )}
+            />
+          </View>
+
+        </ScrollView>
+      </KeyboardAvoidingView>
+    </>
   );
 }

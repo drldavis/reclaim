@@ -25,6 +25,7 @@ type RoomViewItem = {
   itemName: string;
   quantity: string;
   isDirty: boolean;
+  isJobLevel: boolean;
 };
 
 export function useRoomView(jobId: string, roomId: string) {
@@ -67,11 +68,15 @@ export function useRoomView(jobId: string, roomId: string) {
     dirtyRef.current.add(lineItemId);
   }
 
-  async function saveQuantity(lineItemId: string, isJobLevel: boolean) {
+  async function saveQuantity(lineItemId: string) {
     if (!dirtyRef.current.has(lineItemId)) return;
     dirtyRef.current.delete(lineItemId);
 
     const quantity = localQuantities[lineItemId] ?? '';
+    const lineItem = (lineItemsQuery.data ?? []).find((li) => li.id === lineItemId);
+    const isJobLevel = lineItem
+      ? 'job' in lineItem.quantities && !(roomId in lineItem.quantities)
+      : false;
     const quantityKey = isJobLevel ? 'job' : roomId;
 
     setSavingIds((prev) => ({ ...prev, [lineItemId]: true }));
@@ -91,7 +96,7 @@ export function useRoomView(jobId: string, roomId: string) {
   const items: RoomViewItem[] = (lineItemsQuery.data ?? [])
     .filter((li) => roomId in li.quantities || 'job' in li.quantities)
     .map((li) => {
-      const isJobLevel = !('roomId' in li.quantities) && 'job' in li.quantities && !(roomId in li.quantities);
+      const isJobLevel = 'job' in li.quantities && !(roomId in li.quantities);
       const quantityKey = isJobLevel ? 'job' : roomId;
       const serverQuantity = li.quantities[quantityKey] ?? '';
       const localQty = localQuantities[li.id];
@@ -102,6 +107,7 @@ export function useRoomView(jobId: string, roomId: string) {
         itemName: li.item_name,
         quantity,
         isDirty: dirtyRef.current.has(li.id),
+        isJobLevel,
       };
     });
 
@@ -133,7 +139,6 @@ import {
   View,
 } from 'react-native';
 import { useRoomView } from '../../../../lib/hooks/useRoomView';
-import { CATALOG_ITEMS } from '../../../../lib/catalogItems';
 
 export default function RoomViewScreen() {
   const { id: jobId, roomId } = useLocalSearchParams<{ id: string; roomId: string }>();
@@ -157,8 +162,7 @@ export default function RoomViewScreen() {
           <Text style={styles.roomTitle}>{roomName ?? 'Room'}</Text>
         }
         renderItem={({ item }) => {
-          const isJobLevel =
-            CATALOG_ITEMS.find((c) => c.name === item.itemName)?.isJobLevel ?? false;
+          const { isJobLevel } = item;
           const isSaving = isSavingById[item.lineItemId] ?? false;
 
           return (
@@ -177,7 +181,7 @@ export default function RoomViewScreen() {
                   style={[styles.quantityInput, item.isDirty && styles.quantityDirty]}
                   value={item.quantity}
                   onChangeText={(val) => updateQuantity(item.lineItemId, val)}
-                  onBlur={() => saveQuantity(item.lineItemId, isJobLevel)}
+                  onBlur={() => saveQuantity(item.lineItemId)}
                   placeholder="—"
                   placeholderTextColor="#ccc"
                   autoCapitalize="none"
@@ -256,8 +260,8 @@ const styles = StyleSheet.create({
 - **Quantity field width:** 80pt is wide enough for typical values like "24 SF", "12 LF", "AH". Longer values will scroll within the field.
 - **Dirty indicator:** The quantity input has a yellow border while the value is unsaved (modified since last blur). This gives the user visual feedback that there are unsaved changes.
 - **Save on blur:** Each field saves independently when focus leaves it (`onBlur`). No "save all" button. The saving spinner appears inside the row during the API call.
-- **Shared query key:** `useRoomView` reuses the `['jobs', jobId, 'line-items']` query key introduced in task 12. The same cached data powers both the item-count summary on Job Detail and the inline editing here — no duplicate fetches.
-- **Job-level items on room view:** Items like PPE and haul debris are shown on every room's view because they appear on every Demo Sheet. Their quantity is keyed to `"job"` not the room — one value across all rooms. The "Job" badge communicates this to the user.
+- **Shared query key:** `useRoomView` reuses the `['jobs', jobId, 'line-items']` query key introduced in task 13. The same cached data powers both the item-count summary on Job Detail and the inline editing here — no duplicate fetches.
+- **Job-level items on room view:** Items like PPE and haul debris are shown on every room's view because they appear on every Demo Sheet. Their quantity is keyed to `"job"` not the room — one value across all rooms. The "Job" badge communicates this to the user. `isJobLevel` is derived inside the hook from the quantities structure (item has a `"job"` key but no entry for the current roomId) and exposed on each `RoomViewItem` — the screen does not need to consult `CATALOG_ITEMS` for this.
 
 ---
 

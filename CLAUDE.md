@@ -1,0 +1,85 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## Commands
+
+### Backend (Go API)
+
+```bash
+make dev              # run API locally (go run ./cmd/api)
+make docker-up        # start local Postgres via Docker Compose
+make docker-down      # stop local Postgres
+make migrate-up       # apply all pending migrations
+make migrate-down     # roll back one migration
+
+go build ./...        # build all packages
+go vet ./...          # static analysis
+go test ./...         # run all unit tests
+
+# Integration tests (spins up Postgres via testcontainers — needs Docker)
+go test -tags=integration -v -count=1 -timeout=120s ./internal/integration/...
+```
+
+### Mobile (React Native/Expo)
+
+```bash
+cd mobile
+npm start             # start Expo dev server
+npm run ios           # build for iOS simulator
+npx expo lint         # run ESLint
+npm run storybook     # Storybook with dev client
+```
+
+## Architecture
+
+### System Overview
+
+```
+Mobile (React Native/Expo + Expo Router)
+  ↓ HTTPS/REST + Clerk JWT
+Go REST API (Echo v4)
+  ↓
+PostgreSQL (sqlc for type-safe queries, golang-migrate for schema)
+```
+
+Deployed on Railway (API + managed Postgres). Docker multi-stage build in `Dockerfile`.
+
+### Backend Layer Structure
+
+**Handler → Service → Store** — strictly layered, no skipping.
+
+- `internal/handler/` — parse requests, call service, map errors to HTTP status codes via `mapServiceError()`
+- `internal/service/` — business logic and input validation; returns typed errors (`ErrNotFound`, `ErrValidation`) from `service/errors.go`
+- `internal/store/` — sqlc-generated type-safe query functions; no raw SQL outside of `db/queries/*.sql`
+
+Auth runs as Echo middleware in `internal/middleware/auth.go`: validates Clerk JWT, upserts tenant/user on first request, stores `tenantID` and `userID` in Echo context. Every store query is scoped by `tenant_id` — multi-tenancy is enforced at the data layer, not in business logic.
+
+### Backend Data Model
+
+- `jobs` — insured name, address, loss date, rooms stored as JSONB array `[{id, name}, ...]`
+- `line_items` — item name, quantities as JSONB map `{"<room-id>": "<quantity>"}`. Job-level items use the sentinel key `"job"`.
+- `tenants` / `users` — Clerk `org_id` / `user_id` backed; upserted on each authenticated request.
+
+To add a new query: write SQL in `db/queries/`, run `sqlc generate`, use the generated function in `internal/store/`.
+
+### Mobile Structure
+
+Expo Router file-based routing under `mobile/app/`:
+- `(auth)/sign-in.tsx` — unauthenticated entry point
+- `(app)/` — auth-guarded; root layout in `_layout.tsx` handles Clerk + TanStack Query setup
+- `(app)/jobs/[id]/rooms/[roomId].tsx` — deepest nested route pattern
+
+**State management split:**
+- TanStack Query (`lib/hooks/`) — all server state; query keys are `['jobs']`, `['job', id]`, `['job', id, 'line-items']`
+- Zustand (`lib/store.ts`) — ephemeral UI state (modal/sheet visibility only)
+- React Hook Form — form state in create/edit screens
+
+**API client:** `useApiClient()` hook in `lib/api.ts` injects Clerk JWT into every fetch call. All API calls use typed generics `get<T>()`, `post<T>()`, `patch<T>()`, `del()`.
+
+**Catalog:** 83 hardcoded demolition items in `lib/catalogItems.ts`. Items 1–77 are room-scoped; 78–83 are job-level. No backend catalog management in MVP.
+
+### CI/CD
+
+- **CI** (`.github/workflows/ci.yml`) — Go tests + vet + golangci-lint + mobile lint, runs on all branches/PRs
+- **Deploy** (`.github/workflows/deploy.yml`) — triggers on merge to `main`; runs migrations then deploys to Railway via CLI

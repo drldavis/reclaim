@@ -32,9 +32,9 @@ type JobsListParams = {}  // root screen, no params
 function useJobsList(): {
   jobs: {
     id: string
-    insuredName: string | null
-    propertyAddress: string | null
-    dateOfLoss: string | null
+    insured_name: string | null
+    property_address: string | null
+    date_of_loss: string | null
     status: 'active' | 'completed' | 'archived'
   }[]
   isLoading: boolean
@@ -90,9 +90,9 @@ type JobDetailParams = {
 function useJobDetail(id: string): {
   job: {
     id: string
-    insuredName: string | null
-    propertyAddress: string | null
-    dateOfLoss: string | null
+    insured_name: string | null
+    property_address: string | null
+    date_of_loss: string | null
     status: 'active' | 'completed' | 'archived'
     rooms: { id: string; name: string }[]
   } | null
@@ -102,7 +102,7 @@ function useJobDetail(id: string): {
 
 function useJobLineItemSummary(id: string): {
   // Item counts per room — derived from line_items.quantities
-  itemCountByRoom: Record<string, number>  // roomId → count
+  itemSelectedByRoom: Record<string, number>  // roomId → count of associated items (regardless of quantity value)
   isLoading: boolean
 }
 
@@ -157,10 +157,11 @@ function useRoomView(jobId: string, roomId: string): {
     itemName: string
     quantity: string   // raw string from quantities[roomId], empty if unset
     isDirty: boolean
+    isJobLevel: boolean
   }[]
   isLoading: boolean
   updateQuantity: (lineItemId: string, value: string) => void
-  saveQuantity: (lineItemId: string) => void   // called on blur
+  saveQuantity: (lineItemId: string) => void   // called on blur; hook resolves quantityKey internally
   isSavingById: Record<string, boolean>
 }
 
