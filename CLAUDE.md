@@ -31,6 +31,32 @@ npx expo lint         # run ESLint
 npm run storybook     # Storybook with dev client
 ```
 
+### Screenshot Verification (Mobile)
+
+After making UI changes, verify them by taking screenshots of the running simulator. Use this to compare against the design in `docs/planning/mobile-interface-design.md`.
+
+```bash
+cd mobile
+npm run screenshot <screen>          # single screen
+npm run screenshot:flow <flow>        # multi-step journey
+npm run screenshot:all                # every screen
+```
+
+**Screens:** `sign-in`, `jobs`, `job-new`, `job-detail`, `job-edit`, `room-new`, `room-detail`
+
+**Flows:** `jobs` (list → detail → edit), `room` (detail → new room → room detail)
+
+Dynamic screens (`job-detail`, `job-edit`, `room-new`, `room-detail`) auto-resolve IDs from Postgres. Pass flags to override:
+
+```bash
+npm run screenshot -- job-detail --id <uuid>
+npm run screenshot -- room-detail --id <uuid> --room-id <uuid>
+```
+
+Screenshots are saved to `mobile/screenshots/` (gitignored, ephemeral). Read them with the Read tool.
+
+**Prerequisites:** Simulator must be running (`npm run ios`) and signed in. Postgres must be running (`make docker-up`) for auto ID resolution.
+
 ## Architecture
 
 ### System Overview

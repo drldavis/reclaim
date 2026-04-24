@@ -1,14 +1,14 @@
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
-import { ActivityIndicator, FlatList, View } from 'react-native';
+import { ActivityIndicator, ScrollView, TouchableOpacity, View } from 'react-native';
 import { useJobDetail } from '../../../../lib/hooks/useJobDetail';
 import { useJobLineItemSummary } from '../../../../lib/hooks/useJobLineItemSummary';
-import { Text, ListItem, FAB, EmptyState, Separator, Badge } from '../../../../components/ui';
+import { Badge, Button, Separator, Text } from '../../../../components/ui';
 
 export default function JobDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const { job, isLoading: jobLoading, error } = useJobDetail(id);
-  const { itemSelectedByRoom, totalLineItems, isLoading: summaryLoading } = useJobLineItemSummary(id);
+  const { itemSelectedByRoom, jobLevelItems, isLoading: summaryLoading } = useJobLineItemSummary(id);
 
   if (jobLoading || summaryLoading) {
     return (
@@ -28,6 +28,8 @@ export default function JobDetailScreen() {
     );
   }
 
+  const roomCount = job.rooms.length;
+
   return (
     <View className="flex-1 bg-background">
       <Stack.Screen
@@ -36,63 +38,101 @@ export default function JobDetailScreen() {
           headerRight: () => (
             <Text
               onPress={() => router.push(`/jobs/${id}/edit`)}
-              className="text-primary font-semibold text-base mx-4"
+              className="text-primary font-semibold text-base mr-4"
             >
               Edit
             </Text>
           ),
         }}
       />
-      <FlatList
-        data={job.rooms}
-        keyExtractor={(room) => room.id}
-        ListHeaderComponent={
-          <>
-            <View className="p-4 border-b border-border bg-card">
-              <Text className={`text-xl font-bold ${job.insured_name != null ? 'text-foreground' : 'text-muted-foreground italic'}`}>
-                {job.insured_name ?? '(No name)'}
-              </Text>
-              {job.property_address ? (
-                <Text className="text-sm text-muted-foreground mt-1">{job.property_address}</Text>
-              ) : null}
-              {job.date_of_loss ? (
-                <Text className="text-xs text-hint mt-0.5">Loss: {job.date_of_loss}</Text>
-              ) : null}
-              <View className="flex-row gap-2 mt-3">
-                <Badge variant="secondary">{job.rooms.length} Room{job.rooms.length !== 1 ? 's' : ''}</Badge>
-                <Badge variant="secondary">{totalLineItems} Item{totalLineItems !== 1 ? 's' : ''}</Badge>
-              </View>
-            </View>
-            {job.rooms.length > 0 ? (
-              <Text className="text-xs font-semibold text-hint uppercase tracking-widest px-4 py-3">
-                Rooms
-              </Text>
-            ) : null}
-          </>
-        }
-        renderItem={({ item: room }) => {
-          const count = itemSelectedByRoom[room.id] ?? 0;
-          const subtitle = `${count} item${count !== 1 ? 's' : ''}`;
-          return (
-            <ListItem
-              title={room.name}
-              subtitle={subtitle}
-              onPress={() => router.push(`/jobs/${id}/rooms/${room.id}`)}
-            />
-          );
-        }}
-        ItemSeparatorComponent={() => <Separator />}
-        contentContainerStyle={{ flexGrow: 1 }}
-        ListEmptyComponent={
-          <View className="flex-1 items-center justify-center">
-            <EmptyState
-              title="No rooms yet"
-              subtitle='Tap "+ Add Room" to get started'
-            />
+      <ScrollView contentContainerStyle={{ paddingBottom: 40 }}>
+        {/* Header */}
+        <View className="px-4 pt-5 pb-4">
+          <Text className="text-3xl font-bold text-foreground mb-3">
+            {job.insured_name ?? '(No name)'}
+          </Text>
+          <View className="flex-row items-center justify-between">
+            <Badge variant="secondary">
+              {`• ${roomCount} Room${roomCount !== 1 ? 's' : ''}`}
+            </Badge>
+            <Badge variant="secondary">{job.status}</Badge>
           </View>
-        }
-      />
-      <FAB label="Add Room" onPress={() => router.push(`/jobs/${id}/rooms/new`)} />
+        </View>
+
+        {/* ROOMS section */}
+        <View className="px-4 mb-4">
+          <Text className="text-xs font-semibold text-hint uppercase tracking-widest mb-2">
+            Rooms
+          </Text>
+          <View className="bg-card rounded-2xl border border-border overflow-hidden">
+            {job.rooms.map((room, index) => {
+              const count = itemSelectedByRoom[room.id] ?? 0;
+              return (
+                <View key={room.id}>
+                  {index > 0 && <Separator />}
+                  <TouchableOpacity
+                    className="flex-row items-center px-4 py-4"
+                    activeOpacity={0.7}
+                    onPress={() => router.push(`/jobs/${id}/rooms/${room.id}`)}
+                  >
+                    <View className="flex-1">
+                      <Text className="text-base font-semibold text-foreground">{room.name}</Text>
+                      <Text className="text-sm text-muted-foreground mt-0.5">
+                        {count} item{count !== 1 ? 's' : ''}
+                      </Text>
+                    </View>
+                    <Text className="text-muted-foreground text-xl leading-none">›</Text>
+                  </TouchableOpacity>
+                </View>
+              );
+            })}
+            {roomCount > 0 && <Separator />}
+            <View className="px-4 py-3">
+              <Button
+                variant="outline"
+                size="sm"
+                className="self-start"
+                onPress={() => router.push(`/jobs/${id}/rooms/new`)}
+              >
+                + Add Room
+              </Button>
+            </View>
+          </View>
+        </View>
+
+        {/* JOB-LEVEL ITEMS section */}
+        <View className="px-4">
+          <Text className="text-xs font-semibold text-hint uppercase tracking-widest mb-2">
+            Job-Level Items
+          </Text>
+          <View className="bg-card rounded-2xl border border-border overflow-hidden">
+            {jobLevelItems.map((item, index) => (
+              <View key={item.id}>
+                {index > 0 && <Separator />}
+                <View className="flex-row items-center px-4 py-3">
+                  <Text className="flex-1 text-base text-foreground">{item.name}</Text>
+                  <View className="w-16 border border-border rounded-lg bg-muted items-center px-2 py-1.5">
+                    <Text className="text-sm text-foreground text-center">
+                      {item.quantity || '—'}
+                    </Text>
+                  </View>
+                </View>
+              </View>
+            ))}
+            {jobLevelItems.length > 0 && <Separator />}
+            <View className="px-4 py-3">
+              <Button
+                variant="outline"
+                size="sm"
+                className="self-start"
+                onPress={() => router.push(`/jobs/${id}/rooms/job`)}
+              >
+                + Edit Items
+              </Button>
+            </View>
+          </View>
+        </View>
+      </ScrollView>
     </View>
   );
 }

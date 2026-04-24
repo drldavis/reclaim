@@ -3,16 +3,16 @@ import { Text } from './text';
 
 type BadgeVariant = 'default' | 'secondary' | 'destructive' | 'success' | 'warning' | 'info' | 'violet';
 
-type VariantConfig = { container: string; text: string; dot?: string };
+type VariantConfig = { container: string; text: string };
 
 const variantClasses: Record<BadgeVariant, VariantConfig> = {
   default:     { container: 'bg-primary',                                      text: 'text-primary-foreground' },
-  secondary:   { container: 'bg-hint/15 border border-hint/25',                text: 'text-hint',        dot: 'bg-hint' },
-  destructive: { container: 'bg-destructive/15 border border-destructive/25',  text: 'text-destructive', dot: 'bg-destructive' },
-  success:     { container: 'bg-success/15 border border-success/25',          text: 'text-success',     dot: 'bg-success' },
-  warning:     { container: 'bg-warning/15 border border-warning/25',          text: 'text-warning',     dot: 'bg-warning' },
-  info:        { container: 'bg-info/15 border border-info/25',                text: 'text-info',        dot: 'bg-info' },
-  violet:      { container: 'bg-violet/15 border border-violet/25',            text: 'text-violet',      dot: 'bg-violet' },
+  secondary:   { container: 'bg-hint/15 border border-hint/25',                text: 'text-hint' },
+  destructive: { container: 'bg-destructive/15 border border-destructive/25',  text: 'text-destructive' },
+  success:     { container: 'bg-success/15 border border-success/25',          text: 'text-success' },
+  warning:     { container: 'bg-warning/15 border border-warning/25',          text: 'text-warning' },
+  info:        { container: 'bg-info/15 border border-info/25',                text: 'text-info' },
+  violet:      { container: 'bg-violet/15 border border-violet/25',            text: 'text-violet' },
 };
 
 export function Badge({
@@ -24,11 +24,10 @@ export function Badge({
   variant?: BadgeVariant;
   className?: string;
 }) {
-  const { container, text, dot } = variantClasses[variant];
+  const { container, text } = variantClasses[variant];
   return (
-    <View className={`flex-row items-center gap-1.5 rounded-full px-2.5 py-1 self-start ${container} ${className ?? ''}`}>
-      {dot && <View className={`w-1.5 h-1.5 rounded-full ${dot}`} />}
-      <Text className={`text-xs font-semibold ${text}`}>{children}</Text>
+    <View className={`flex-row items-center rounded-full px-2 py-0.5 self-start ${container} ${className ?? ''}`}>
+      <Text className={`text-micro font-semibold ${text}`}>{children}</Text>
     </View>
   );
 }

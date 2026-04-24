@@ -1,25 +1,49 @@
 import { Stack, useRouter } from 'expo-router';
 import { Controller, useForm } from 'react-hook-form';
-import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView } from 'react-native';
+import {
+  Alert,
+  KeyboardAvoidingView,
+  Platform,
+  ScrollView,
+  TextInput,
+  TextInputProps,
+  View,
+} from 'react-native';
 import { useCreateJob } from '../../../lib/hooks/useCreateJob';
-import { DateInput, Input, Text } from '../../../components/ui';
+import { Button, Text } from '../../../components/ui';
+import { useTheme } from '../../../lib/theme-context';
 
 type NewJobFormValues = {
   insuredName: string;
   insuredPhone: string;
-  insuredEmail: string;
-  propertyAddress: string;
+  insuredAddress: string;
   dateOfLoss: string;
-  dateStarted: string;
   insuranceCompany: string;
-  policyNumber: string;
   claimNumber: string;
   adjusterName: string;
   adjusterPhone: string;
 };
 
+function FormRow({
+  label,
+  last = false,
+  children,
+}: {
+  label: string;
+  last?: boolean;
+  children: React.ReactNode;
+}) {
+  return (
+    <View className={`flex-row items-center px-4 py-3 ${last ? '' : 'border-b border-border'}`}>
+      <Text className="text-base text-hint w-28">{label}</Text>
+      <View className="flex-1">{children}</View>
+    </View>
+  );
+}
+
 export default function NewJobScreen() {
   const router = useRouter();
+  const t = useTheme();
   const { mutateAsync: createJob, isPending } = useCreateJob();
 
   const {
@@ -27,16 +51,12 @@ export default function NewJobScreen() {
     handleSubmit,
     formState: { isSubmitting },
   } = useForm<NewJobFormValues>({
-    mode: 'onChange',
     defaultValues: {
       insuredName: '',
       insuredPhone: '',
-      insuredEmail: '',
-      propertyAddress: '',
+      insuredAddress: '',
       dateOfLoss: '',
-      dateStarted: '',
       insuranceCompany: '',
-      policyNumber: '',
       claimNumber: '',
       adjusterName: '',
       adjusterPhone: '',
@@ -48,12 +68,12 @@ export default function NewJobScreen() {
       const job = await createJob({
         insured_name: values.insuredName || null,
         insured_phone: values.insuredPhone || null,
-        insured_email: values.insuredEmail || null,
-        property_address: values.propertyAddress || null,
+        insured_email: null,
+        property_address: values.insuredAddress || null,
         date_of_loss: values.dateOfLoss || null,
-        date_started: values.dateStarted || null,
+        date_started: null,
         insurance_company: values.insuranceCompany || null,
-        policy_number: values.policyNumber || null,
+        policy_number: null,
         claim_number: values.claimNumber || null,
         adjuster_name: values.adjusterName || null,
         adjuster_phone: values.adjusterPhone || null,
@@ -64,214 +84,184 @@ export default function NewJobScreen() {
     }
   };
 
+  const inputStyle: TextInputProps['style'] = {
+    flex: 1,
+    color: t.foreground,
+    fontSize: 16,
+  };
+
   return (
     <>
-      <Stack.Screen
-        options={{
-          title: 'New Job',
-          headerRight: () => (
-            <Pressable
-              onPress={handleSubmit(onSubmit)}
-              disabled={isSubmitting || isPending}
-              style={{ paddingHorizontal: 16 }}
-            >
-              <Text className="text-primary font-semibold text-base">
-                {isSubmitting ? 'Saving…' : 'Save'}
-              </Text>
-            </Pressable>
-          ),
-        }}
-      />
+      <Stack.Screen options={{ title: 'New Job', headerRight: undefined }} />
       <KeyboardAvoidingView
-      className="flex-1 bg-background"
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-    >
-      <ScrollView
-        className="flex-1"
-        contentContainerStyle={{ padding: 16, paddingBottom: 16 }}
-        keyboardShouldPersistTaps="handled"
+        className="flex-1 bg-background"
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
-        {/* Insured */}
-        <Text className="text-xs font-semibold text-hint uppercase tracking-widest mt-6 mb-2">
-          Insured
-        </Text>
-
-        <Controller
-          control={control}
-          name="insuredName"
-          rules={{ required: 'Job name is required' }}
-          render={({ field: { value, onChange, onBlur }, fieldState: { error } }) => (
-            <Input
-              label="Name"
-              required
-              value={value}
-              onChangeText={onChange}
-              onBlur={onBlur}
-              error={error?.message}
+        <ScrollView
+          className="flex-1"
+          contentContainerStyle={{ padding: 16, paddingBottom: 16 }}
+          keyboardShouldPersistTaps="handled"
+        >
+          <Text className="text-xs font-semibold text-hint uppercase tracking-widest mt-4 mb-2">
+            Insured
+          </Text>
+          <View className="rounded-2xl border border-border bg-card overflow-hidden">
+            <Controller
+              control={control}
+              name="insuredName"
+              render={({ field: { value, onChange, onBlur } }) => (
+                <FormRow label="Name">
+                  <TextInput
+                    value={value}
+                    onChangeText={onChange}
+                    onBlur={onBlur}
+                    placeholder="Last, First"
+                    placeholderTextColor={t.foregroundHint}
+                    style={inputStyle}
+                    autoCapitalize="words"
+                  />
+                </FormRow>
+              )}
             />
-          )}
-        />
-
-        <Controller
-          control={control}
-          name="insuredPhone"
-          render={({ field: { value, onChange, onBlur }, fieldState: { error } }) => (
-            <Input
-              label="Phone"
-              value={value}
-              onChangeText={onChange}
-              onBlur={onBlur}
-              keyboardType="phone-pad"
-              error={error?.message}
+            <Controller
+              control={control}
+              name="insuredPhone"
+              render={({ field: { value, onChange, onBlur } }) => (
+                <FormRow label="Phone">
+                  <TextInput
+                    value={value}
+                    onChangeText={onChange}
+                    onBlur={onBlur}
+                    placeholder="(555) 000-0000"
+                    placeholderTextColor={t.foregroundHint}
+                    style={inputStyle}
+                    keyboardType="phone-pad"
+                  />
+                </FormRow>
+              )}
             />
-          )}
-        />
-
-        <Controller
-          control={control}
-          name="insuredEmail"
-          render={({ field: { value, onChange, onBlur }, fieldState: { error } }) => (
-            <Input
-              label="Email"
-              value={value}
-              onChangeText={onChange}
-              onBlur={onBlur}
-              keyboardType="email-address"
-              error={error?.message}
+            <Controller
+              control={control}
+              name="insuredAddress"
+              render={({ field: { value, onChange, onBlur } }) => (
+                <FormRow label="Address">
+                  <TextInput
+                    value={value}
+                    onChangeText={onChange}
+                    onBlur={onBlur}
+                    placeholder="123 Main St, City, ST"
+                    placeholderTextColor={t.foregroundHint}
+                    style={inputStyle}
+                  />
+                </FormRow>
+              )}
             />
-          )}
-        />
-
-        <Controller
-          control={control}
-          name="propertyAddress"
-          render={({ field: { value, onChange, onBlur }, fieldState: { error } }) => (
-            <Input
-              label="Property Address"
-              value={value}
-              onChangeText={onChange}
-              onBlur={onBlur}
-              error={error?.message}
+            <Controller
+              control={control}
+              name="dateOfLoss"
+              render={({ field: { value, onChange, onBlur } }) => (
+                <FormRow label="Date of Loss" last>
+                  <TextInput
+                    value={value}
+                    onChangeText={onChange}
+                    onBlur={onBlur}
+                    placeholder="MM/DD/YYYY"
+                    placeholderTextColor={t.foregroundHint}
+                    style={inputStyle}
+                    keyboardType="numbers-and-punctuation"
+                  />
+                </FormRow>
+              )}
             />
-          )}
-        />
+          </View>
 
-        {/* Dates */}
-        <Text className="text-xs font-semibold text-hint uppercase tracking-widest mt-6 mb-2">
-          Dates
-        </Text>
-
-        <Controller
-          control={control}
-          name="dateOfLoss"
-          render={({ field: { value, onChange, onBlur }, fieldState: { error } }) => (
-            <DateInput
-              label="Date of Loss"
-              value={value}
-              onChange={onChange}
-              onBlur={onBlur}
-              error={error?.message}
+          <Text className="text-xs font-semibold text-hint uppercase tracking-widest mt-6 mb-2">
+            Insurance
+          </Text>
+          <View className="rounded-2xl border border-border bg-card overflow-hidden">
+            <Controller
+              control={control}
+              name="insuranceCompany"
+              render={({ field: { value, onChange, onBlur } }) => (
+                <FormRow label="Company">
+                  <TextInput
+                    value={value}
+                    onChangeText={onChange}
+                    onBlur={onBlur}
+                    placeholder="Insurance Co."
+                    placeholderTextColor={t.foregroundHint}
+                    style={inputStyle}
+                  />
+                </FormRow>
+              )}
             />
-          )}
-        />
-
-        <Controller
-          control={control}
-          name="dateStarted"
-          render={({ field: { value, onChange, onBlur }, fieldState: { error } }) => (
-            <DateInput
-              label="Date Started"
-              value={value}
-              onChange={onChange}
-              onBlur={onBlur}
-              error={error?.message}
+            <Controller
+              control={control}
+              name="claimNumber"
+              render={({ field: { value, onChange, onBlur } }) => (
+                <FormRow label="Claim #">
+                  <TextInput
+                    value={value}
+                    onChangeText={onChange}
+                    onBlur={onBlur}
+                    placeholder="CL-2025-XXXXX"
+                    placeholderTextColor={t.foregroundHint}
+                    style={inputStyle}
+                    autoCapitalize="characters"
+                  />
+                </FormRow>
+              )}
             />
-          )}
-        />
-
-        {/* Insurance */}
-        <Text className="text-xs font-semibold text-hint uppercase tracking-widest mt-6 mb-2">
-          Insurance
-        </Text>
-
-        <Controller
-          control={control}
-          name="insuranceCompany"
-          render={({ field: { value, onChange, onBlur }, fieldState: { error } }) => (
-            <Input
-              label="Insurance Company"
-              value={value}
-              onChangeText={onChange}
-              onBlur={onBlur}
-              error={error?.message}
+            <Controller
+              control={control}
+              name="adjusterName"
+              render={({ field: { value, onChange, onBlur } }) => (
+                <FormRow label="Adjuster">
+                  <TextInput
+                    value={value}
+                    onChangeText={onChange}
+                    onBlur={onBlur}
+                    placeholder="Last, First"
+                    placeholderTextColor={t.foregroundHint}
+                    style={inputStyle}
+                    autoCapitalize="words"
+                  />
+                </FormRow>
+              )}
             />
-          )}
-        />
-
-        <Controller
-          control={control}
-          name="policyNumber"
-          render={({ field: { value, onChange, onBlur }, fieldState: { error } }) => (
-            <Input
-              label="Policy Number"
-              value={value}
-              onChangeText={onChange}
-              onBlur={onBlur}
-              error={error?.message}
+            <Controller
+              control={control}
+              name="adjusterPhone"
+              render={({ field: { value, onChange, onBlur } }) => (
+                <FormRow label="Adj. Phone" last>
+                  <TextInput
+                    value={value}
+                    onChangeText={onChange}
+                    onBlur={onBlur}
+                    placeholder="(555) 000-0000"
+                    placeholderTextColor={t.foregroundHint}
+                    style={inputStyle}
+                    keyboardType="phone-pad"
+                  />
+                </FormRow>
+              )}
             />
-          )}
-        />
+          </View>
+        </ScrollView>
 
-        <Controller
-          control={control}
-          name="claimNumber"
-          render={({ field: { value, onChange, onBlur }, fieldState: { error } }) => (
-            <Input
-              label="Claim Number"
-              value={value}
-              onChangeText={onChange}
-              onBlur={onBlur}
-              error={error?.message}
-            />
-          )}
-        />
-
-        {/* Adjuster */}
-        <Text className="text-xs font-semibold text-hint uppercase tracking-widest mt-6 mb-2">
-          Adjuster
-        </Text>
-
-        <Controller
-          control={control}
-          name="adjusterName"
-          render={({ field: { value, onChange, onBlur }, fieldState: { error } }) => (
-            <Input
-              label="Adjuster Name"
-              value={value}
-              onChangeText={onChange}
-              onBlur={onBlur}
-              error={error?.message}
-            />
-          )}
-        />
-
-        <Controller
-          control={control}
-          name="adjusterPhone"
-          render={({ field: { value, onChange, onBlur }, fieldState: { error } }) => (
-            <Input
-              label="Adjuster Phone"
-              value={value}
-              onChangeText={onChange}
-              onBlur={onBlur}
-              keyboardType="phone-pad"
-              error={error?.message}
-            />
-          )}
-        />
-
-      </ScrollView>
-    </KeyboardAvoidingView>
+        <View className="px-4 pb-8 gap-3">
+          <Button
+            size="lg"
+            loading={isSubmitting || isPending}
+            onPress={handleSubmit(onSubmit)}
+          >
+            Create Job
+          </Button>
+          <Button variant="ghost" onPress={() => router.back()}>
+            Cancel
+          </Button>
+        </View>
+      </KeyboardAvoidingView>
     </>
   );
 }

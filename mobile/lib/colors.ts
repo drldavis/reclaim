@@ -12,11 +12,11 @@ export const dark = {
   primarySubtleBorder: 'rgba(245, 147, 11, 0.18)',
 
   // Backgrounds & surfaces
-  background: '#0F172A',
+  background: '#0A0F1E',
   card: '#111827',
   cardForeground: '#F9FAFB',
   muted: '#1F2937',
-  mutedForeground: '#9CA3AF',
+  mutedForeground: '#B0B7C3',
 
   // Borders
   border: '#374151',
@@ -39,6 +39,18 @@ export const dark = {
 
   // Card states
   cardSelectedTitle: '#E5E7EB',
+
+  // Neutral scale
+  neutral50:  '#0A0F1E',  // = background
+  neutral100: '#0F172A',
+  neutral200: '#111827',  // = card
+  neutral300: '#1F2937',  // = muted
+  neutral400: '#374151',  // = border
+  neutral500: '#4B5563',
+  neutral600: '#6B7280',  // = foregroundHint
+  neutral700: '#B0B7C3',  // = mutedForeground
+  neutral800: '#D1D5DB',  // = foregroundSecondary
+  neutral900: '#F9FAFB',  // = foreground
 };
 
 // Placeholder until light mode values are defined

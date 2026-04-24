@@ -8,6 +8,12 @@ type LineItem = {
   quantities: Record<string, string>;
 };
 
+export type JobLevelItem = {
+  id: string;
+  name: string;
+  quantity: string;
+};
+
 export function useJobLineItemSummary(jobId: string) {
   const api = useApiClient();
 
@@ -25,9 +31,18 @@ export function useJobLineItemSummary(jobId: string) {
     }
   }
 
+  const jobLevelItems: JobLevelItem[] = (query.data ?? [])
+    .filter((li) => 'job' in li.quantities)
+    .map((li) => ({
+      id: li.id,
+      name: li.item_name,
+      quantity: li.quantities['job'] ?? '',
+    }));
+
   return {
     itemSelectedByRoom,
     totalLineItems: (query.data ?? []).length,
+    jobLevelItems,
     isLoading: query.isLoading,
   };
 }

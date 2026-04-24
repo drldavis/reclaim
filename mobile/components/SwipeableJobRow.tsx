@@ -49,7 +49,7 @@ export function SwipeableJobRow({ title, subtitle, trailing, onPress, onDeletePr
       {/* Delete button behind the row */}
       <View className="absolute right-0 top-0 bottom-0 w-20 bg-destructive items-center justify-center">
         <TouchableOpacity onPress={onDeletePress} className="flex-1 w-full items-center justify-center">
-          <Text className="text-white font-semibold text-sm">Delete</Text>
+          <Text className="text-destructive-foreground font-semibold text-small">Delete</Text>
         </TouchableOpacity>
       </View>
       {/* Swipeable row */}

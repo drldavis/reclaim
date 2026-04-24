@@ -1,33 +1,109 @@
-import { ActivityIndicator, Alert, FlatList, View } from 'react-native';
+import { ActivityIndicator, ScrollView, TouchableOpacity, View } from 'react-native';
 import { Stack, useRouter } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useJobsList } from '../../lib/hooks/useJobsList';
-import { useDeleteJob } from '../../lib/hooks/useDeleteJob';
-import { Text, FAB, EmptyState, Separator } from '../../components/ui';
-import { SwipeableJobRow } from '../../components/SwipeableJobRow';
+import { Text, FAB, EmptyState, Badge } from '../../components/ui';
+
+type Job = {
+  id: string;
+  insured_name: string | null;
+  property_address: string | null;
+  date_of_loss: string | null;
+  status: 'active' | 'completed' | 'archived';
+  rooms: Array<{ id: string; name: string }>;
+};
+
+function formatLossDate(dateStr: string): string {
+  const [year, month, day] = dateStr.split('-').map(Number);
+  return new Date(year, month - 1, day).toLocaleDateString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+  });
+}
+
+function metaLine(job: Job): string | null {
+  const parts: string[] = [];
+  if (job.date_of_loss) parts.push(`Loss: ${formatLossDate(job.date_of_loss)}`);
+  const count = job.rooms?.length ?? 0;
+  if (count > 0) parts.push(`${count} ${count === 1 ? 'room' : 'rooms'}`);
+  return parts.length > 0 ? parts.join(' · ') : null;
+}
+
+function JobRow({ job, onPress, isLast }: { job: Job; onPress: () => void; isLast: boolean }) {
+  const meta = metaLine(job);
+  return (
+    <TouchableOpacity
+      onPress={onPress}
+      activeOpacity={0.7}
+      className={`flex-row items-center px-4 py-3.5${!isLast ? ' border-b border-border-muted' : ''}`}
+    >
+      <View
+        className={`w-2 h-2 rounded-full mr-3 flex-shrink-0 ${job.status === 'active' ? 'bg-primary' : 'bg-neutral-500'}`}
+      />
+      <View className="flex-1">
+        <Text className="text-base font-semibold text-foreground">
+          {job.insured_name ?? '(No name)'}
+        </Text>
+        {job.property_address ? (
+          <Text className="text-small text-muted-foreground mt-0.5">{job.property_address}</Text>
+        ) : null}
+        {meta ? (
+          <Text className="text-micro text-hint mt-0.5">{meta}</Text>
+        ) : null}
+      </View>
+      <View className="flex-row items-center gap-2 ml-3">
+        {job.status === 'completed' ? (
+          <Badge variant="success">completed</Badge>
+        ) : job.status === 'archived' ? (
+          <Badge variant="secondary">archived</Badge>
+        ) : null}
+        <Text className="text-muted-foreground text-lg">›</Text>
+      </View>
+    </TouchableOpacity>
+  );
+}
+
+function Section({
+  label,
+  jobs,
+  onJobPress,
+}: {
+  label: string;
+  jobs: Job[];
+  onJobPress: (id: string) => void;
+}) {
+  return (
+    <View className="mb-5">
+      <Text className="text-micro font-semibold tracking-wider text-hint uppercase px-6 pb-2">
+        {label}
+      </Text>
+      <View className="mx-4 bg-card rounded-2xl overflow-hidden border border-border-muted">
+        {jobs.map((job, index) => (
+          <JobRow
+            key={job.id}
+            job={job}
+            onPress={() => onJobPress(job.id)}
+            isLast={index === jobs.length - 1}
+          />
+        ))}
+      </View>
+    </View>
+  );
+}
 
 export default function JobsListScreen() {
   const router = useRouter();
-  const { jobs, isLoading, error, fetchNextPage, hasNextPage, isFetchingNextPage } = useJobsList();
-  const { mutate: deleteJob } = useDeleteJob();
+  const insets = useSafeAreaInsets();
+  const { jobs, isLoading, error } = useJobsList();
 
-  function handleDeleteJob(jobId: string, jobName: string) {
-    Alert.alert(
-      'Delete Job',
-      `Are you sure you want to delete "${jobName}"? This cannot be undone.`,
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Delete',
-          style: 'destructive',
-          onPress: () => deleteJob(jobId),
-        },
-      ],
-    );
-  }
+  const activeJobs = jobs.filter((j) => j.status === 'active');
+  const otherJobs = jobs.filter((j) => j.status !== 'active');
 
   if (isLoading) {
     return (
       <View className="flex-1 bg-background items-center justify-center">
+        <Stack.Screen options={{ headerShown: false }} />
         <ActivityIndicator />
       </View>
     );
@@ -36,6 +112,7 @@ export default function JobsListScreen() {
   if (error) {
     return (
       <View className="flex-1 bg-background items-center justify-center">
+        <Stack.Screen options={{ headerShown: false }} />
         <Text className="text-destructive text-center p-6">{error.message}</Text>
       </View>
     );
@@ -43,49 +120,40 @@ export default function JobsListScreen() {
 
   return (
     <View className="flex-1 bg-background">
-      <Stack.Screen options={{ title: 'Jobs' }} />
-      <FlatList
-        data={jobs}
-        keyExtractor={(item) => item.id}
-        renderItem={({ item }) => (
-          <SwipeableJobRow
-            title={
-              item.insured_name != null ? (
-                item.insured_name
-              ) : (
-                <Text className="text-base font-medium text-muted-foreground italic">(No name)</Text>
-              )
-            }
-            subtitle={item.property_address ?? undefined}
-            trailing={
-              item.date_of_loss != null ? (
-                <Text className="text-sm text-muted-foreground">{item.date_of_loss}</Text>
-              ) : undefined
-            }
-            onPress={() => router.push(`/jobs/${item.id}`)}
-            onDeletePress={() =>
-              handleDeleteJob(item.id, item.insured_name ?? '(No name)')
-            }
-          />
-        )}
-        ItemSeparatorComponent={() => <Separator />}
-        contentContainerStyle={{ flexGrow: 1 }}
-        ListEmptyComponent={
-          <View className="flex-1 items-center justify-center">
-            <EmptyState title="No jobs yet" subtitle="Tap + to create your first job" />
+      <Stack.Screen options={{ headerShown: false }} />
+      <ScrollView
+        contentContainerStyle={{ paddingTop: insets.top + 16, paddingBottom: 120 }}
+        showsVerticalScrollIndicator={false}
+      >
+        <View className="px-6 pb-6">
+          <Text className="font-bold text-foreground" style={{ fontSize: 34 }}>Jobs</Text>
+        </View>
+
+        {jobs.length === 0 ? (
+          <View className="flex-1 items-center justify-center pt-24">
+            <EmptyState title="No jobs yet" subtitle="Tap New Job to create your first job" />
           </View>
-        }
-        ListFooterComponent={
-          isFetchingNextPage ? <ActivityIndicator className="py-4" /> : null
-        }
-        onEndReached={() => {
-          if (hasNextPage && !isFetchingNextPage) {
-            void fetchNextPage();
-          }
-        }}
-        onEndReachedThreshold={0.3}
-      />
-      <FAB onPress={() => router.push('/jobs/new')} />
+        ) : (
+          <>
+            {activeJobs.length > 0 && (
+              <Section
+                label={`ACTIVE (${activeJobs.length})`}
+                jobs={activeJobs}
+                onJobPress={(id) => router.push(`/jobs/${id}`)}
+              />
+            )}
+            {otherJobs.length > 0 && (
+              <Section
+                label="OTHER"
+                jobs={otherJobs}
+                onJobPress={(id) => router.push(`/jobs/${id}`)}
+              />
+            )}
+          </>
+        )}
+      </ScrollView>
+
+      <FAB label="New Job" onPress={() => router.push('/jobs/new')} />
     </View>
   );
 }

@@ -19,7 +19,7 @@ export function ListItem({ title, subtitle, leading, trailing, onPress, classNam
       {leading ? <View className="mr-3">{leading}</View> : null}
       <View className="flex-1">
         <Text className="text-base font-medium text-foreground">{title}</Text>
-        <Text className="text-sm text-muted-foreground mt-0.5">
+        <Text className="text-small text-muted-foreground mt-0.5">
           {subtitle ?? '—'}
         </Text>
       </View>

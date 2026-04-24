@@ -179,6 +179,24 @@ func (s *JobService) AppendRoom(ctx context.Context, jobID, tenantID string, p A
 	return job, nil
 }
 
+func (s *JobService) DeleteJob(ctx context.Context, jobID, tenantID string) error {
+	jid, err := parseUUID(jobID)
+	if err != nil {
+		return ErrNotFound
+	}
+	tid, err := parseUUID(tenantID)
+	if err != nil {
+		return ErrNotFound
+	}
+	if _, err := s.q.GetJob(ctx, &store.GetJobParams{ID: jid, TenantID: tid}); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrNotFound
+		}
+		return err
+	}
+	return s.q.ArchiveJob(ctx, &store.ArchiveJobParams{ID: jid, TenantID: tid})
+}
+
 // --- helpers ---
 
 func parseUUID(s string) (pgtype.UUID, error) {

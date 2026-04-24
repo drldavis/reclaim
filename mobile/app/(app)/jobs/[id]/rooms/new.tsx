@@ -1,51 +1,69 @@
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
-import { useState } from 'react';
-import { Controller, useForm } from 'react-hook-form';
-import { Alert, ScrollView, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { Alert, ScrollView, TextInput, TouchableOpacity, View } from 'react-native';
 import { useQueryClient } from '@tanstack/react-query';
 import { SelectItemSheet } from '../../../../../components/SelectItemSheet';
 import { CATALOG_ITEMS } from '../../../../../lib/catalogItems';
 import { useApiClient } from '../../../../../lib/api';
-import { Button, Input, Text } from '../../../../../components/ui';
+import { Ionicons } from '@expo/vector-icons';
+import { Button, Text } from '../../../../../components/ui';
+import { useTheme } from '../../../../../lib/theme-context';
 
-type NewRoomFormValues = { roomName: string };
-
+type LineItem = { name: string; quantity: string };
 type PatchJobResponse = { rooms: { id: string; name: string }[] };
 
 export default function AddRoomScreen() {
-  const { id: jobId } = useLocalSearchParams<{ id: string }>();
+  const { id: jobId, openModal } = useLocalSearchParams<{ id: string; openModal?: string }>();
   const router = useRouter();
   const api = useApiClient();
   const queryClient = useQueryClient();
+  const t = useTheme();
 
-  const [selectedItems, setSelectedItems] = useState<string[]>([]);
+  const [roomName, setRoomName] = useState('');
+  const [items, setItems] = useState<LineItem[]>([]);
   const [sheetVisible, setSheetVisible] = useState(false);
   const [saving, setSaving] = useState(false);
 
-  const {
-    control,
-    handleSubmit,
-    formState: { errors },
-  } = useForm<NewRoomFormValues>({ defaultValues: { roomName: '' } });
+  useEffect(() => {
+    if (openModal === 'select-items') {
+      const timer = setTimeout(() => setSheetVisible(true), 300);
+      return () => clearTimeout(timer);
+    }
+  }, [openModal]);
 
-  async function onConfirm(values: NewRoomFormValues) {
-    if (!values.roomName.trim()) return;
+  function toggleItem(name: string) {
+    setItems((prev) =>
+      prev.some((i) => i.name === name)
+        ? prev.filter((i) => i.name !== name)
+        : [...prev, { name, quantity: '' }],
+    );
+  }
+
+  function updateQuantity(name: string, quantity: string) {
+    setItems((prev) => prev.map((i) => (i.name === name ? { ...i, quantity } : i)));
+  }
+
+  async function onConfirm() {
+    if (!roomName.trim()) {
+      Alert.alert('Validation', 'Room name is required');
+      return;
+    }
 
     setSaving(true);
     try {
       const result = await api.patch<PatchJobResponse>(`/jobs/${jobId}`, {
-        room: { name: values.roomName.trim() },
+        room: { name: roomName.trim() },
       });
 
       const newRoom = result.rooms[result.rooms.length - 1];
 
       await Promise.all(
-        selectedItems.map((itemName) => {
-          const cat = CATALOG_ITEMS.find((i) => i.name === itemName);
+        items.map((item) => {
+          const cat = CATALOG_ITEMS.find((i) => i.name === item.name);
           const key = cat?.isJobLevel ? 'job' : newRoom.id;
           return api.post(`/jobs/${jobId}/line-items`, {
-            item_name: itemName,
-            quantities: { [key]: '' },
+            item_name: item.name,
+            quantities: { [key]: item.quantity },
           });
         }),
       );
@@ -60,63 +78,114 @@ export default function AddRoomScreen() {
   }
 
   return (
-    <View className="flex-1 bg-background p-4">
+    <View className="flex-1 bg-background">
       <Stack.Screen options={{ title: 'Add Room' }} />
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ flexGrow: 1 }}>
-        {/* Room name */}
-        <Controller
-          control={control}
-          name="roomName"
-          rules={{ required: 'Room name is required' }}
-          render={({ field: { value, onChange, onBlur } }) => (
-            <Input
-              label="Room Name"
-              value={value}
-              onChangeText={onChange}
-              onBlur={onBlur}
-              error={errors.roomName?.message}
+
+      <ScrollView
+        className="flex-1 px-4 pt-4"
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={{ paddingBottom: 16 }}
+      >
+        {/* ROOM section */}
+        <Text className="text-micro text-hint uppercase tracking-wider mb-2">Room</Text>
+        <View className="bg-card border border-border rounded-2xl overflow-hidden mb-6">
+          <View className="flex-row items-center px-4 py-3">
+            <Text className="text-base text-muted-foreground w-16">Name</Text>
+            <TextInput
+              style={{ flex: 1, fontSize: 16, color: t.foreground }}
               placeholder="e.g. Kitchen, Master Bath"
+              placeholderTextColor={t.foregroundHint}
+              value={roomName}
+              onChangeText={setRoomName}
               autoFocus
             />
-          )}
-        />
+          </View>
+        </View>
 
-        {/* Selected items summary */}
-        <Text className="text-xs font-semibold text-hint uppercase tracking-widest mt-6 mb-2">
-          Items
-        </Text>
-        {selectedItems.length === 0 ? (
-          <Text className="text-sm text-muted-foreground mb-2">No items selected</Text>
-        ) : (
-          selectedItems.map((name) => (
-            <Text key={name} className="text-sm text-foreground mb-1">
-              {'• ' + name}
-            </Text>
-          ))
-        )}
-        <Button variant="outline" onPress={() => setSheetVisible(true)} className="mt-2">
-          + Add Items
-        </Button>
-
-        {/* Actions at bottom */}
-        <View className="mt-auto gap-2 pt-6">
-          <Button loading={saving} onPress={handleSubmit(onConfirm)}>
-            Confirm
-          </Button>
-          <Button variant="ghost" onPress={() => router.back()}>
-            Cancel
-          </Button>
+        {/* LINE ITEMS section */}
+        <Text className="text-micro text-hint uppercase tracking-wider mb-2">Line Items</Text>
+        <View className="bg-card border border-border rounded-2xl overflow-hidden">
+          {items.map((item, index) => (
+            <View
+              key={item.name}
+              className={`flex-row items-center px-4 py-3 ${index < items.length - 1 ? 'border-b border-border' : ''}`}
+            >
+              <Text className="flex-1 text-base text-foreground mr-3">{item.name}</Text>
+              <TextInput
+                style={{
+                  backgroundColor: t.muted,
+                  borderRadius: 20,
+                  paddingHorizontal: 12,
+                  paddingVertical: 4,
+                  minWidth: 60,
+                  textAlign: 'right',
+                  fontSize: 14,
+                  color: t.foreground,
+                }}
+                placeholder="—"
+                placeholderTextColor={t.foregroundHint}
+                value={item.quantity}
+                onChangeText={(v) => updateQuantity(item.name, v)}
+                keyboardType="numeric"
+              />
+            </View>
+          ))}
+          <View
+            className={`px-4 py-3 ${items.length > 0 ? 'border-t border-border' : ''}`}
+          >
+            <TouchableOpacity
+              onPress={() => setSheetVisible(true)}
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                alignSelf: 'flex-start',
+                gap: 6,
+                borderWidth: 1,
+                borderColor: t.primary,
+                borderRadius: 20,
+                paddingHorizontal: 12,
+                paddingVertical: 6,
+              }}
+            >
+              <View
+                style={{
+                  width: 16,
+                  height: 16,
+                  borderRadius: 8,
+                  borderWidth: 1.5,
+                  borderColor: t.primary,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                <Ionicons name="add" size={12} color={t.primary} />
+              </View>
+              <Text style={{ color: t.primary, fontSize: 14, fontWeight: '600' }}>
+                {items.length > 0 ? `Edit Items (${items.length})` : 'Add Items'}
+              </Text>
+            </TouchableOpacity>
+          </View>
         </View>
       </ScrollView>
 
+      {/* Actions */}
+      <View className="flex-row gap-3 px-4 pt-3 pb-8">
+        <TouchableOpacity
+          onPress={() => router.back()}
+          className="flex-1 items-center justify-center py-3 rounded-xl"
+          style={{ backgroundColor: t.muted }}
+        >
+          <Text className="text-base text-foreground font-semibold">Cancel</Text>
+        </TouchableOpacity>
+        <Button className="flex-[2]" loading={saving} onPress={onConfirm}>
+          Create Room
+        </Button>
+      </View>
+
       <SelectItemSheet
         visible={sheetVisible}
-        selectedItems={selectedItems}
-        onToggle={(name) =>
-          setSelectedItems((prev) =>
-            prev.includes(name) ? prev.filter((n) => n !== name) : [...prev, name],
-          )
-        }
+        selectedItems={items.map((i) => i.name)}
+        onToggle={toggleItem}
         onClose={() => setSheetVisible(false)}
       />
     </View>

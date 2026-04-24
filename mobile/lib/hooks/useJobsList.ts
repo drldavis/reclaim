@@ -9,6 +9,7 @@ type Job = {
   property_address: string | null;
   date_of_loss: string | null;
   status: 'active' | 'completed' | 'archived';
+  rooms: Array<{ id: string; name: string }>;
 };
 
 export function useJobsList() {

@@ -39,13 +39,13 @@ export const AllVariants: Story = {
     <View className="gap-3 px-4">
       {(
         [
-          ['Default',      <Button variant="default">Create Job</Button>],
-          ['Outline',      <Button variant="outline">Create Job</Button>],
-          ['Ghost',        <Button variant="ghost">Cancel</Button>],
-          ['Destructive',  <Button variant="destructive">Delete Job</Button>],
-          ['Destr. hover', <Button variant="destructive" forcedPressed>Delete Job</Button>],
-          ['Loading',      <Button loading>Creating…</Button>],
-          ['Disabled',     <Button disabled>Create Job</Button>],
+          ['Default',      <Button key="default" variant="default">Create Job</Button>],
+          ['Outline',      <Button key="outline" variant="outline">Create Job</Button>],
+          ['Ghost',        <Button key="ghost" variant="ghost">Cancel</Button>],
+          ['Destructive',  <Button key="destructive" variant="destructive">Delete Job</Button>],
+          ['Destr. hover', <Button key="destr-hover" variant="destructive" forcedPressed>Delete Job</Button>],
+          ['Loading',      <Button key="loading" loading>Creating…</Button>],
+          ['Disabled',     <Button key="disabled" disabled>Create Job</Button>],
         ] as [string, React.ReactNode][]
       ).map(([label, btn]) => (
         <View key={label} className="flex-row items-center gap-3">

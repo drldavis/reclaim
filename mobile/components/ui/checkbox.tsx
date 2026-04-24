@@ -21,7 +21,7 @@ export function Checkbox({ checked, onPress, label, className }: CheckboxProps) 
         }`}
       >
         {checked ? (
-          <Text className="text-primary-foreground text-xs font-bold leading-none">✓</Text>
+          <Text className="text-primary-foreground text-micro font-bold leading-none">✓</Text>
         ) : null}
       </View>
       {label ? (

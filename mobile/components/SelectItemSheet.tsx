@@ -50,7 +50,7 @@ export function SelectItemSheet({
       <SafeAreaView className="flex-1 bg-background">
         {/* Header */}
         <View className="flex-row items-center justify-between px-4 py-3 border-b border-border bg-background">
-          <Text className="text-lg font-semibold">Select Items</Text>
+          <Text className="text-h2 font-semibold">Select Items</Text>
           <Button variant="ghost" onPress={onClose}>Done</Button>
         </View>
 
@@ -74,7 +74,7 @@ export function SelectItemSheet({
           renderItem={({ item: row }) => {
             if (row.type === 'header') {
               return (
-                <Text className="text-xs font-semibold text-hint uppercase tracking-widest px-4 pt-3 pb-1.5 bg-muted">
+                <Text className="text-micro font-semibold text-hint uppercase tracking-wider px-4 pt-3 pb-1.5 bg-muted">
                   {row.label}
                 </Text>
               );

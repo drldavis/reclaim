@@ -153,6 +153,7 @@ func buildApp(pool *pgxpool.Pool, tid, uid string) *echo.Echo {
 	api.POST("/jobs", jobH.Create)
 	api.GET("/jobs/:id", jobH.Get)
 	api.PATCH("/jobs/:id", jobH.Update)
+	api.DELETE("/jobs/:id", jobH.Delete)
 
 	liH := handler.NewLineItemHandler(service.NewLineItemService(queries))
 	api.GET("/jobs/:id/line-items", liH.List)
@@ -479,6 +480,16 @@ func TestAPI(t *testing.T) {
 		assert.Len(t, items, 1)
 	})
 
+	// ---- Delete Job ----
+
+	t.Run("DELETE /jobs/:id archives a job", func(t *testing.T) {
+		require.NotEmpty(t, jobID2)
+
+		resp := doRequest(t, http.MethodDelete, "/api/v1/jobs/"+jobID2, nil)
+		defer resp.Body.Close()
+		assert.Equal(t, http.StatusNoContent, resp.StatusCode)
+	})
+
 	// ---- Error Cases ----
 
 	t.Run("GET /jobs/:id returns 404 for non-existent job", func(t *testing.T) {
@@ -526,6 +537,9 @@ func TestAPI(t *testing.T) {
 		assert.Equal(t, http.StatusNotFound, resp.StatusCode)
 	})
 
-	// Suppress unused variable warning
-	_ = jobID2
+	t.Run("DELETE /jobs/:id returns 404 for non-existent job", func(t *testing.T) {
+		resp := doRequest(t, http.MethodDelete, "/api/v1/jobs/00000000-0000-0000-0000-000000000000", nil)
+		defer resp.Body.Close()
+		assert.Equal(t, http.StatusNotFound, resp.StatusCode)
+	})
 }

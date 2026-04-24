@@ -115,6 +115,16 @@ func (h *JobHandler) Update(c echo.Context) error {
 	return c.JSON(http.StatusOK, job)
 }
 
+func (h *JobHandler) Delete(c echo.Context) error {
+	tenantID, _ := middleware.TenantIDFromCtx(c)
+	jobID := c.Param("id")
+
+	if err := h.svc.DeleteJob(c.Request().Context(), jobID, tenantID); err != nil {
+		return mapServiceError(err)
+	}
+	return c.NoContent(http.StatusNoContent)
+}
+
 func mapServiceError(err error) *echo.HTTPError {
 	switch {
 	case errors.Is(err, service.ErrNotFound):

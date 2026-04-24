@@ -15,7 +15,7 @@ type ButtonProps = TouchableOpacityProps & {
 };
 
 const sizeClasses: Record<ButtonSize, { container: string; text: string }> = {
-  sm:      { container: 'px-3 py-2 rounded-lg', text: 'text-sm' },
+  sm:      { container: 'px-3 py-2 rounded-lg', text: 'text-small' },
   default: { container: 'px-4 py-3 rounded-xl', text: 'text-base' },
   lg:      { container: 'px-6 py-4 rounded-xl', text: 'text-lg' },
 };
@@ -72,6 +72,12 @@ export function Button({
   return (
     <TouchableOpacity
       className={`items-center justify-center ${containerClass()} ${sizeContainer} ${loading ? 'opacity-75' : disabled ? 'opacity-35' : ''} ${className ?? ''}`}
+      style={variant === 'default' ? {
+        shadowColor: t.primary,
+        shadowOffset: { width: 0, height: 0 },
+        shadowOpacity: 0.5,
+        shadowRadius: 10,
+      } : undefined}
       disabled={isDisabled}
       activeOpacity={variant === 'destructive' ? 1 : 0.8}
       onPressIn={(e) => { if (variant === 'destructive') setPressed(true); onPressIn?.(e); }}

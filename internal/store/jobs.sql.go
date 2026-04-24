@@ -54,6 +54,23 @@ func (q *Queries) AppendRoom(ctx context.Context, arg *AppendRoomParams) (*Job, 
 	return &i, err
 }
 
+const archiveJob = `-- name: ArchiveJob :exec
+UPDATE jobs
+SET status = 'archived', updated_at = NOW()
+WHERE id = $1
+  AND tenant_id = $2
+`
+
+type ArchiveJobParams struct {
+	ID       pgtype.UUID `json:"id"`
+	TenantID pgtype.UUID `json:"tenant_id"`
+}
+
+func (q *Queries) ArchiveJob(ctx context.Context, arg *ArchiveJobParams) error {
+	_, err := q.db.Exec(ctx, archiveJob, arg.ID, arg.TenantID)
+	return err
+}
+
 const getJob = `-- name: GetJob :one
 SELECT id, tenant_id, created_by, status, insured_name, insured_phone, insured_email, property_address, date_of_loss, date_started, insurance_company, policy_number, claim_number, adjuster_name, adjuster_phone, rooms, created_at, updated_at FROM jobs
 WHERE id = $1

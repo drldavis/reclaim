@@ -34,25 +34,41 @@ export default function SignInScreen() {
   }
 
   return (
-    <View className="flex-1 bg-background justify-center px-6">
-      <Text className="text-3xl font-bold text-foreground text-center mb-8">Reclaim</Text>
-      <Input
-        label="Email"
-        autoCapitalize="none"
-        keyboardType="email-address"
-        value={email}
-        onChangeText={setEmail}
-      />
-      <Input
-        label="Password"
-        secureTextEntry
-        value={password}
-        onChangeText={setPassword}
-        className="mt-4"
-      />
-      <Button loading={loading} onPress={handleSignIn} className="mt-6">
-        Sign In
-      </Button>
+    <View className="flex-1 bg-background px-6">
+      {/* Top spacer — pushes content into the lower portion of the screen */}
+      <View style={{ flex: 0.55 }} />
+
+      {/* Form content */}
+      <View>
+        <Text className="text-4xl font-bold text-primary">reclaim</Text>
+        <Text className="text-sm text-muted-foreground mt-1 mb-6">Water damage documentation</Text>
+
+        <View className="gap-3">
+          <Input
+            placeholder="jtech@company.com"
+            autoCapitalize="none"
+            keyboardType="email-address"
+            value={email}
+            onChangeText={setEmail}
+          />
+          <Input
+            placeholder="Password"
+            secureTextEntry
+            value={password}
+            onChangeText={setPassword}
+          />
+        </View>
+
+        <Button loading={loading} onPress={handleSignIn} className="mt-3">
+          Sign In
+        </Button>
+
+        <Text className="text-center text-muted-foreground text-xs mt-4">
+          Secured by Clerk · Your company account
+        </Text>
+      </View>
+
+      <View style={{ flex: 0.45 }} />
     </View>
   );
 }

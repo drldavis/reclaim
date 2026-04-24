@@ -23,7 +23,7 @@ export default function RoomViewScreen() {
 
   return (
     <View className="flex-1 bg-background">
-      <Stack.Screen options={{ title: roomName ?? 'Room' }} />
+      <Stack.Screen options={{ title: roomId === 'job' ? 'Job-Level Items' : (roomName ?? 'Room') }} />
       <FlatList
         data={items}
         keyExtractor={(item) => item.lineItemId}

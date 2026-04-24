@@ -19,7 +19,7 @@ export function Input({ label, error, disabled, required, editable, className, s
   return (
     <View className={`gap-1 ${disabled ? 'opacity-40' : ''}`}>
       {label ? (
-        <Text className="text-xs text-hint">
+        <Text className="text-micro text-hint">
           {label}
           {required && <Text className="text-destructive"> *</Text>}
         </Text>
@@ -36,7 +36,7 @@ export function Input({ label, error, disabled, required, editable, className, s
         {...props}
       />
       {error ? (
-        <Text className="text-sm text-destructive">{error}</Text>
+        <Text className="text-small text-destructive">{error}</Text>
       ) : null}
     </View>
   );

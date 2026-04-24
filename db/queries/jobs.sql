@@ -50,3 +50,9 @@ SET
 WHERE id = $1
   AND tenant_id = $2
 RETURNING *;
+
+-- name: ArchiveJob :exec
+UPDATE jobs
+SET status = 'archived', updated_at = NOW()
+WHERE id = $1
+  AND tenant_id = $2;

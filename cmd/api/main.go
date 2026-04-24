@@ -133,6 +133,7 @@ func main() {
 	api.POST("/jobs", jobHandler.Create)
 	api.GET("/jobs/:id", jobHandler.Get)
 	api.PATCH("/jobs/:id", jobHandler.Update)
+	api.DELETE("/jobs/:id", jobHandler.Delete)
 
 	lineItemHandler := handler.NewLineItemHandler(service.NewLineItemService(queries))
 	api.GET("/jobs/:id/line-items", lineItemHandler.List)
