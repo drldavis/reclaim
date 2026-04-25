@@ -4,7 +4,3 @@ VALUES ($1, $2)
 ON CONFLICT (clerk_org_id) DO UPDATE
   SET name = EXCLUDED.name
 RETURNING *;
-
--- name: GetTenant :one
-SELECT * FROM tenants
-WHERE id = $1;

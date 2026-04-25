@@ -11,25 +11,6 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-const getUser = `-- name: GetUser :one
-SELECT id, tenant_id, clerk_user_id, email, name, created_at FROM users
-WHERE id = $1
-`
-
-func (q *Queries) GetUser(ctx context.Context, id pgtype.UUID) (*User, error) {
-	row := q.db.QueryRow(ctx, getUser, id)
-	var i User
-	err := row.Scan(
-		&i.ID,
-		&i.TenantID,
-		&i.ClerkUserID,
-		&i.Email,
-		&i.Name,
-		&i.CreatedAt,
-	)
-	return &i, err
-}
-
 const upsertUser = `-- name: UpsertUser :one
 INSERT INTO users (tenant_id, clerk_user_id, email, name)
 VALUES ($1, $2, $3, $4)

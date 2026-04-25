@@ -7,26 +7,7 @@ package store
 
 import (
 	"context"
-
-	"github.com/jackc/pgx/v5/pgtype"
 )
-
-const getTenant = `-- name: GetTenant :one
-SELECT id, clerk_org_id, name, created_at FROM tenants
-WHERE id = $1
-`
-
-func (q *Queries) GetTenant(ctx context.Context, id pgtype.UUID) (*Tenant, error) {
-	row := q.db.QueryRow(ctx, getTenant, id)
-	var i Tenant
-	err := row.Scan(
-		&i.ID,
-		&i.ClerkOrgID,
-		&i.Name,
-		&i.CreatedAt,
-	)
-	return &i, err
-}
 
 const upsertTenant = `-- name: UpsertTenant :one
 INSERT INTO tenants (clerk_org_id, name)

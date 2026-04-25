@@ -8,5 +8,4 @@ export { FAB } from './fab';
 export { Input } from './input';
 export { ListItem } from './list-item';
 export { Separator } from './separator';
-// export { Sheet } from './sheet'; // temporarily disabled for Expo Go (Reanimated v4 incompatibility)
 export { Text } from './text';
