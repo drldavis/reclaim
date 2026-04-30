@@ -16,7 +16,7 @@ export function Checkbox({ checked, onPress, label, className }: CheckboxProps) 
       className={`flex-row items-center gap-3 ${className ?? ''}`}
     >
       <View
-        className={`w-5 h-5 rounded border-2 items-center justify-center ${
+        className={`w-6 h-6 rounded border-2 items-center justify-center ${
           checked ? 'bg-primary border-primary' : 'bg-background border-border'
         }`}
       >

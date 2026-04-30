@@ -12,7 +12,7 @@ export const SCREENS = {
   'job-detail': { url: (ids) => `reclaim:///jobs/${ids.jobId}`, wait: WAIT.data, needsJob: true, needsRoom: false },
   'job-edit': { url: (ids) => `reclaim:///jobs/${ids.jobId}/edit`, wait: WAIT.data, needsJob: true, needsRoom: false },
   'room-new': { url: (ids) => `reclaim:///jobs/${ids.jobId}/rooms/new`, wait: WAIT.static, needsJob: true, needsRoom: false },
-  'room-new-sheet': { url: (ids) => `reclaim:///jobs/${ids.jobId}/rooms/new?openModal=select-items`, wait: WAIT.static + 600, needsJob: true, needsRoom: false },
+  'edit-items-sheet': { url: (ids) => `reclaim:///jobs/${ids.jobId}/rooms/new?openModal=select-items`, wait: WAIT.static + 600, needsJob: true, needsRoom: false },
   'room-detail': { url: (ids) => `reclaim:///jobs/${ids.jobId}/rooms/${ids.roomId}`, wait: WAIT.deep, needsJob: true, needsRoom: true },
 };
 

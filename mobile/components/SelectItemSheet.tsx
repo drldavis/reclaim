@@ -1,100 +1,130 @@
-import { useState } from 'react';
-import { FlatList, Modal, SafeAreaView, View } from 'react-native';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { TouchableOpacity, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import {
+  BottomSheetBackdrop,
+  BottomSheetFlatList,
+  BottomSheetFooter,
+  BottomSheetModal,
+} from '@gorhom/bottom-sheet';
+import type { BottomSheetBackdropProps, BottomSheetFooterProps } from '@gorhom/bottom-sheet';
+import { Ionicons } from '@expo/vector-icons';
 import { dark } from '../lib/colors';
-import { CATALOG_ITEMS } from '../lib/catalogItems';
+import { useTheme } from '../lib/theme-context';
 import { Button, Checkbox, Input, Text } from './ui';
 
 type SelectItemSheetProps = {
   visible: boolean;
+  title: string;
+  items: { name: string }[];
   selectedItems: string[];
   onToggle: (itemName: string) => void;
   onClose: () => void;
 };
 
-const ROOM_ITEMS = CATALOG_ITEMS.filter((i) => !i.isJobLevel);
-const JOB_ITEMS = CATALOG_ITEMS.filter((i) => i.isJobLevel);
-
-type Row =
-  | { type: 'header'; label: string }
-  | { type: 'item'; item: { name: string; isJobLevel: boolean } };
-
 export function SelectItemSheet({
   visible,
+  title,
+  items,
   selectedItems,
   onToggle,
   onClose,
 }: SelectItemSheetProps) {
+  const ref = useRef<BottomSheetModal>(null);
   const [search, setSearch] = useState('');
+  const t = useTheme();
+  const { bottom } = useSafeAreaInsets();
+
+  useEffect(() => {
+    if (visible) {
+      ref.current?.present();
+    } else {
+      ref.current?.dismiss();
+    }
+  }, [visible]);
 
   const selectedSet = new Set(selectedItems);
+  const selectedCount = items.filter((i) => selectedSet.has(i.name)).length;
 
-  const filteredRoom = search
-    ? ROOM_ITEMS.filter((i) => i.name.toLowerCase().includes(search.toLowerCase()))
-    : ROOM_ITEMS;
+  const filtered = search
+    ? items.filter((i) => i.name.toLowerCase().includes(search.toLowerCase()))
+    : items;
 
-  const filteredJob = search
-    ? JOB_ITEMS.filter((i) => i.name.toLowerCase().includes(search.toLowerCase()))
-    : JOB_ITEMS;
+  const renderBackdrop = useCallback(
+    (props: BottomSheetBackdropProps) => (
+      <BottomSheetBackdrop {...props} disappearsOnIndex={-1} appearsOnIndex={0} pressBehavior="close" />
+    ),
+    [],
+  );
 
-  const sections: Row[] = [
-    ...(filteredRoom.length > 0
-      ? [{ type: 'header' as const, label: 'Room Items' }, ...filteredRoom.map((i) => ({ type: 'item' as const, item: i }))]
-      : []),
-    ...(filteredJob.length > 0
-      ? [{ type: 'header' as const, label: 'Job-Level Items' }, ...filteredJob.map((i) => ({ type: 'item' as const, item: i }))]
-      : []),
-  ];
+  const renderFooter = useCallback(
+    (props: BottomSheetFooterProps) => (
+      <BottomSheetFooter {...props}>
+        <View className="px-4 pt-3" style={{ paddingBottom: Math.max(bottom, 24), backgroundColor: dark.card }}>
+          <Button onPress={onClose}>Done</Button>
+        </View>
+      </BottomSheetFooter>
+    ),
+    [bottom, onClose],
+  );
 
   return (
-    <Modal visible={visible} animationType="slide" presentationStyle="pageSheet">
-      <SafeAreaView className="flex-1 bg-background">
-        {/* Header */}
-        <View className="flex-row items-center justify-between px-4 py-3 border-b border-border bg-background">
-          <Text className="text-h2 font-semibold">Select Items</Text>
-          <Button variant="ghost" onPress={onClose}>Done</Button>
-        </View>
+    <BottomSheetModal
+      ref={ref}
+      snapPoints={['75%']}
+      onDismiss={onClose}
+      backdropComponent={renderBackdrop}
+      footerComponent={renderFooter}
+      enablePanDownToClose
+      keyboardBehavior="interactive"
+      keyboardBlurBehavior="restore"
+      backgroundStyle={{ backgroundColor: dark.card }}
+      handleIndicatorStyle={{ backgroundColor: dark.mutedForeground }}
+    >
+      {/* Header */}
+      <View className="flex-row items-center justify-between px-4 py-3 border-b border-border">
+        <Text className="text-h2 font-bold">
+          {title} ({selectedCount})
+        </Text>
+        <TouchableOpacity
+          onPress={onClose}
+          className="w-9 h-9 rounded-full bg-muted items-center justify-center"
+        >
+          <Ionicons name="close" size={18} color={t.foreground} />
+        </TouchableOpacity>
+      </View>
 
-        {/* Search */}
-        <View className="bg-background px-3 py-2">
-          <Input
-            value={search}
-            onChangeText={setSearch}
-            placeholder="Search items…"
-            autoCapitalize="none"
-            clearButtonMode="while-editing"
-          />
-        </View>
-
-        {/* List */}
-        <FlatList
-          data={sections}
-          keyExtractor={(row) =>
-            row.type === 'header' ? `header-${row.label}` : row.item.name
-          }
-          renderItem={({ item: row }) => {
-            if (row.type === 'header') {
-              return (
-                <Text className="text-micro font-semibold text-hint uppercase tracking-wider px-4 pt-3 pb-1.5 bg-muted">
-                  {row.label}
-                </Text>
-              );
-            }
-            const isSelected = selectedSet.has(row.item.name);
-            return (
-              <View className="px-4 py-3 border-b border-border bg-background">
-                <Checkbox
-                  checked={isSelected}
-                  onPress={() => onToggle(row.item.name)}
-                  label={row.item.name}
-                />
-              </View>
-            );
-          }}
-          style={{ backgroundColor: dark.background }}
-          contentContainerStyle={{ flexGrow: 1, backgroundColor: dark.background }}
-          keyboardShouldPersistTaps="handled"
+      {/* Search */}
+      <View className="px-4 py-3">
+        <Input
+          value={search}
+          onChangeText={setSearch}
+          placeholder="Search..."
+          autoCapitalize="none"
+          clearButtonMode="while-editing"
+          style={{ borderRadius: 999 }}
         />
-      </SafeAreaView>
-    </Modal>
+      </View>
+
+      {/* List */}
+      <BottomSheetFlatList
+        data={filtered}
+        keyExtractor={(item) => item.name}
+        renderItem={({ item }) => {
+          const isSelected = selectedSet.has(item.name);
+          return (
+            <View className="px-4 py-5 border-b border-border">
+              <Checkbox
+                checked={isSelected}
+                onPress={() => onToggle(item.name)}
+                label={item.name}
+              />
+            </View>
+          );
+        }}
+        keyboardShouldPersistTaps="handled"
+      />
+
+    </BottomSheetModal>
   );
 }

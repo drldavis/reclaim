@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { Alert, ScrollView, TextInput, TouchableOpacity, View } from 'react-native';
 import { useQueryClient } from '@tanstack/react-query';
 import { SelectItemSheet } from '../../../../../components/SelectItemSheet';
-import { CATALOG_ITEMS } from '../../../../../lib/catalogItems';
+import { CATALOG_ITEMS, ROOM_ITEMS } from '../../../../../lib/catalogItems';
 import { useApiClient } from '../../../../../lib/api';
 import { Ionicons } from '@expo/vector-icons';
 import { Button, Text } from '../../../../../components/ui';
@@ -184,6 +184,8 @@ export default function AddRoomScreen() {
 
       <SelectItemSheet
         visible={sheetVisible}
+        title="Room Items"
+        items={ROOM_ITEMS}
         selectedItems={items.map((i) => i.name)}
         onToggle={toggleItem}
         onClose={() => setSheetVisible(false)}

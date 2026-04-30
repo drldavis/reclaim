@@ -89,3 +89,6 @@ export const CATALOG_ITEMS: CatalogItem[] = [
   { name: 'HEPA Vac Filter', isJobLevel: true },
   { name: 'Air Scrubber HEPA Filter', isJobLevel: true },
 ];
+
+export const ROOM_ITEMS = CATALOG_ITEMS.filter((i) => !i.isJobLevel);
+export const JOB_ITEMS = CATALOG_ITEMS.filter((i) => i.isJobLevel);
