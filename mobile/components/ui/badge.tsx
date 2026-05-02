@@ -27,7 +27,7 @@ export function Badge({
   const { container, text } = variantClasses[variant];
   return (
     <View className={`flex-row items-center rounded-full px-2 py-0.5 self-start ${container} ${className ?? ''}`}>
-      <Text className={`text-micro font-semibold ${text}`}>{children}</Text>
+      <Text className={`text-micro font-semibold uppercase ${text}`}>{children}</Text>
     </View>
   );
 }

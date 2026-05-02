@@ -2,7 +2,7 @@ import { ActivityIndicator, ScrollView, TouchableOpacity, View } from 'react-nat
 import { Stack, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useJobsList } from '../../lib/hooks/useJobsList';
-import { Text, FAB, EmptyState, Badge } from '../../components/ui';
+import { Text, FAB, EmptyState, StatusPill } from '../../components/ui';
 
 type Job = {
   id: string;
@@ -53,10 +53,8 @@ function JobRow({ job, onPress, isLast }: { job: Job; onPress: () => void; isLas
         ) : null}
       </View>
       <View className="flex-row items-center gap-2 ml-3">
-        {job.status === 'completed' ? (
-          <Badge variant="success">completed</Badge>
-        ) : job.status === 'archived' ? (
-          <Badge variant="secondary">archived</Badge>
+        {job.status !== 'active' ? (
+          <StatusPill status={job.status} />
         ) : null}
         <Text className="text-muted-foreground text-lg">›</Text>
       </View>

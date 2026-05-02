@@ -1,13 +1,13 @@
 import '../global.css';
 import { ClerkProvider, useAuth } from '@clerk/clerk-expo';
 import { BottomSheetModalProvider } from '@gorhom/bottom-sheet';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { Slot } from 'expo-router';
+import { MutationCache, QueryCache, QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { router, Slot } from 'expo-router';
+import { useRef, useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import * as SecureStore from 'expo-secure-store';
-
-const queryClient = new QueryClient();
+import { AuthError } from '../lib/api';
 
 const tokenCache = {
   async getToken(key: string) {
@@ -17,6 +17,50 @@ const tokenCache = {
     return SecureStore.setItemAsync(key, value);
   },
 };
+
+// Prevents duplicate signOut calls when multiple concurrent queries fail with AuthError.
+let isHandlingAuthError = false;
+
+function AuthedProviders({ children }: { children: React.ReactNode }) {
+  const { signOut } = useAuth();
+  const signOutRef = useRef(signOut);
+  signOutRef.current = signOut;
+
+  const [queryClient] = useState(
+    () =>
+      new QueryClient({
+        queryCache: new QueryCache({
+          onError: (error) => {
+            if (error instanceof AuthError && !isHandlingAuthError) {
+              isHandlingAuthError = true;
+              void signOutRef.current().finally(() => {
+                isHandlingAuthError = false;
+              });
+              router.replace('/(auth)/sign-in');
+            }
+          },
+        }),
+        mutationCache: new MutationCache({
+          onError: (error) => {
+            if (error instanceof AuthError && !isHandlingAuthError) {
+              isHandlingAuthError = true;
+              void signOutRef.current().finally(() => {
+                isHandlingAuthError = false;
+              });
+              router.replace('/(auth)/sign-in');
+            }
+          },
+        }),
+        defaultOptions: {
+          queries: {
+            retry: (_, error) => !(error instanceof AuthError),
+          },
+        },
+      }),
+  );
+
+  return <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>;
+}
 
 function LoadingGuard() {
   const { isLoaded } = useAuth();
@@ -40,9 +84,9 @@ export default function RootLayout() {
           publishableKey={process.env.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY!}
           tokenCache={tokenCache}
         >
-          <QueryClientProvider client={queryClient}>
+          <AuthedProviders>
             <LoadingGuard />
-          </QueryClientProvider>
+          </AuthedProviders>
         </ClerkProvider>
       </BottomSheetModalProvider>
     </GestureHandlerRootView>

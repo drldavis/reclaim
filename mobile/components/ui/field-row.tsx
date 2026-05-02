@@ -1,0 +1,53 @@
+import { TextInput, type TextInputProps, View } from 'react-native';
+import { useTheme } from '../../lib/theme-context';
+import { Text } from './text';
+
+type Props = {
+  label: string;
+  value: string;
+  placeholder?: string;
+  onChangeText?: (v: string) => void;
+  onBlur?: (value: string) => void;
+  last?: boolean;
+  keyboardType?: TextInputProps['keyboardType'];
+  saving?: boolean;
+  saved?: boolean;
+};
+
+export function FieldRow({
+  label,
+  value,
+  placeholder,
+  onChangeText,
+  onBlur,
+  last = false,
+  keyboardType,
+  saving = false,
+  saved = false,
+}: Props) {
+  const theme = useTheme();
+
+  return (
+    <View className={`flex-row items-center px-4 py-3 ${last ? '' : 'border-b border-border'}`}>
+      <Text className="text-sm text-hint w-28 shrink-0">{label}</Text>
+      <TextInput
+        className="flex-1 text-base text-foreground"
+        value={value}
+        placeholder={placeholder}
+        placeholderTextColor={theme.foregroundHint}
+        onChangeText={onChangeText}
+        onBlur={() => onBlur?.(value)}
+        keyboardType={keyboardType}
+        autoCorrect={false}
+      />
+      {saving && (
+        <Text className="text-xs text-hint ml-2 shrink-0">saving…</Text>
+      )}
+      {saved && !saving && (
+        <View className="ml-2 w-4 h-4 rounded-full bg-success/15 items-center justify-center shrink-0">
+          <Text className="text-success" style={{ fontSize: 9, lineHeight: 12 }}>✓</Text>
+        </View>
+      )}
+    </View>
+  );
+}
