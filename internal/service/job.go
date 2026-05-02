@@ -21,6 +21,7 @@ func NewJobService(q *store.Queries) *JobService {
 }
 
 type JobParams struct {
+	Status           *string `json:"status"`
 	InsuredName      *string `json:"insured_name"`
 	InsuredPhone     *string `json:"insured_phone"`
 	InsuredEmail     *string `json:"insured_email"`
@@ -119,6 +120,27 @@ func (s *JobService) UpdateJob(ctx context.Context, jobID, tenantID string, p Jo
 	if err != nil {
 		return nil, ErrNotFound
 	}
+
+	if p.Status != nil {
+		switch *p.Status {
+		case "active", "completed", "archived":
+		default:
+			return nil, fmt.Errorf("%w: invalid status", ErrValidation)
+		}
+		job, err := s.q.UpdateJobStatus(ctx, &store.UpdateJobStatusParams{
+			ID:       jid,
+			TenantID: tid,
+			Status:   *p.Status,
+		})
+		if err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				return nil, ErrNotFound
+			}
+			return nil, err
+		}
+		return job, nil
+	}
+
 	dol, err := toDate(p.DateOfLoss)
 	if err != nil {
 		return nil, fmt.Errorf("%w: invalid date_of_loss", ErrValidation)

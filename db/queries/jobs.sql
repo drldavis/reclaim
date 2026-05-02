@@ -42,6 +42,13 @@ WHERE id = $1
   AND tenant_id = $2
 RETURNING *;
 
+-- name: UpdateJobStatus :one
+UPDATE jobs
+SET status = $3, updated_at = NOW()
+WHERE id = $1
+  AND tenant_id = $2
+RETURNING *;
+
 -- name: AppendRoom :one
 UPDATE jobs
 SET

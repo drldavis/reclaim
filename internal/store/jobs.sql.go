@@ -306,3 +306,43 @@ func (q *Queries) UpdateJobFields(ctx context.Context, arg *UpdateJobFieldsParam
 	)
 	return &i, err
 }
+
+const updateJobStatus = `-- name: UpdateJobStatus :one
+UPDATE jobs
+SET status = $3, updated_at = NOW()
+WHERE id = $1
+  AND tenant_id = $2
+RETURNING id, tenant_id, created_by, status, insured_name, insured_phone, insured_email, property_address, date_of_loss, date_started, insurance_company, policy_number, claim_number, adjuster_name, adjuster_phone, rooms, created_at, updated_at
+`
+
+type UpdateJobStatusParams struct {
+	ID       pgtype.UUID `json:"id"`
+	TenantID pgtype.UUID `json:"tenant_id"`
+	Status   string      `json:"status"`
+}
+
+func (q *Queries) UpdateJobStatus(ctx context.Context, arg *UpdateJobStatusParams) (*Job, error) {
+	row := q.db.QueryRow(ctx, updateJobStatus, arg.ID, arg.TenantID, arg.Status)
+	var i Job
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.CreatedBy,
+		&i.Status,
+		&i.InsuredName,
+		&i.InsuredPhone,
+		&i.InsuredEmail,
+		&i.PropertyAddress,
+		&i.DateOfLoss,
+		&i.DateStarted,
+		&i.InsuranceCompany,
+		&i.PolicyNumber,
+		&i.ClaimNumber,
+		&i.AdjusterName,
+		&i.AdjusterPhone,
+		&i.Rooms,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return &i, err
+}
