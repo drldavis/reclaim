@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"fmt"
+	"log/slog"
 
 	clerkuser "github.com/clerk/clerk-sdk-go/v2/user"
 	"github.com/drldavis/reclaim/internal/store"
@@ -78,7 +79,7 @@ func (s *UserService) UpdateMe(ctx context.Context, tenantID, userID, clerkUserI
 	if _, err := clerkuser.Update(ctx, clerkUserID, &clerkuser.UpdateParams{
 		FirstName: &name,
 	}); err != nil {
-		return nil, fmt.Errorf("clerk sync failed: %w", err)
+		slog.Warn("clerk name sync failed", "clerkUserID", clerkUserID, "error", err)
 	}
 
 	return &MeResponse{

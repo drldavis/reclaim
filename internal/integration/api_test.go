@@ -37,9 +37,10 @@ import (
 )
 
 var (
-	baseURL  string
-	tenantID string
-	userID   string
+	baseURL     string
+	tenantID    string
+	userID      string
+	testQueries *store.Queries
 )
 
 func TestMain(m *testing.M) {
@@ -101,6 +102,7 @@ func TestMain(m *testing.M) {
 
 	// Seed tenant and user
 	queries := store.New(pool)
+	testQueries = queries
 	tenant, err := queries.UpsertTenant(ctx, &store.UpsertTenantParams{
 		ClerkOrgID: "org_integration_test",
 		Name:       "Integration Test Org",
@@ -148,6 +150,10 @@ func buildApp(pool *pgxpool.Pool, tid, uid string) *echo.Echo {
 	api := e.Group("/api/v1")
 	api.Use(testAuthMiddleware(tid, uid))
 
+	userH := handler.NewUserHandler(service.NewUserService(queries))
+	api.GET("/me", userH.GetMe)
+	api.PATCH("/me", userH.UpdateMe)
+
 	jobH := handler.NewJobHandler(service.NewJobService(queries))
 	api.GET("/jobs", jobH.List)
 	api.POST("/jobs", jobH.Create)
@@ -169,9 +175,16 @@ func testAuthMiddleware(tid, uid string) echo.MiddlewareFunc {
 		return func(c echo.Context) error {
 			c.Set(middleware.ContextKeyTenantID, tid)
 			c.Set(middleware.ContextKeyUserID, uid)
+			c.Set(middleware.ContextKeyClerkUserID, "user_integration_test")
 			return next(c)
 		}
 	}
+}
+
+func pgUUIDFromString(s string) (pgtype.UUID, error) {
+	var id pgtype.UUID
+	err := id.Scan(s)
+	return id, err
 }
 
 func pgUUIDToString(id pgtype.UUID) string {
@@ -234,6 +247,76 @@ func TestAPI(t *testing.T) {
 		assert.Equal(t, "ok", body["status"])
 	})
 
+	// ---- Me ----
+
+	t.Run("GET /me returns seeded user", func(t *testing.T) {
+		resp := doRequest(t, http.MethodGet, "/api/v1/me", nil)
+		defer resp.Body.Close()
+		assert.Equal(t, http.StatusOK, resp.StatusCode)
+
+		var me map[string]interface{}
+		readJSON(t, resp, &me)
+		assert.Equal(t, userID, me["id"])
+		assert.Equal(t, "Test User", me["name"])
+		assert.Equal(t, "test@example.com", me["email"])
+		assert.Equal(t, "Integration Test Org", me["company"])
+	})
+
+	t.Run("PATCH /me updates name", func(t *testing.T) {
+		resp := doRequest(t, http.MethodPatch, "/api/v1/me", map[string]interface{}{
+			"name": "Updated User",
+		})
+		defer resp.Body.Close()
+		assert.Equal(t, http.StatusOK, resp.StatusCode)
+
+		var me map[string]interface{}
+		readJSON(t, resp, &me)
+		assert.Equal(t, "Updated User", me["name"])
+		assert.Equal(t, "test@example.com", me["email"])
+		assert.Equal(t, "Integration Test Org", me["company"])
+	})
+
+	t.Run("GET /me reflects updated name", func(t *testing.T) {
+		resp := doRequest(t, http.MethodGet, "/api/v1/me", nil)
+		defer resp.Body.Close()
+		assert.Equal(t, http.StatusOK, resp.StatusCode)
+
+		var me map[string]interface{}
+		readJSON(t, resp, &me)
+		assert.Equal(t, "Updated User", me["name"])
+	})
+
+	t.Run("PATCH /me with empty name returns 400", func(t *testing.T) {
+		resp := doRequest(t, http.MethodPatch, "/api/v1/me", map[string]interface{}{
+			"name": "",
+		})
+		defer resp.Body.Close()
+		assert.Equal(t, http.StatusBadRequest, resp.StatusCode)
+	})
+
+	t.Run("UpsertUser does not overwrite name on re-auth", func(t *testing.T) {
+		// Simulate the auth middleware re-upserting the user with empty name/email,
+		// as happens on every authenticated request. The name set via PATCH /me must survive.
+		tid, err := pgUUIDFromString(tenantID)
+		require.NoError(t, err)
+		_, err = testQueries.UpsertUser(context.Background(), &store.UpsertUserParams{
+			TenantID:    tid,
+			ClerkUserID: "user_integration_test",
+			Email:       "",
+			Name:        "",
+		})
+		require.NoError(t, err)
+
+		resp := doRequest(t, http.MethodGet, "/api/v1/me", nil)
+		defer resp.Body.Close()
+		assert.Equal(t, http.StatusOK, resp.StatusCode)
+
+		var me map[string]interface{}
+		readJSON(t, resp, &me)
+		assert.Equal(t, "Updated User", me["name"])
+		assert.Equal(t, "test@example.com", me["email"])
+	})
+
 	// ---- Jobs CRUD ----
 
 	t.Run("GET /jobs returns empty list", func(t *testing.T) {
@@ -248,9 +331,10 @@ func TestAPI(t *testing.T) {
 
 	t.Run("POST /jobs creates a job", func(t *testing.T) {
 		resp := doRequest(t, http.MethodPost, "/api/v1/jobs", map[string]interface{}{
-			"insured_name":     "John Doe",
-			"property_address": "123 Main St",
-			"date_of_loss":     "2025-06-15",
+			"insured_first_name": "John",
+			"insured_last_name":  "Doe",
+			"property_address":   "123 Main St",
+			"date_of_loss":       "2025-06-15",
 		})
 		defer resp.Body.Close()
 		require.Equal(t, http.StatusCreated, resp.StatusCode)
@@ -265,7 +349,8 @@ func TestAPI(t *testing.T) {
 		jobID = id
 
 		assert.Equal(t, "active", job["status"])
-		assert.Equal(t, "John Doe", job["insured_name"])
+		assert.Equal(t, "John", job["insured_first_name"])
+		assert.Equal(t, "Doe", job["insured_last_name"])
 		assert.Equal(t, "123 Main St", job["property_address"])
 		assert.Equal(t, tenantID, job["tenant_id"])
 		assert.Equal(t, userID, job["created_by"])
@@ -281,7 +366,8 @@ func TestAPI(t *testing.T) {
 		var job map[string]interface{}
 		readJSON(t, resp, &job)
 		assert.Equal(t, jobID, job["id"])
-		assert.Equal(t, "John Doe", job["insured_name"])
+		assert.Equal(t, "John", job["insured_first_name"])
+		assert.Equal(t, "Doe", job["insured_last_name"])
 		assert.Equal(t, "123 Main St", job["property_address"])
 	})
 
@@ -300,15 +386,17 @@ func TestAPI(t *testing.T) {
 		require.NotEmpty(t, jobID)
 
 		resp := doRequest(t, http.MethodPatch, "/api/v1/jobs/"+jobID, map[string]interface{}{
-			"insured_name": "Jane Doe",
-			"claim_number": "CLM-999",
+			"insured_first_name": "Jane",
+			"insured_last_name":  "Doe",
+			"claim_number":       "CLM-999",
 		})
 		defer resp.Body.Close()
 		assert.Equal(t, http.StatusOK, resp.StatusCode)
 
 		var job map[string]interface{}
 		readJSON(t, resp, &job)
-		assert.Equal(t, "Jane Doe", job["insured_name"])
+		assert.Equal(t, "Jane", job["insured_first_name"])
+		assert.Equal(t, "Doe", job["insured_last_name"])
 		assert.Equal(t, "CLM-999", job["claim_number"])
 		// property_address should be preserved (COALESCE)
 		assert.Equal(t, "123 Main St", job["property_address"])
