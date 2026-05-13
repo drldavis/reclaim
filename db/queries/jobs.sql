@@ -1,13 +1,13 @@
 -- name: InsertJob :one
 INSERT INTO jobs (
   tenant_id, created_by,
-  insured_name, insured_phone, insured_email,
+  insured_first_name, insured_last_name, insured_phone, insured_email,
   property_address, date_of_loss, date_started,
   insurance_company, policy_number, claim_number,
   adjuster_name, adjuster_phone
 )
 VALUES (
-  $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13
+  $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14
 )
 RETURNING *;
 
@@ -26,18 +26,19 @@ OFFSET $3;
 -- name: UpdateJobFields :one
 UPDATE jobs
 SET
-  insured_name      = COALESCE($3, insured_name),
-  insured_phone     = COALESCE($4, insured_phone),
-  insured_email     = COALESCE($5, insured_email),
-  property_address  = COALESCE($6, property_address),
-  date_of_loss      = COALESCE($7, date_of_loss),
-  date_started      = COALESCE($8, date_started),
-  insurance_company = COALESCE($9, insurance_company),
-  policy_number     = COALESCE($10, policy_number),
-  claim_number      = COALESCE($11, claim_number),
-  adjuster_name     = COALESCE($12, adjuster_name),
-  adjuster_phone    = COALESCE($13, adjuster_phone),
-  updated_at        = NOW()
+  insured_first_name = COALESCE($3, insured_first_name),
+  insured_last_name  = COALESCE($4, insured_last_name),
+  insured_phone      = COALESCE($5, insured_phone),
+  insured_email      = COALESCE($6, insured_email),
+  property_address   = COALESCE($7, property_address),
+  date_of_loss       = COALESCE($8, date_of_loss),
+  date_started       = COALESCE($9, date_started),
+  insurance_company  = COALESCE($10, insurance_company),
+  policy_number      = COALESCE($11, policy_number),
+  claim_number       = COALESCE($12, claim_number),
+  adjuster_name      = COALESCE($13, adjuster_name),
+  adjuster_phone     = COALESCE($14, adjuster_phone),
+  updated_at         = NOW()
 WHERE id = $1
   AND tenant_id = $2
 RETURNING *;

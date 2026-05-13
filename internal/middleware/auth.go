@@ -13,8 +13,9 @@ import (
 )
 
 const (
-	ContextKeyTenantID = "tenantID"
-	ContextKeyUserID   = "userID"
+	ContextKeyTenantID    = "tenantID"
+	ContextKeyUserID      = "userID"
+	ContextKeyClerkUserID = "clerkUserID"
 )
 
 // TenantIDFromCtx retrieves the resolved tenant UUID from the Echo context.
@@ -26,6 +27,12 @@ func TenantIDFromCtx(c echo.Context) (string, bool) {
 // UserIDFromCtx retrieves the resolved user UUID from the Echo context.
 func UserIDFromCtx(c echo.Context) (string, bool) {
 	v, ok := c.Get(ContextKeyUserID).(string)
+	return v, ok
+}
+
+// ClerkUserIDFromCtx retrieves the Clerk user ID string from the Echo context.
+func ClerkUserIDFromCtx(c echo.Context) (string, bool) {
+	v, ok := c.Get(ContextKeyClerkUserID).(string)
 	return v, ok
 }
 
@@ -85,6 +92,7 @@ func Auth(q *store.Queries) echo.MiddlewareFunc {
 
 			c.Set(ContextKeyTenantID, pgUUIDToString(tenant.ID))
 			c.Set(ContextKeyUserID, pgUUIDToString(user.ID))
+			c.Set(ContextKeyClerkUserID, clerkUserID)
 			return next(c)
 		}
 	}

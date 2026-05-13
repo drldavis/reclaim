@@ -99,6 +99,21 @@ func (h *JobHandler) Update(c echo.Context) error {
 		return c.JSON(http.StatusOK, job)
 	}
 
+	if removeRoomRaw, ok := body["remove_room"]; ok {
+		// Remove room operation
+		var removeRoomReq struct {
+			ID string `json:"id"`
+		}
+		if err := json.Unmarshal(removeRoomRaw, &removeRoomReq); err != nil {
+			return echo.NewHTTPError(http.StatusBadRequest, "invalid remove_room")
+		}
+		job, err := h.svc.RemoveRoom(c.Request().Context(), jobID, tenantID, removeRoomReq.ID)
+		if err != nil {
+			return mapServiceError(err)
+		}
+		return c.JSON(http.StatusOK, job)
+	}
+
 	// Field update operation — re-encode body and bind into JobParams
 	rebind, err := json.Marshal(body)
 	if err != nil {

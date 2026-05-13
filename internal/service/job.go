@@ -21,18 +21,19 @@ func NewJobService(q *store.Queries) *JobService {
 }
 
 type JobParams struct {
-	Status           *string `json:"status"`
-	InsuredName      *string `json:"insured_name"`
-	InsuredPhone     *string `json:"insured_phone"`
-	InsuredEmail     *string `json:"insured_email"`
-	PropertyAddress  *string `json:"property_address"`
-	DateOfLoss       *string `json:"date_of_loss"`    // "2006-01-02"
-	DateStarted      *string `json:"date_started"`    // "2006-01-02"
-	InsuranceCompany *string `json:"insurance_company"`
-	PolicyNumber     *string `json:"policy_number"`
-	ClaimNumber      *string `json:"claim_number"`
-	AdjusterName     *string `json:"adjuster_name"`
-	AdjusterPhone    *string `json:"adjuster_phone"`
+	Status            *string `json:"status"`
+	InsuredFirstName  *string `json:"insured_first_name"`
+	InsuredLastName   *string `json:"insured_last_name"`
+	InsuredPhone      *string `json:"insured_phone"`
+	InsuredEmail      *string `json:"insured_email"`
+	PropertyAddress   *string `json:"property_address"`
+	DateOfLoss        *string `json:"date_of_loss"`    // "2006-01-02"
+	DateStarted       *string `json:"date_started"`    // "2006-01-02"
+	InsuranceCompany  *string `json:"insurance_company"`
+	PolicyNumber      *string `json:"policy_number"`
+	ClaimNumber       *string `json:"claim_number"`
+	AdjusterName      *string `json:"adjuster_name"`
+	AdjusterPhone     *string `json:"adjuster_phone"`
 }
 
 type AppendRoomParams struct {
@@ -78,7 +79,8 @@ func (s *JobService) CreateJob(ctx context.Context, tenantID, userID string, p J
 	return s.q.InsertJob(ctx, &store.InsertJobParams{
 		TenantID:         tid,
 		CreatedBy:        uid,
-		InsuredName:      toText(p.InsuredName),
+		InsuredFirstName: toText(p.InsuredFirstName),
+		InsuredLastName:  toText(p.InsuredLastName),
 		InsuredPhone:     toText(p.InsuredPhone),
 		InsuredEmail:     toText(p.InsuredEmail),
 		PropertyAddress:  toText(p.PropertyAddress),
@@ -152,7 +154,8 @@ func (s *JobService) UpdateJob(ctx context.Context, jobID, tenantID string, p Jo
 	job, err := s.q.UpdateJobFields(ctx, &store.UpdateJobFieldsParams{
 		ID:               jid,
 		TenantID:         tid,
-		InsuredName:      toText(p.InsuredName),
+		InsuredFirstName: toText(p.InsuredFirstName),
+		InsuredLastName:  toText(p.InsuredLastName),
 		InsuredPhone:     toText(p.InsuredPhone),
 		InsuredEmail:     toText(p.InsuredEmail),
 		PropertyAddress:  toText(p.PropertyAddress),
@@ -191,6 +194,29 @@ func (s *JobService) AppendRoom(ctx context.Context, jobID, tenantID string, p A
 		ID:       jid,
 		TenantID: tid,
 		Column3:  roomJSON,
+	})
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, ErrNotFound
+		}
+		return nil, err
+	}
+	return job, nil
+}
+
+func (s *JobService) RemoveRoom(ctx context.Context, jobID, tenantID, roomID string) (*store.Job, error) {
+	jid, err := parseUUID(jobID)
+	if err != nil {
+		return nil, ErrNotFound
+	}
+	tid, err := parseUUID(tenantID)
+	if err != nil {
+		return nil, ErrNotFound
+	}
+	job, err := s.q.RemoveRoom(ctx, &store.RemoveRoomParams{
+		ID:       jid,
+		TenantID: tid,
+		RoomID:   roomID,
 	})
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {

@@ -1,6 +1,19 @@
 import '../global.css';
 import { ClerkProvider, useAuth } from '@clerk/clerk-expo';
 import { BottomSheetModalProvider } from '@gorhom/bottom-sheet';
+import { DarkTheme, ThemeProvider, type Theme } from '@react-navigation/native';
+import { dark } from '../lib/colors';
+
+const AppTheme: Theme = {
+  ...DarkTheme,
+  colors: {
+    ...DarkTheme.colors,
+    background: dark.background,
+    card: dark.background,
+    text: dark.foreground,
+    border: dark.border,
+  },
+};
 import { MutationCache, QueryCache, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { router, Slot } from 'expo-router';
 import { useRef, useState } from 'react';
@@ -78,15 +91,17 @@ function LoadingGuard() {
 
 export default function RootLayout() {
   return (
-    <GestureHandlerRootView style={{ flex: 1, backgroundColor: '#0F172A' }}>
+    <GestureHandlerRootView style={{ flex: 1, backgroundColor: dark.background }}>
       <BottomSheetModalProvider>
         <ClerkProvider
           publishableKey={process.env.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY!}
           tokenCache={tokenCache}
         >
-          <AuthedProviders>
-            <LoadingGuard />
-          </AuthedProviders>
+          <ThemeProvider value={AppTheme}>
+            <AuthedProviders>
+              <LoadingGuard />
+            </AuthedProviders>
+          </ThemeProvider>
         </ClerkProvider>
       </BottomSheetModalProvider>
     </GestureHandlerRootView>

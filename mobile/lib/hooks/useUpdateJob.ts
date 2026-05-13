@@ -3,7 +3,8 @@ import { useApiClient } from '../api';
 import type { Job } from './useJobDetail';
 
 type UpdateJobPayload = {
-  insured_name?: string | null;
+  insured_first_name?: string | null;
+  insured_last_name?: string | null;
   insured_phone?: string | null;
   insured_email?: string | null;
   property_address?: string | null;

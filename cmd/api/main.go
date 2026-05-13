@@ -128,6 +128,10 @@ func main() {
 	api := e.Group("/api/v1")
 	api.Use(middleware.Auth(queries))
 
+	userHandler := handler.NewUserHandler(service.NewUserService(queries))
+	api.GET("/me", userHandler.GetMe)
+	api.PATCH("/me", userHandler.UpdateMe)
+
 	jobHandler := handler.NewJobHandler(service.NewJobService(queries))
 	api.GET("/jobs", jobHandler.List)
 	api.POST("/jobs", jobHandler.Create)

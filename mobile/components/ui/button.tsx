@@ -15,7 +15,7 @@ type ButtonProps = TouchableOpacityProps & {
 };
 
 const sizeClasses: Record<ButtonSize, { container: string; text: string }> = {
-  sm:      { container: 'px-3 py-2 rounded-lg', text: 'text-small' },
+  sm:      { container: 'px-3 py-2 rounded-xl', text: 'text-small' },
   default: { container: 'px-4 py-3 rounded-xl', text: 'text-base' },
   lg:      { container: 'px-6 py-4 rounded-xl', text: 'text-lg' },
 };

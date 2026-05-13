@@ -89,6 +89,18 @@ Auth runs as Echo middleware in `internal/middleware/auth.go`: validates Clerk J
 
 To add a new query: write SQL in `db/queries/`, run `sqlc generate`, use the generated function in `internal/store/`.
 
+**Partial update pattern** — for PATCH endpoints that update any subset of columns, use `COALESCE` + `sqlc.narg()`. sqlc generates nullable types for `narg` params; leave unset fields at zero value (`Valid: false`) and COALESCE preserves the existing DB value. Don't use this pattern if you need to explicitly set a column to NULL — write a separate query for that case.
+
+```sql
+-- name: UpdateFoo :one
+UPDATE foos
+SET
+  col_a = COALESCE(sqlc.narg('col_a'), col_a),
+  col_b = COALESCE(sqlc.narg('col_b'), col_b)
+WHERE id = sqlc.arg('id')
+RETURNING *;
+```
+
 ### Mobile Structure
 
 Expo Router file-based routing under `mobile/app/`:

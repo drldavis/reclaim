@@ -1,17 +1,24 @@
-import { ActivityIndicator, ScrollView, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, TouchableOpacity, View } from 'react-native';
 import { Stack, useRouter } from 'expo-router';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Ionicons } from '@expo/vector-icons';
 import { useJobsList } from '../../lib/hooks/useJobsList';
+import { useTheme } from '../../lib/theme-context';
 import { Text, FAB, EmptyState, StatusPill } from '../../components/ui';
 
 type Job = {
   id: string;
-  insured_name: string | null;
+  insured_first_name: string | null;
+  insured_last_name: string | null;
   property_address: string | null;
   date_of_loss: string | null;
   status: 'active' | 'completed' | 'archived';
   rooms: Array<{ id: string; name: string }>;
 };
+
+function insuredDisplayName(job: Job): string {
+  const parts = [job.insured_first_name, job.insured_last_name].filter(Boolean);
+  return parts.length > 0 ? parts.join(' ') : '(No name)';
+}
 
 function formatLossDate(dateStr: string): string {
   const [year, month, day] = dateStr.split('-').map(Number);
@@ -43,7 +50,7 @@ function JobRow({ job, onPress, isLast }: { job: Job; onPress: () => void; isLas
       />
       <View className="flex-1">
         <Text className="text-base font-semibold text-foreground">
-          {job.insured_name ?? '(No name)'}
+          {insuredDisplayName(job)}
         </Text>
         {job.property_address ? (
           <Text className="text-small text-muted-foreground mt-0.5">{job.property_address}</Text>
@@ -92,7 +99,7 @@ function Section({
 
 export default function JobsListScreen() {
   const router = useRouter();
-  const insets = useSafeAreaInsets();
+  const colors = useTheme();
   const { jobs, isLoading, error } = useJobsList();
 
   const activeJobs = jobs.filter((j) => j.status === 'active');
@@ -101,7 +108,6 @@ export default function JobsListScreen() {
   if (isLoading) {
     return (
       <View className="flex-1 bg-background items-center justify-center">
-        <Stack.Screen options={{ headerShown: false }} />
         <ActivityIndicator />
       </View>
     );
@@ -110,7 +116,6 @@ export default function JobsListScreen() {
   if (error) {
     return (
       <View className="flex-1 bg-background items-center justify-center">
-        <Stack.Screen options={{ headerShown: false }} />
         <Text className="text-destructive text-center p-6">{error.message}</Text>
       </View>
     );
@@ -118,15 +123,22 @@ export default function JobsListScreen() {
 
   return (
     <View className="flex-1 bg-background">
-      <Stack.Screen options={{ headerShown: false }} />
+      <Stack.Screen
+        options={{
+          headerRight: () => (
+            <Pressable
+              onPress={() => router.push('/settings')}
+              style={{ paddingHorizontal: 8, paddingVertical: 4 }}
+            >
+              <Ionicons name="settings-outline" size={20} color={colors.foreground} />
+            </Pressable>
+          ),
+        }}
+      />
       <ScrollView
-        contentContainerStyle={{ paddingTop: insets.top + 16, paddingBottom: 120 }}
+        contentContainerStyle={{ paddingTop: 16, paddingBottom: 120 }}
         showsVerticalScrollIndicator={false}
       >
-        <View className="px-6 pb-6">
-          <Text className="font-bold text-foreground" style={{ fontSize: 34 }}>Jobs</Text>
-        </View>
-
         {jobs.length === 0 ? (
           <View className="flex-1 items-center justify-center pt-24">
             <EmptyState title="No jobs yet" subtitle="Tap New Job to create your first job" />

@@ -8,7 +8,8 @@ import { useJobDetail } from '../../../../lib/hooks/useJobDetail';
 import { DateInput, Input, Text } from '../../../../components/ui';
 
 type EditJobFormValues = {
-  insuredName: string;
+  insuredFirstName: string;
+  insuredLastName: string;
   insuredPhone: string;
   insuredEmail: string;
   propertyAddress: string;
@@ -37,7 +38,8 @@ export default function EditJobScreen() {
   } = useForm<EditJobFormValues>({
     mode: 'onChange',
     defaultValues: {
-      insuredName: '',
+      insuredFirstName: '',
+      insuredLastName: '',
       insuredPhone: '',
       insuredEmail: '',
       propertyAddress: '',
@@ -54,7 +56,8 @@ export default function EditJobScreen() {
   useEffect(() => {
     if (!job) return;
     reset({
-      insuredName: job.insured_name ?? '',
+      insuredFirstName: job.insured_first_name ?? '',
+      insuredLastName: job.insured_last_name ?? '',
       insuredPhone: job.insured_phone ?? '',
       insuredEmail: job.insured_email ?? '',
       propertyAddress: job.property_address ?? '',
@@ -72,7 +75,8 @@ export default function EditJobScreen() {
   const onSubmit = async (values: EditJobFormValues) => {
     try {
       await api.patch(`/jobs/${id}`, {
-        insured_name: values.insuredName || null,
+        insured_first_name: values.insuredFirstName || null,
+        insured_last_name: values.insuredLastName || null,
         insured_phone: values.insuredPhone || null,
         insured_email: values.insuredEmail || null,
         property_address: values.propertyAddress || null,
@@ -125,12 +129,23 @@ export default function EditJobScreen() {
           <View className="gap-3">
             <Controller
               control={control}
-              name="insuredName"
-              rules={{ required: 'Job name is required' }}
+              name="insuredFirstName"
               render={({ field: { onChange, onBlur, value }, fieldState: { error } }) => (
                 <Input
-                  label="Name"
-                  required
+                  label="First Name"
+                  onChangeText={onChange}
+                  onBlur={onBlur}
+                  value={value}
+                  error={error?.message}
+                />
+              )}
+            />
+            <Controller
+              control={control}
+              name="insuredLastName"
+              render={({ field: { onChange, onBlur, value }, fieldState: { error } }) => (
+                <Input
+                  label="Last Name"
                   onChangeText={onChange}
                   onBlur={onBlur}
                   value={value}

@@ -15,7 +15,6 @@ type Job struct {
 	TenantID         pgtype.UUID        `json:"tenant_id"`
 	CreatedBy        pgtype.UUID        `json:"created_by"`
 	Status           string             `json:"status"`
-	InsuredName      pgtype.Text        `json:"insured_name"`
 	InsuredPhone     pgtype.Text        `json:"insured_phone"`
 	InsuredEmail     pgtype.Text        `json:"insured_email"`
 	PropertyAddress  pgtype.Text        `json:"property_address"`
@@ -29,6 +28,8 @@ type Job struct {
 	Rooms            json.RawMessage    `json:"rooms"`
 	CreatedAt        pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt        pgtype.Timestamptz `json:"updated_at"`
+	InsuredFirstName pgtype.Text        `json:"insured_first_name"`
+	InsuredLastName  pgtype.Text        `json:"insured_last_name"`
 }
 
 type LineItem struct {

@@ -5,7 +5,8 @@ type Room = { id: string; name: string };
 
 export type Job = {
   id: string;
-  insured_name: string | null;
+  insured_first_name: string | null;
+  insured_last_name: string | null;
   insured_phone: string | null;
   insured_email: string | null;
   property_address: string | null;

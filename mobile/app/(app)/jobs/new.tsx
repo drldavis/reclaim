@@ -14,7 +14,8 @@ import { Button, Text } from '../../../components/ui';
 import { useTheme } from '../../../lib/theme-context';
 
 type NewJobFormValues = {
-  insuredName: string;
+  insuredFirstName: string;
+  insuredLastName: string;
   insuredPhone: string;
   insuredAddress: string;
   dateOfLoss: string;
@@ -52,7 +53,8 @@ export default function NewJobScreen() {
     formState: { isSubmitting },
   } = useForm<NewJobFormValues>({
     defaultValues: {
-      insuredName: '',
+      insuredFirstName: '',
+      insuredLastName: '',
       insuredPhone: '',
       insuredAddress: '',
       dateOfLoss: '',
@@ -66,7 +68,8 @@ export default function NewJobScreen() {
   const onSubmit = async (values: NewJobFormValues) => {
     try {
       const job = await createJob({
-        insured_name: values.insuredName || null,
+        insured_first_name: values.insuredFirstName || null,
+        insured_last_name: values.insuredLastName || null,
         insured_phone: values.insuredPhone || null,
         insured_email: null,
         property_address: values.insuredAddress || null,
@@ -108,14 +111,31 @@ export default function NewJobScreen() {
           <View className="rounded-2xl border border-border bg-card overflow-hidden">
             <Controller
               control={control}
-              name="insuredName"
+              name="insuredFirstName"
               render={({ field: { value, onChange, onBlur } }) => (
-                <FormRow label="Name">
+                <FormRow label="First Name">
                   <TextInput
                     value={value}
                     onChangeText={onChange}
                     onBlur={onBlur}
-                    placeholder="Last, First"
+                    placeholder="Jane"
+                    placeholderTextColor={t.foregroundHint}
+                    style={inputStyle}
+                    autoCapitalize="words"
+                  />
+                </FormRow>
+              )}
+            />
+            <Controller
+              control={control}
+              name="insuredLastName"
+              render={({ field: { value, onChange, onBlur } }) => (
+                <FormRow label="Last Name">
+                  <TextInput
+                    value={value}
+                    onChangeText={onChange}
+                    onBlur={onBlur}
+                    placeholder="Smith"
                     placeholderTextColor={t.foregroundHint}
                     style={inputStyle}
                     autoCapitalize="words"

@@ -9,7 +9,6 @@ import {
 } from '@gorhom/bottom-sheet';
 import type { BottomSheetBackdropProps, BottomSheetFooterProps } from '@gorhom/bottom-sheet';
 import { Ionicons } from '@expo/vector-icons';
-import { dark } from '../lib/colors';
 import { useTheme } from '../lib/theme-context';
 import { Button, Checkbox, Input, Text } from './ui';
 
@@ -60,7 +59,7 @@ export function SelectItemSheet({
   const renderFooter = useCallback(
     (props: BottomSheetFooterProps) => (
       <BottomSheetFooter {...props}>
-        <View className="px-4 pt-3" style={{ paddingBottom: Math.max(bottom, 24), backgroundColor: dark.card }}>
+        <View className="px-4 pt-3" style={{ paddingBottom: Math.max(bottom, 24), backgroundColor: t.card }}>
           <Button onPress={onClose}>Done</Button>
         </View>
       </BottomSheetFooter>
@@ -78,8 +77,8 @@ export function SelectItemSheet({
       enablePanDownToClose
       keyboardBehavior="interactive"
       keyboardBlurBehavior="restore"
-      backgroundStyle={{ backgroundColor: dark.card }}
-      handleIndicatorStyle={{ backgroundColor: dark.mutedForeground }}
+      backgroundStyle={{ backgroundColor: t.card }}
+      handleIndicatorStyle={{ backgroundColor: t.mutedForeground }}
     >
       {/* Header */}
       <View className="flex-row items-center justify-between px-4 py-3 border-b border-border">

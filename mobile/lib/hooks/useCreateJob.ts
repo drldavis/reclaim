@@ -2,7 +2,8 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useApiClient } from '../api';
 
 type CreateJobPayload = {
-  insured_name: string | null;
+  insured_first_name: string | null;
+  insured_last_name: string | null;
   insured_phone: string | null;
   insured_email: string | null;
   property_address: string | null;

@@ -8,6 +8,12 @@ type LineItem = {
   quantities: Record<string, string>;
 };
 
+type JobDetail = {
+  insured_first_name: string | null;
+  insured_last_name: string | null;
+  rooms: { id: string; name: string }[];
+};
+
 type RoomViewItem = {
   lineItemId: string;
   itemName: string;
@@ -26,7 +32,7 @@ export function useRoomView(jobId: string, roomId: string) {
     enabled: !!jobId,
   });
 
-  const jobDetailQuery = useQuery<{ rooms: { id: string; name: string }[] }>({
+  const jobDetailQuery = useQuery<JobDetail>({
     queryKey: ['jobs', jobId],
     queryFn: () => api.get(`/jobs/${jobId}`),
     enabled: !!jobId,
@@ -44,6 +50,32 @@ export function useRoomView(jobId: string, roomId: string) {
       api.patch(`/line-items/${lineItemId}`, { [quantityKey]: quantity }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['jobs', jobId, 'line-items'] });
+    },
+  });
+
+  const addItemMutation = useMutation({
+    mutationFn: (itemName: string) =>
+      api.post(`/jobs/${jobId}/line-items`, {
+        item_name: itemName,
+        quantities: { [roomId]: '' },
+      }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['jobs', jobId, 'line-items'] });
+    },
+  });
+
+  const removeItemMutation = useMutation({
+    mutationFn: (lineItemId: string) => api.del(`/line-items/${lineItemId}`),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['jobs', jobId, 'line-items'] });
+    },
+  });
+
+  const deleteRoomMutation = useMutation({
+    mutationFn: () =>
+      api.patch(`/jobs/${jobId}`, { remove_room: { id: roomId } }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['jobs', jobId] });
     },
   });
 
@@ -73,8 +105,23 @@ export function useRoomView(jobId: string, roomId: string) {
     }
   }
 
+  function toggleItem(itemName: string) {
+    const existing = (lineItemsQuery.data ?? []).find(
+      (li) => li.item_name === itemName && roomId in li.quantities,
+    );
+    if (existing) {
+      removeItemMutation.mutate(existing.id);
+    } else {
+      addItemMutation.mutate(itemName);
+    }
+  }
+
   const roomName =
     jobDetailQuery.data?.rooms.find((r) => r.id === roomId)?.name ?? null;
+
+  const firstName = jobDetailQuery.data?.insured_first_name ?? null;
+  const lastName = jobDetailQuery.data?.insured_last_name ?? null;
+  const insuredName = [firstName, lastName].filter(Boolean).join(' ') || null;
 
   const items: RoomViewItem[] = (lineItemsQuery.data ?? [])
     .filter((li) => roomId in li.quantities || 'job' in li.quantities)
@@ -94,12 +141,21 @@ export function useRoomView(jobId: string, roomId: string) {
       };
     });
 
+  const selectedItemNames = (lineItemsQuery.data ?? [])
+    .filter((li) => roomId in li.quantities)
+    .map((li) => li.item_name);
+
   return {
     roomName,
+    insuredName,
     items,
+    selectedItemNames,
     isLoading: lineItemsQuery.isLoading || jobDetailQuery.isLoading,
     updateQuantity,
     saveQuantity,
+    toggleItem,
+    deleteRoom: deleteRoomMutation.mutateAsync,
+    isDeletingRoom: deleteRoomMutation.isPending,
     isSavingById: savingIds,
   };
 }
