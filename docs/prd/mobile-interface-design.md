@@ -58,14 +58,12 @@ type NewJobScreenProps = void
 type NewJobParams = {}  // no params — not a deep-link entry point
 
 type NewJobFormValues = {
-  insuredName: string
+  insuredFirstName: string
+  insuredLastName: string
   insuredPhone: string
-  insuredEmail: string
-  propertyAddress: string
-  dateOfLoss: string          // ISO date string "YYYY-MM-DD"
-  dateStarted: string
+  insuredAddress: string
+  dateOfLoss: string
   insuranceCompany: string
-  policyNumber: string
   claimNumber: string
   adjusterName: string
   adjusterPhone: string
