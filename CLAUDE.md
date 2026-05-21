@@ -42,7 +42,7 @@ npm run screenshot:flow <flow>        # multi-step journey
 npm run screenshot:all                # every screen
 ```
 
-**Screens:** `sign-in`, `jobs`, `job-new`, `job-detail`, `job-edit`, `room-new`, `room-detail`
+**Screens:** `sign-in`, `jobs`, `job-new`, `job-detail`, `job-edit`, `room-new`, `room-detail`, `settings`
 
 **Flows:** `jobs` (list → detail → edit), `room` (detail → new room → room detail)
 
@@ -83,7 +83,7 @@ Auth runs as Echo middleware in `internal/middleware/auth.go`: validates Clerk J
 
 ### Backend Data Model
 
-- `jobs` — insured name, address, loss date, rooms stored as JSONB array `[{id, name}, ...]`
+- `jobs` — `insured_first_name` and `insured_last_name`, address, loss date, rooms stored as JSONB array `[{id, name}, ...]`
 - `line_items` — item name, quantities as JSONB map `{"<room-id>": "<quantity>"}`. Job-level items use the sentinel key `"job"`.
 - `tenants` / `users` — Clerk `org_id` / `user_id` backed; upserted on each authenticated request.
 
@@ -110,7 +110,6 @@ Expo Router file-based routing under `mobile/app/`:
 
 **State management split:**
 - TanStack Query (`lib/hooks/`) — all server state; query keys are `['jobs']`, `['job', id]`, `['job', id, 'line-items']`
-- Zustand (`lib/store.ts`) — ephemeral UI state (modal/sheet visibility only)
 - React Hook Form — form state in create/edit screens
 
 **API client:** `useApiClient()` hook in `lib/api.ts` injects Clerk JWT into every fetch call. All API calls use typed generics `get<T>()`, `post<T>()`, `patch<T>()`, `del()`.
