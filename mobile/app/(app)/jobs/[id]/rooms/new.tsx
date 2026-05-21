@@ -31,12 +31,11 @@ export default function AddRoomScreen() {
     }
   }, [openModal]);
 
-  function toggleItem(name: string) {
-    setItems((prev) =>
-      prev.some((i) => i.name === name)
-        ? prev.filter((i) => i.name !== name)
-        : [...prev, { name, quantity: '' }],
-    );
+  function confirmSelection(selectedNames: string[]) {
+    setItems((prev) => {
+      const existingQtys = new Map(prev.map((i) => [i.name, i.quantity]));
+      return selectedNames.map((name) => ({ name, quantity: existingQtys.get(name) ?? '' }));
+    });
   }
 
   function updateQuantity(name: string, quantity: string) {
@@ -187,7 +186,7 @@ export default function AddRoomScreen() {
         title="Room Items"
         items={ROOM_ITEMS}
         selectedItems={items.map((i) => i.name)}
-        onToggle={toggleItem}
+        onConfirm={confirmSelection}
         onClose={() => setSheetVisible(false)}
       />
     </View>

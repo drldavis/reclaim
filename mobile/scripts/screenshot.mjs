@@ -45,6 +45,17 @@ function exec(cmd) {
   execSync(cmd, { stdio: 'inherit' });
 }
 
+async function reloadApp() {
+  exec(`osascript -e 'tell application "Simulator" to activate'`);
+  await sleep(200);
+  exec(`osascript -e 'tell application "System Events" to keystroke "d" using command down'`);
+  await sleep(600);
+  exec(`osascript -e 'tell application "System Events" to key code 125'`); // arrow down
+  await sleep(100);
+  exec(`osascript -e 'tell application "System Events" to key code 36'`);  // return
+  await sleep(2500);
+}
+
 async function openUrl(url) {
   exec(`xcrun simctl openurl booted "${url}"`);
   // iOS shows an "Open in 'mobile'?" confirmation dialog when routing a custom
@@ -138,12 +149,13 @@ function resolveIds(flags, env) {
 // Core commands
 // ---------------------------------------------------------------------------
 
-async function runScreen(name, ids, outputPath) {
+async function runScreen(name, ids, outputPath, reload = false) {
   const screen = SCREENS[name];
   if (!screen) {
     throw new Error(`Unknown screen "${name}". Available: ${Object.keys(SCREENS).join(', ')}`);
   }
 
+  if (reload) await reloadApp();
   const url = screen.url(ids);
   console.log(`[${name}] ${url}`);
   openUrl(url);
@@ -151,7 +163,7 @@ async function runScreen(name, ids, outputPath) {
   takeScreenshot(outputPath ?? join(OUTPUT_DIR, `${name}.png`));
 }
 
-async function runFlow(name, ids) {
+async function runFlow(name, ids, reload = false) {
   const steps = FLOWS[name];
   if (!steps) {
     throw new Error(`Unknown flow "${name}". Available: ${Object.keys(FLOWS).join(', ')}`);
@@ -160,11 +172,11 @@ async function runFlow(name, ids) {
   const flowDir = join(OUTPUT_DIR, 'flows', name);
   console.log(`[flow:${name}]`);
   for (const step of steps) {
-    await runScreen(step.screen, ids, join(flowDir, `${step.label}.png`));
+    await runScreen(step.screen, ids, join(flowDir, `${step.label}.png`), reload);
   }
 }
 
-async function runAll(ids) {
+async function runAll(ids, reload = false) {
   console.log('[all screens]');
   for (const name of Object.keys(SCREENS)) {
     const screen = SCREENS[name];
@@ -172,7 +184,7 @@ async function runAll(ids) {
       console.log(`  skipping ${name} (no room ID available)`);
       continue;
     }
-    await runScreen(name, ids);
+    await runScreen(name, ids, undefined, reload);
   }
 }
 
@@ -184,6 +196,7 @@ function parseArgs(argv) {
   const args = argv.slice(2);
   const command = args[0];
   const name = args[1] && !args[1].startsWith('--') ? args[1] : undefined;
+  const reload = args.includes('--reload');
   const flags = {};
   for (let i = 0; i < args.length; i++) {
     if (args[i].startsWith('--') && args[i + 1] && !args[i + 1].startsWith('--')) {
@@ -191,7 +204,7 @@ function parseArgs(argv) {
       i++;
     }
   }
-  return { command, name, flags };
+  return { command, name, flags, reload };
 }
 
 // ---------------------------------------------------------------------------
@@ -199,7 +212,7 @@ function parseArgs(argv) {
 // ---------------------------------------------------------------------------
 
 async function main() {
-  const { command, name, flags } = parseArgs(process.argv);
+  const { command, name, flags, reload } = parseArgs(process.argv);
 
   if (!command || command === 'help') {
     console.log(`
@@ -231,14 +244,14 @@ Screenshots are saved to mobile/screenshots/ (gitignored).
   switch (command) {
     case 'screen':
       if (!name) throw new Error('screen command requires a screen name');
-      await runScreen(name, ids);
+      await runScreen(name, ids, undefined, reload);
       break;
     case 'flow':
       if (!name) throw new Error('flow command requires a flow name');
-      await runFlow(name, ids);
+      await runFlow(name, ids, reload);
       break;
     case 'all':
-      await runAll(ids);
+      await runAll(ids, reload);
       break;
     default:
       throw new Error(`Unknown command "${command}". Use: screen, flow, all`);

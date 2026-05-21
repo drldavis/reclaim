@@ -105,15 +105,20 @@ export function useRoomView(jobId: string, roomId: string) {
     }
   }
 
-  function toggleItem(itemName: string) {
-    const existing = (lineItemsQuery.data ?? []).find(
-      (li) => li.item_name === itemName && roomId in li.quantities,
+  async function confirmSelection(selectedNames: string[]) {
+    const allItems = lineItemsQuery.data ?? [];
+    const currentByName = new Map(
+      allItems.filter((li) => roomId in li.quantities).map((li) => [li.item_name, li.id]),
     );
-    if (existing) {
-      removeItemMutation.mutate(existing.id);
-    } else {
-      addItemMutation.mutate(itemName);
-    }
+    const nextSelected = new Set(selectedNames);
+
+    const toAdd = selectedNames.filter((name) => !currentByName.has(name));
+    const toRemove = [...currentByName.entries()].filter(([name]) => !nextSelected.has(name));
+
+    await Promise.all([
+      ...toAdd.map((name) => addItemMutation.mutateAsync(name)),
+      ...toRemove.map(([, id]) => removeItemMutation.mutateAsync(id)),
+    ]);
   }
 
   const roomName =
@@ -153,7 +158,7 @@ export function useRoomView(jobId: string, roomId: string) {
     isLoading: lineItemsQuery.isLoading || jobDetailQuery.isLoading,
     updateQuantity,
     saveQuantity,
-    toggleItem,
+    confirmSelection,
     deleteRoom: deleteRoomMutation.mutateAsync,
     isDeletingRoom: deleteRoomMutation.isPending,
     isSavingById: savingIds,

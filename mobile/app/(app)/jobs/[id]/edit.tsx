@@ -7,6 +7,13 @@ import { useApiClient } from '../../../../lib/api';
 import { useJobDetail } from '../../../../lib/hooks/useJobDetail';
 import { DateInput, Input, Text } from '../../../../components/ui';
 
+const headerActionStyle = {
+  alignItems: 'center' as const,
+  justifyContent: 'center' as const,
+  minWidth: 80,
+  paddingHorizontal: 8,
+};
+
 type EditJobFormValues = {
   insuredFirstName: string;
   insuredLastName: string;
@@ -88,7 +95,7 @@ export default function EditJobScreen() {
         adjuster_name: values.adjusterName || null,
         adjuster_phone: values.adjusterPhone || null,
       });
-      await queryClient.invalidateQueries({ queryKey: ['jobs', id] });
+      await queryClient.invalidateQueries({ queryKey: ['jobs'] });
       router.back();
     } catch (err) {
       Alert.alert('Error', err instanceof Error ? err.message : 'Failed to save job.');
@@ -108,9 +115,9 @@ export default function EditJobScreen() {
             <Pressable
               onPress={handleSubmit(onSubmit)}
               disabled={isSubmitting}
-              style={{ paddingHorizontal: 8 }}
+              style={headerActionStyle}
             >
-              <Text className="text-primary font-semibold text-base">
+              <Text className="text-primary font-semibold text-base text-center">
                 {isSubmitting ? 'Saving…' : 'Save'}
               </Text>
             </Pressable>

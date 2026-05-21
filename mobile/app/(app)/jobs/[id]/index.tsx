@@ -1,11 +1,19 @@
-import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { Stack, useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
+import { useCallback, useEffect, useLayoutEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, View } from 'react-native';
 import { Button, FieldRow, Separator, StatusPill, Text } from '../../../../components/ui';
 import { STATUS_CONFIG, type Status } from '../../../../components/ui/status-pill';
 import { useJobDetail } from '../../../../lib/hooks/useJobDetail';
 import { useJobLineItemSummary } from '../../../../lib/hooks/useJobLineItemSummary';
 import { useUpdateJob } from '../../../../lib/hooks/useUpdateJob';
+
+const headerActionStyle = {
+  alignItems: 'center' as const,
+  justifyContent: 'center' as const,
+  minWidth: 80,
+  paddingHorizontal: 8,
+  paddingVertical: 4,
+};
 
 
 type FieldValues = {
@@ -23,6 +31,7 @@ type FieldValues = {
 export default function JobDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
+  const navigation = useNavigation();
   const { job, isLoading: jobLoading, error } = useJobDetail(id);
   const { itemSelectedByRoom, jobLevelItems, isLoading: summaryLoading } = useJobLineItemSummary(id);
   const updateJob = useUpdateJob(id);
@@ -69,7 +78,7 @@ export default function JobDetailScreen() {
     setFieldValues(prev => ({ ...prev, [field]: value }));
   }
 
-  function handleCancel() {
+  const handleCancel = useCallback(() => {
     if (job) {
       setFieldValues({
         insured_first_name: job.insured_first_name ?? '',
@@ -84,9 +93,9 @@ export default function JobDetailScreen() {
       });
     }
     setIsEditing(false);
-  }
+  }, [job]);
 
-  function handleSave() {
+  const handleSave = useCallback(() => {
     if (!job) return;
     setIsSaving(true);
     updateJob.mutate(
@@ -111,34 +120,36 @@ export default function JobDetailScreen() {
         },
       },
     );
-  }
+  }, [job, fieldValues, updateJob]);
+
+  useLayoutEffect(() => {
+    navigation.setOptions({
+      gestureEnabled: !isEditing,
+      headerLeft: isEditing ? () => (
+        <Pressable onPress={handleCancel} style={headerActionStyle}>
+          <Text className="text-base text-primary text-center">Cancel</Text>
+        </Pressable>
+      ) : undefined,
+      headerRight: isEditing ? () => (
+        <Pressable onPress={handleSave} disabled={isSaving} style={headerActionStyle}>
+          <Text className={`text-base font-semibold text-center ${isSaving ? 'text-hint' : 'text-primary'}`}>
+            {isSaving ? 'Saving…' : 'Save'}
+          </Text>
+        </Pressable>
+      ) : () => (
+        <Pressable onPress={() => setIsEditing(true)} style={headerActionStyle}>
+          <Text className="text-base text-primary text-center">Edit</Text>
+        </Pressable>
+      ),
+    });
+  }, [navigation, isEditing, isSaving, handleCancel, handleSave]);
 
   const displayStatus = pendingStatus ?? job?.status ?? 'active';
   const roomCount = job?.rooms.length ?? 0;
 
   return (
     <View className="flex-1 bg-background">
-      <Stack.Screen
-        options={{
-          gestureEnabled: !isEditing,
-          headerLeft: isEditing ? () => (
-            <Pressable onPress={handleCancel} style={{ paddingHorizontal: 8, paddingVertical: 4 }}>
-              <Text className="text-base text-primary">Cancel</Text>
-            </Pressable>
-          ) : undefined,
-          headerRight: isEditing ? () => (
-            <Pressable onPress={handleSave} disabled={isSaving} style={{ paddingHorizontal: 8, paddingVertical: 4 }}>
-              <Text className={`text-base font-semibold ${isSaving ? 'text-hint' : 'text-primary'}`}>
-                {isSaving ? 'Saving…' : 'Save'}
-              </Text>
-            </Pressable>
-          ) : () => (
-            <Pressable onPress={() => setIsEditing(true)} style={{ paddingHorizontal: 8, paddingVertical: 4 }}>
-              <Text className="text-base text-primary">Edit</Text>
-            </Pressable>
-          ),
-        }}
-      />
+      <Stack.Screen />
 
       {/* Backdrop to close status dropdown when tapping outside */}
       {statusOpen && (

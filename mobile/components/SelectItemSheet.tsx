@@ -17,7 +17,7 @@ type SelectItemSheetProps = {
   title: string;
   items: { name: string }[];
   selectedItems: string[];
-  onToggle: (itemName: string) => void;
+  onConfirm: (selectedNames: string[]) => void;
   onClose: () => void;
 };
 
@@ -26,24 +26,39 @@ export function SelectItemSheet({
   title,
   items,
   selectedItems,
-  onToggle,
+  onConfirm,
   onClose,
 }: SelectItemSheetProps) {
   const ref = useRef<BottomSheetModal>(null);
   const [search, setSearch] = useState('');
+  const [localSelected, setLocalSelected] = useState<Set<string>>(() => new Set(selectedItems));
   const t = useTheme();
   const { bottom } = useSafeAreaInsets();
 
   useEffect(() => {
     if (visible) {
+      setLocalSelected(new Set(selectedItems));
       ref.current?.present();
     } else {
       ref.current?.dismiss();
     }
-  }, [visible]);
+  }, [visible]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const selectedSet = new Set(selectedItems);
-  const selectedCount = items.filter((i) => selectedSet.has(i.name)).length;
+  function toggleLocal(name: string) {
+    setLocalSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(name)) next.delete(name);
+      else next.add(name);
+      return next;
+    });
+  }
+
+  function handleDone() {
+    onConfirm([...localSelected]);
+    onClose();
+  }
+
+  const selectedCount = items.filter((i) => localSelected.has(i.name)).length;
 
   const filtered = search
     ? items.filter((i) => i.name.toLowerCase().includes(search.toLowerCase()))
@@ -60,7 +75,7 @@ export function SelectItemSheet({
     (props: BottomSheetFooterProps) => (
       <BottomSheetFooter {...props}>
         <View className="px-4 pt-3" style={{ paddingBottom: Math.max(bottom, 24), backgroundColor: t.card }}>
-          <Button onPress={onClose}>Done</Button>
+          <Button onPress={handleDone}>Done</Button>
         </View>
       </BottomSheetFooter>
     ),
@@ -110,12 +125,12 @@ export function SelectItemSheet({
         data={filtered}
         keyExtractor={(item) => item.name}
         renderItem={({ item }) => {
-          const isSelected = selectedSet.has(item.name);
+          const isSelected = localSelected.has(item.name);
           return (
             <View className="px-4 py-5 border-b border-border">
               <Checkbox
                 checked={isSelected}
-                onPress={() => onToggle(item.name)}
+                onPress={() => toggleLocal(item.name)}
                 label={item.name}
               />
             </View>

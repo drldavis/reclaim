@@ -12,8 +12,9 @@ For each screen affected by your changes:
 
 1. **Take a screenshot**
    ```bash
-   cd mobile && npm run screenshot <screen-key>
+   cd mobile && npm run screenshot <screen-key> --reload
    ```
+   The `--reload` flag opens the Expo dev menu (`Cmd+D`), selects Reload, and waits for the bundle to refresh before navigating. This ensures code changes made before this step are reflected in the screenshot.
    Screen keys are defined in `mobile/scripts/screenshot.config.mjs`. Dynamic screens (`job-detail`, `job-edit`, `room-new`, `room-detail`) auto-resolve IDs from Postgres — no flags needed unless you want a specific record.
 
 2. **Read the screenshot**

@@ -3,7 +3,7 @@ import { Stack } from 'expo-router';
 export default function AppLayout() {
   return (
     <Stack screenOptions={{ headerShadowVisible: false }}>
-      <Stack.Screen name="index" options={{ title: 'Jobs' }} />
+      <Stack.Screen name="index" options={{ title: 'Jobs', headerBackVisible: false }} />
       <Stack.Screen name="jobs/new" options={{ title: 'New Job' }} />
       <Stack.Screen name="jobs/[id]/index" options={{ title: '', headerBackTitle: 'Jobs' }} />
       <Stack.Screen name="jobs/[id]/edit" options={{ title: 'Edit Job' }} />

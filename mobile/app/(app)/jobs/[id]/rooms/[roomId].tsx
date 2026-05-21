@@ -28,7 +28,7 @@ export default function RoomViewScreen() {
     isLoading,
     updateQuantity,
     saveQuantity,
-    toggleItem,
+    confirmSelection,
     deleteRoom,
     isSavingById,
   } = useRoomView(jobId ?? '', roomId ?? '');
@@ -155,7 +155,7 @@ export default function RoomViewScreen() {
         title="Room Items"
         items={ROOM_ITEMS}
         selectedItems={selectedItemNames}
-        onToggle={toggleItem}
+        onConfirm={confirmSelection}
         onClose={() => setSheetVisible(false)}
       />
     </View>

@@ -11,3 +11,5 @@
 | Who are the competitors? | `docs/planning/market-landscape.md` |
 
 Don't tell me to do something unless you can't reasonably do it yourself. For example, don't say "add this code snipppet", just do it yourself unless you need need to check with me first.
+
+Do not create inline components without checking with me first unless they are very small and self-contained. For example, if you want to create a new button component, check with me first to make sure it fits with the overall design system and doesn't duplicate existing components.

@@ -14,6 +14,7 @@ export const SCREENS = {
   'room-new': { url: (ids) => `reclaim:///jobs/${ids.jobId}/rooms/new`, wait: WAIT.static, needsJob: true, needsRoom: false },
   'edit-items-sheet': { url: (ids) => `reclaim:///jobs/${ids.jobId}/rooms/new?openModal=select-items`, wait: WAIT.static + 600, needsJob: true, needsRoom: false },
   'room-detail': { url: (ids) => `reclaim:///jobs/${ids.jobId}/rooms/${ids.roomId}`, wait: WAIT.deep, needsJob: true, needsRoom: true },
+  'settings': { url: () => 'reclaim:///settings', wait: WAIT.data, needsJob: false, needsRoom: false },
 };
 
 export const FLOWS = {

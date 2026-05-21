@@ -65,6 +65,7 @@ module.exports = {
         h2: '18px',
         h3: '16px',
         base: '17px',
+        sm: '15px',
         small: '14px',
         micro: '12px',
         mono: '15px',
