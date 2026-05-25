@@ -6,7 +6,6 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
-	"net/http/httptest"
 	"testing"
 
 	"github.com/drldavis/reclaim/internal/store"
@@ -33,8 +32,8 @@ func TestTenantIsolation(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	tsB := httptest.NewServer(buildApp(testQueries, pgUUIDToString(tB.ID), pgUUIDToString(uB.ID)))
-	defer tsB.Close()
+	tidB := pgUUIDToString(tB.ID)
+	uidB := pgUUIDToString(uB.ID)
 
 	// --- Setup: create a job and line item as tenant A ---
 
@@ -62,7 +61,7 @@ func TestTenantIsolation(t *testing.T) {
 	// --- Tenant B cannot see tenant A's jobs ---
 
 	t.Run("GET /jobs returns empty list for tenant B", func(t *testing.T) {
-		resp := doRequestTo(t, tsB.URL, http.MethodGet, "/api/v1/jobs", nil)
+		resp := doRequestAs(t, tidB, uidB, http.MethodGet, "/api/v1/jobs", nil)
 		defer resp.Body.Close()
 		assert.Equal(t, http.StatusOK, resp.StatusCode)
 
@@ -72,13 +71,13 @@ func TestTenantIsolation(t *testing.T) {
 	})
 
 	t.Run("GET /jobs/:id returns 404 for tenant B", func(t *testing.T) {
-		resp := doRequestTo(t, tsB.URL, http.MethodGet, "/api/v1/jobs/"+jobID, nil)
+		resp := doRequestAs(t, tidB, uidB, http.MethodGet, "/api/v1/jobs/"+jobID, nil)
 		defer resp.Body.Close()
 		assert.Equal(t, http.StatusNotFound, resp.StatusCode)
 	})
 
 	t.Run("PATCH /jobs/:id returns 404 for tenant B", func(t *testing.T) {
-		resp := doRequestTo(t, tsB.URL, http.MethodPatch, "/api/v1/jobs/"+jobID, map[string]interface{}{
+		resp := doRequestAs(t, tidB, uidB, http.MethodPatch, "/api/v1/jobs/"+jobID, map[string]interface{}{
 			"insured_first_name": "Hacker",
 		})
 		defer resp.Body.Close()
@@ -86,7 +85,7 @@ func TestTenantIsolation(t *testing.T) {
 	})
 
 	t.Run("DELETE /jobs/:id returns 404 for tenant B", func(t *testing.T) {
-		resp := doRequestTo(t, tsB.URL, http.MethodDelete, "/api/v1/jobs/"+jobID, nil)
+		resp := doRequestAs(t, tidB, uidB, http.MethodDelete, "/api/v1/jobs/"+jobID, nil)
 		defer resp.Body.Close()
 		assert.Equal(t, http.StatusNotFound, resp.StatusCode)
 	})
@@ -94,7 +93,7 @@ func TestTenantIsolation(t *testing.T) {
 	// ListLineItems JOINs on tenant_id, so the result is an empty list rather
 	// than 404 — tenant B learns nothing about the job or its contents.
 	t.Run("GET /jobs/:id/line-items returns empty list for tenant B", func(t *testing.T) {
-		resp := doRequestTo(t, tsB.URL, http.MethodGet, "/api/v1/jobs/"+jobID+"/line-items", nil)
+		resp := doRequestAs(t, tidB, uidB, http.MethodGet, "/api/v1/jobs/"+jobID+"/line-items", nil)
 		defer resp.Body.Close()
 		assert.Equal(t, http.StatusOK, resp.StatusCode)
 
@@ -104,7 +103,7 @@ func TestTenantIsolation(t *testing.T) {
 	})
 
 	t.Run("POST /jobs/:id/line-items returns 404 for tenant B", func(t *testing.T) {
-		resp := doRequestTo(t, tsB.URL, http.MethodPost, "/api/v1/jobs/"+jobID+"/line-items", map[string]interface{}{
+		resp := doRequestAs(t, tidB, uidB, http.MethodPost, "/api/v1/jobs/"+jobID+"/line-items", map[string]interface{}{
 			"item_name": "Stolen Item",
 		})
 		defer resp.Body.Close()
@@ -112,7 +111,7 @@ func TestTenantIsolation(t *testing.T) {
 	})
 
 	t.Run("PATCH /line-items/:id returns 404 for tenant B", func(t *testing.T) {
-		resp := doRequestTo(t, tsB.URL, http.MethodPatch, "/api/v1/line-items/"+lineItemID, map[string]string{
+		resp := doRequestAs(t, tidB, uidB, http.MethodPatch, "/api/v1/line-items/"+lineItemID, map[string]string{
 			"room-1": "999 SF",
 		})
 		defer resp.Body.Close()
@@ -120,7 +119,7 @@ func TestTenantIsolation(t *testing.T) {
 	})
 
 	t.Run("DELETE /line-items/:id returns 404 for tenant B", func(t *testing.T) {
-		resp := doRequestTo(t, tsB.URL, http.MethodDelete, "/api/v1/line-items/"+lineItemID, nil)
+		resp := doRequestAs(t, tidB, uidB, http.MethodDelete, "/api/v1/line-items/"+lineItemID, nil)
 		defer resp.Body.Close()
 		assert.Equal(t, http.StatusNotFound, resp.StatusCode)
 	})

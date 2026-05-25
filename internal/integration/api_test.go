@@ -126,7 +126,7 @@ func TestMain(m *testing.M) {
 	userID = pgUUIDToString(user.ID)
 
 	// Build Echo app and start test server
-	app := buildApp(queries, tenantID, userID)
+	app := buildApp(queries)
 	ts := httptest.NewServer(app)
 	defer ts.Close()
 	baseURL = ts.URL
@@ -139,14 +139,14 @@ func migrationsDir() string {
 	return filepath.Join(filepath.Dir(filename), "..", "..", "db", "migrations")
 }
 
-func buildApp(queries *store.Queries, tid, uid string) *echo.Echo {
+func buildApp(queries *store.Queries) *echo.Echo {
 	e := echo.New()
 	e.HideBanner = true
 
 	e.GET("/health", handler.Health)
 
 	api := e.Group("/api/v1")
-	api.Use(testAuthMiddleware(tid, uid))
+	api.Use(testAuthMiddleware())
 
 	userH := handler.NewUserHandler(service.NewUserService(queries))
 	api.GET("/me", userH.GetMe)
@@ -168,12 +168,12 @@ func buildApp(queries *store.Queries, tid, uid string) *echo.Echo {
 	return e
 }
 
-func testAuthMiddleware(tid, uid string) echo.MiddlewareFunc {
+func testAuthMiddleware() echo.MiddlewareFunc {
 	return func(next echo.HandlerFunc) echo.HandlerFunc {
 		return func(c echo.Context) error {
-			c.Set(middleware.ContextKeyTenantID, tid)
-			c.Set(middleware.ContextKeyUserID, uid)
-			c.Set(middleware.ContextKeyClerkUserID, "user_integration_test")
+			c.Set(middleware.ContextKeyTenantID, c.Request().Header.Get("X-Test-Tenant-ID"))
+			c.Set(middleware.ContextKeyUserID, c.Request().Header.Get("X-Test-User-ID"))
+			c.Set(middleware.ContextKeyClerkUserID, c.Request().Header.Get("X-Test-Clerk-User-ID"))
 			return next(c)
 		}
 	}
@@ -199,8 +199,8 @@ func pgUUIDToString(id pgtype.UUID) string {
 	)
 }
 
-// doRequest makes an HTTP request and returns the response.
-func doRequest(t *testing.T, method, path string, body interface{}) *http.Response {
+// doRequestAs makes an HTTP request as a specific tenant/user.
+func doRequestAs(t *testing.T, tid, uid, method, path string, body interface{}) *http.Response {
 	t.Helper()
 	var reqBody io.Reader
 	if body != nil {
@@ -213,28 +213,18 @@ func doRequest(t *testing.T, method, path string, body interface{}) *http.Respon
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
+	req.Header.Set("X-Test-Tenant-ID", tid)
+	req.Header.Set("X-Test-User-ID", uid)
+	req.Header.Set("X-Test-Clerk-User-ID", "user_"+tid)
 	resp, err := http.DefaultClient.Do(req)
 	require.NoError(t, err)
 	return resp
 }
 
-// doRequestTo is like doRequest but targets an explicit base URL.
-func doRequestTo(t *testing.T, base, method, path string, body interface{}) *http.Response {
+// doRequest makes an HTTP request as the default integration test tenant.
+func doRequest(t *testing.T, method, path string, body interface{}) *http.Response {
 	t.Helper()
-	var reqBody io.Reader
-	if body != nil {
-		b, err := json.Marshal(body)
-		require.NoError(t, err)
-		reqBody = bytes.NewReader(b)
-	}
-	req, err := http.NewRequest(method, base+path, reqBody)
-	require.NoError(t, err)
-	if body != nil {
-		req.Header.Set("Content-Type", "application/json")
-	}
-	resp, err := http.DefaultClient.Do(req)
-	require.NoError(t, err)
-	return resp
+	return doRequestAs(t, tenantID, userID, method, path, body)
 }
 
 // readJSON reads the response body into the target value.
