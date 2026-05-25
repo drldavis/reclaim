@@ -53,7 +53,7 @@ npm run screenshot -- job-detail --id <uuid>
 npm run screenshot -- room-detail --id <uuid> --room-id <uuid>
 ```
 
-Screenshots are saved to `mobile/screenshots/` (gitignored, ephemeral). Read them with the Read tool.
+Screenshots are saved to `mobile/screenshots/`. Read them with the Read tool.
 
 **Prerequisites:** Simulator must be running (`npm run ios`) and signed in. Postgres must be running (`make docker-up`) for auto ID resolution.
 

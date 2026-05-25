@@ -32,7 +32,8 @@ type JobsListParams = {}  // root screen, no params
 function useJobsList(): {
   jobs: {
     id: string
-    insured_name: string | null
+    insured_first_name: string | null
+    insured_last_name: string | null
     property_address: string | null
     date_of_loss: string | null
     status: 'active' | 'completed' | 'archived'
@@ -88,7 +89,8 @@ type JobDetailParams = {
 function useJobDetail(id: string): {
   job: {
     id: string
-    insured_name: string | null
+    insured_first_name: string | null
+    insured_last_name: string | null
     property_address: string | null
     date_of_loss: string | null
     status: 'active' | 'completed' | 'archived'

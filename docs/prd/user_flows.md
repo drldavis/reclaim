@@ -39,7 +39,7 @@ flowchart LR
 
 1. From Jobs list → tap "Create Job"
 2. Land on Create Job View
-3. Enter job details (insured name, property address, date of loss, insurance info, adjuster info)
+3. Enter job details (insured first and last name, property address, date of loss, insurance info, adjuster info)
 4. Tap "Create" → job is saved → land on Job Detail View
 5. Add rooms (repeatable):
    - Tap "Add Room" → New Room View opens

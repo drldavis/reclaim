@@ -189,7 +189,7 @@ Sources: [Job-Dox](https://job-dox.com/2024/08/20/restoration-management-tools/)
 
 **Narrow scope is a feature, not a weakness.** Encircle's feature set is broader than what a small fire/water/mold shop actually needs. Paying $270/month for capabilities that don't apply to your work is a real cost — not just financially, but in UI complexity and onboarding overhead. Reclaim's deliberate narrowness means less to learn, less to ignore, and a lower price point.
 
-**The scope gap is still the most powerful differentiator against Encircle.** Encircle is documentation-only. Reclaim handles the full job lifecycle — field documentation through insurance submission packets — without requiring 2–3 additional tools alongside it.
+**The scope gap is still the most powerful differentiator against Encircle.** Encircle is documentation-only. Reclaim handles field documentation and job tracking in one tool, with insurance submission packet generation planned post-MVP — without requiring 2–3 additional tools alongside it.
 
 **The true enterprise bloat targets are DASH and Jonas** — aging, expensive, over-engineered for small shops, with genuinely poor user sentiment.
 
@@ -199,7 +199,7 @@ Sources: [Job-Dox](https://job-dox.com/2024/08/20/restoration-management-tools/)
 
 The data supports a sharper angle than the original:
 
-> **Built for the complete fire, water, and mold restoration job — not a construction platform, not a documentation-only app, not a legacy system from 2005. One focused tool for field documentation, job tracking, and insurance packet generation. At a price that makes sense for a shop of 5, not 500.**
+> **Built for the complete fire, water, and mold restoration job — not a construction platform, not a documentation-only app, not a legacy system from 2005. One focused tool for field documentation and job tracking. At a price that makes sense for a shop of 5, not 500.**
 
 Key points to hit:
 - **Against DASH:** "Half the cost, built this decade, doesn't crash in the field."

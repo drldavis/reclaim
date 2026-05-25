@@ -104,7 +104,8 @@ CREATE TABLE jobs (
   status             TEXT NOT NULL DEFAULT 'active'
                        CHECK (status IN ('active', 'completed', 'archived')),
 
-  insured_name       TEXT,
+  insured_first_name TEXT,
+  insured_last_name  TEXT,
   insured_phone      TEXT,
   insured_email      TEXT,
   property_address   TEXT,
@@ -159,6 +160,13 @@ List endpoints use offset-based pagination (`limit`, `offset` query params).
 | `POST` | `/jobs` | Create a new job. |
 | `GET` | `/jobs/{id}` | Get job detail. |
 | `PATCH` | `/jobs/{id}` | Update job fields. |
+| `DELETE` | `/jobs/{id}` | Delete a job. |
+
+### Users
+| Method | Path | Description |
+|--------|------|-------------|
+| `GET` | `/me` | Get the current user's profile. |
+| `PATCH` | `/me` | Update the current user's profile. |
 
 ### Line Items
 | Method | Path | Description |
