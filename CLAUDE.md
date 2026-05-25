@@ -27,7 +27,15 @@ make docker-build     # build multi-stage Docker image
 
 go vet ./...          # static analysis
 go test ./...         # run all unit tests
-make test-integration # integration tests via testcontainers (needs Docker)
+
+# Integration tests (spins up Postgres via testcontainers — needs Docker)
+go test -tags=integration -v -count=1 -timeout=120s ./internal/integration/...
+
+# In this remote environment, start the Docker daemon first if it isn't running:
+dockerd --host=unix:///var/run/docker.sock &>/tmp/dockerd.log &
+# If postgres:17-alpine isn't cached, pull via the Google mirror (avoids Docker Hub rate limits):
+docker pull mirror.gcr.io/library/postgres:17-alpine
+docker tag mirror.gcr.io/library/postgres:17-alpine postgres:17-alpine
 ```
 
 ### Mobile (React Native/Expo)
