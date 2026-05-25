@@ -19,21 +19,21 @@ func TestTenantIsolation(t *testing.T) {
 	ctx := context.Background()
 
 	// Seed a second tenant. Tenant A is the existing global test tenant.
-	tB, err := testQueries.UpsertTenant(ctx, &store.UpsertTenantParams{
+	otherTenant, err := testQueries.UpsertTenant(ctx, &store.UpsertTenantParams{
 		ClerkOrgID: "org_isolation_b",
 		Name:       "Isolation Tenant B",
 	})
 	require.NoError(t, err)
-	uB, err := testQueries.UpsertUser(ctx, &store.UpsertUserParams{
-		TenantID:    tB.ID,
+	otherUser, err := testQueries.UpsertUser(ctx, &store.UpsertUserParams{
+		TenantID:    otherTenant.ID,
 		ClerkUserID: "user_isolation_b",
 		Email:       "b@isolation.test",
 		Name:        "User B",
 	})
 	require.NoError(t, err)
 
-	tidB := pgUUIDToString(tB.ID)
-	uidB := pgUUIDToString(uB.ID)
+	otherTenantID := pgUUIDToString(otherTenant.ID)
+	otherUserID := pgUUIDToString(otherUser.ID)
 
 	// --- Setup: create a job and line item as tenant A ---
 
@@ -61,7 +61,7 @@ func TestTenantIsolation(t *testing.T) {
 	// --- Tenant B cannot see tenant A's jobs ---
 
 	t.Run("GET /jobs returns empty list for tenant B", func(t *testing.T) {
-		resp := doRequestAs(t, tidB, uidB, http.MethodGet, "/api/v1/jobs", nil)
+		resp := doRequestAs(t, otherTenantID, otherUserID, http.MethodGet, "/api/v1/jobs", nil)
 		defer resp.Body.Close()
 		assert.Equal(t, http.StatusOK, resp.StatusCode)
 
@@ -71,13 +71,13 @@ func TestTenantIsolation(t *testing.T) {
 	})
 
 	t.Run("GET /jobs/:id returns 404 for tenant B", func(t *testing.T) {
-		resp := doRequestAs(t, tidB, uidB, http.MethodGet, "/api/v1/jobs/"+jobID, nil)
+		resp := doRequestAs(t, otherTenantID, otherUserID, http.MethodGet, "/api/v1/jobs/"+jobID, nil)
 		defer resp.Body.Close()
 		assert.Equal(t, http.StatusNotFound, resp.StatusCode)
 	})
 
 	t.Run("PATCH /jobs/:id returns 404 for tenant B", func(t *testing.T) {
-		resp := doRequestAs(t, tidB, uidB, http.MethodPatch, "/api/v1/jobs/"+jobID, map[string]interface{}{
+		resp := doRequestAs(t, otherTenantID, otherUserID, http.MethodPatch, "/api/v1/jobs/"+jobID, map[string]interface{}{
 			"insured_first_name": "Hacker",
 		})
 		defer resp.Body.Close()
@@ -85,7 +85,7 @@ func TestTenantIsolation(t *testing.T) {
 	})
 
 	t.Run("DELETE /jobs/:id returns 404 for tenant B", func(t *testing.T) {
-		resp := doRequestAs(t, tidB, uidB, http.MethodDelete, "/api/v1/jobs/"+jobID, nil)
+		resp := doRequestAs(t, otherTenantID, otherUserID, http.MethodDelete, "/api/v1/jobs/"+jobID, nil)
 		defer resp.Body.Close()
 		assert.Equal(t, http.StatusNotFound, resp.StatusCode)
 	})
@@ -93,7 +93,7 @@ func TestTenantIsolation(t *testing.T) {
 	// ListLineItems JOINs on tenant_id, so the result is an empty list rather
 	// than 404 — tenant B learns nothing about the job or its contents.
 	t.Run("GET /jobs/:id/line-items returns empty list for tenant B", func(t *testing.T) {
-		resp := doRequestAs(t, tidB, uidB, http.MethodGet, "/api/v1/jobs/"+jobID+"/line-items", nil)
+		resp := doRequestAs(t, otherTenantID, otherUserID, http.MethodGet, "/api/v1/jobs/"+jobID+"/line-items", nil)
 		defer resp.Body.Close()
 		assert.Equal(t, http.StatusOK, resp.StatusCode)
 
@@ -103,7 +103,7 @@ func TestTenantIsolation(t *testing.T) {
 	})
 
 	t.Run("POST /jobs/:id/line-items returns 404 for tenant B", func(t *testing.T) {
-		resp := doRequestAs(t, tidB, uidB, http.MethodPost, "/api/v1/jobs/"+jobID+"/line-items", map[string]interface{}{
+		resp := doRequestAs(t, otherTenantID, otherUserID, http.MethodPost, "/api/v1/jobs/"+jobID+"/line-items", map[string]interface{}{
 			"item_name": "Stolen Item",
 		})
 		defer resp.Body.Close()
@@ -111,7 +111,7 @@ func TestTenantIsolation(t *testing.T) {
 	})
 
 	t.Run("PATCH /line-items/:id returns 404 for tenant B", func(t *testing.T) {
-		resp := doRequestAs(t, tidB, uidB, http.MethodPatch, "/api/v1/line-items/"+lineItemID, map[string]string{
+		resp := doRequestAs(t, otherTenantID, otherUserID, http.MethodPatch, "/api/v1/line-items/"+lineItemID, map[string]string{
 			"room-1": "999 SF",
 		})
 		defer resp.Body.Close()
@@ -119,7 +119,7 @@ func TestTenantIsolation(t *testing.T) {
 	})
 
 	t.Run("DELETE /line-items/:id returns 404 for tenant B", func(t *testing.T) {
-		resp := doRequestAs(t, tidB, uidB, http.MethodDelete, "/api/v1/line-items/"+lineItemID, nil)
+		resp := doRequestAs(t, otherTenantID, otherUserID, http.MethodDelete, "/api/v1/line-items/"+lineItemID, nil)
 		defer resp.Body.Close()
 		assert.Equal(t, http.StatusNotFound, resp.StatusCode)
 	})
