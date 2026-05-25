@@ -33,7 +33,7 @@ npm run storybook     # Storybook with dev client
 
 ### Screenshot Verification (Mobile)
 
-After making UI changes, verify them by taking screenshots of the running simulator. Use this to compare against the design in `docs/planning/mobile-interface-design.md`.
+After making UI changes, verify them by taking screenshots of the running simulator. Use this to compare against the design in `docs/prd/mobile-interface-design.md`.
 
 ```bash
 cd mobile

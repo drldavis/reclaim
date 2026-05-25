@@ -4,11 +4,11 @@
 
 | Question | Where to look |
 |---|---|
-| What is this app? | `docs/planning/OVERVIEW.md` |
-| What's the stack / schema / API / infra? | `docs/planning/tech_spec.md` |
-| What are the user flows? | `docs/planning/user_flows.md` |
-| What does each screen look like? | `docs/planning/mobile-interface-design.md` |
-| Who are the competitors? | `docs/planning/market-landscape.md` |
+| What is this app? | `docs/prd/OVERVIEW.md` |
+| What's the stack / schema / API / infra? | `docs/prd/tech_spec.md` |
+| What are the user flows? | `docs/prd/user_flows.md` |
+| What does each screen look like? | `docs/prd/mobile-interface-design.md` |
+| Who are the competitors? | `docs/prd/market-landscape.md` |
 
 Don't tell me to do something unless you can't reasonably do it yourself. For example, don't say "add this code snipppet", just do it yourself unless you need need to check with me first.
 
