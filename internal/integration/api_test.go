@@ -126,7 +126,7 @@ func TestMain(m *testing.M) {
 	userID = pgUUIDToString(user.ID)
 
 	// Build Echo app and start test server
-	app := buildApp(pool, tenantID, userID)
+	app := buildApp(queries, tenantID, userID)
 	ts := httptest.NewServer(app)
 	defer ts.Close()
 	baseURL = ts.URL
@@ -139,9 +139,7 @@ func migrationsDir() string {
 	return filepath.Join(filepath.Dir(filename), "..", "..", "db", "migrations")
 }
 
-func buildApp(pool *pgxpool.Pool, tid, uid string) *echo.Echo {
-	queries := store.New(pool)
-
+func buildApp(queries *store.Queries, tid, uid string) *echo.Echo {
 	e := echo.New()
 	e.HideBanner = true
 
@@ -211,6 +209,25 @@ func doRequest(t *testing.T, method, path string, body interface{}) *http.Respon
 		reqBody = bytes.NewReader(b)
 	}
 	req, err := http.NewRequest(method, baseURL+path, reqBody)
+	require.NoError(t, err)
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	resp, err := http.DefaultClient.Do(req)
+	require.NoError(t, err)
+	return resp
+}
+
+// doRequestTo is like doRequest but targets an explicit base URL.
+func doRequestTo(t *testing.T, base, method, path string, body interface{}) *http.Response {
+	t.Helper()
+	var reqBody io.Reader
+	if body != nil {
+		b, err := json.Marshal(body)
+		require.NoError(t, err)
+		reqBody = bytes.NewReader(b)
+	}
+	req, err := http.NewRequest(method, base+path, reqBody)
 	require.NoError(t, err)
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
