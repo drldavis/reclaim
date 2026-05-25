@@ -15,28 +15,14 @@ import (
 )
 
 // TestTenantIsolation verifies that one tenant cannot read or modify another
-// tenant's data across all job and line-item endpoints. Each subtest builds
-// its own dedicated servers so this test has no shared state with TestAPI.
+// tenant's data across all job and line-item endpoints.
 func TestTenantIsolation(t *testing.T) {
 	ctx := context.Background()
 
-	// Seed two isolated tenants for this test.
-	tA, err := testQueries.UpsertTenant(ctx, &store.UpsertTenantParams{
-		ClerkOrgID: "org_isolation_a",
-		Name:       "Isolation Tenant A",
-	})
-	require.NoError(t, err)
+	// Seed a second tenant. Tenant A is the existing global test tenant.
 	tB, err := testQueries.UpsertTenant(ctx, &store.UpsertTenantParams{
 		ClerkOrgID: "org_isolation_b",
 		Name:       "Isolation Tenant B",
-	})
-	require.NoError(t, err)
-
-	uA, err := testQueries.UpsertUser(ctx, &store.UpsertUserParams{
-		TenantID:    tA.ID,
-		ClerkUserID: "user_isolation_a",
-		Email:       "a@isolation.test",
-		Name:        "User A",
 	})
 	require.NoError(t, err)
 	uB, err := testQueries.UpsertUser(ctx, &store.UpsertUserParams{
@@ -47,17 +33,12 @@ func TestTenantIsolation(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	tidA := pgUUIDToString(tA.ID)
-	tidB := pgUUIDToString(tB.ID)
-
-	tsA := httptest.NewServer(buildApp(testQueries, tidA, pgUUIDToString(uA.ID)))
-	defer tsA.Close()
-	tsB := httptest.NewServer(buildApp(testQueries, tidB, pgUUIDToString(uB.ID)))
+	tsB := httptest.NewServer(buildApp(testQueries, pgUUIDToString(tB.ID), pgUUIDToString(uB.ID)))
 	defer tsB.Close()
 
-	// --- Setup: create a job and line item owned by tenant A ---
+	// --- Setup: create a job and line item as tenant A ---
 
-	jobResp := doRequestTo(t, tsA.URL, http.MethodPost, "/api/v1/jobs", map[string]interface{}{
+	jobResp := doRequest(t, http.MethodPost, "/api/v1/jobs", map[string]interface{}{
 		"insured_first_name": "Alice",
 		"insured_last_name":  "Owner",
 		"property_address":   "1 Private Lane",
@@ -68,7 +49,7 @@ func TestTenantIsolation(t *testing.T) {
 	readJSON(t, jobResp, &job)
 	jobID := job["id"].(string)
 
-	liResp := doRequestTo(t, tsA.URL, http.MethodPost, "/api/v1/jobs/"+jobID+"/line-items", map[string]interface{}{
+	liResp := doRequest(t, http.MethodPost, "/api/v1/jobs/"+jobID+"/line-items", map[string]interface{}{
 		"item_name":  "Tear Out Drywall - SF",
 		"quantities": map[string]string{"room-1": "50 SF"},
 	})
@@ -78,7 +59,7 @@ func TestTenantIsolation(t *testing.T) {
 	readJSON(t, liResp, &li)
 	lineItemID := li["id"].(string)
 
-	// --- Tenant B cannot see tenant A's jobs in list ---
+	// --- Tenant B cannot see tenant A's jobs ---
 
 	t.Run("GET /jobs returns empty list for tenant B", func(t *testing.T) {
 		resp := doRequestTo(t, tsB.URL, http.MethodGet, "/api/v1/jobs", nil)
@@ -89,8 +70,6 @@ func TestTenantIsolation(t *testing.T) {
 		readJSON(t, resp, &jobs)
 		assert.Empty(t, jobs, "tenant B must not see tenant A's jobs")
 	})
-
-	// --- Tenant B cannot access tenant A's job by ID ---
 
 	t.Run("GET /jobs/:id returns 404 for tenant B", func(t *testing.T) {
 		resp := doRequestTo(t, tsB.URL, http.MethodGet, "/api/v1/jobs/"+jobID, nil)
@@ -111,8 +90,6 @@ func TestTenantIsolation(t *testing.T) {
 		defer resp.Body.Close()
 		assert.Equal(t, http.StatusNotFound, resp.StatusCode)
 	})
-
-	// --- Tenant B cannot access tenant A's line items ---
 
 	// ListLineItems JOINs on tenant_id, so the result is an empty list rather
 	// than 404 — tenant B learns nothing about the job or its contents.
@@ -151,7 +128,7 @@ func TestTenantIsolation(t *testing.T) {
 	// --- Verify tenant A's data is untouched after all of tenant B's attempts ---
 
 	t.Run("tenant A job is unchanged after tenant B attempts", func(t *testing.T) {
-		resp := doRequestTo(t, tsA.URL, http.MethodGet, "/api/v1/jobs/"+jobID, nil)
+		resp := doRequest(t, http.MethodGet, "/api/v1/jobs/"+jobID, nil)
 		defer resp.Body.Close()
 		assert.Equal(t, http.StatusOK, resp.StatusCode)
 
@@ -162,7 +139,7 @@ func TestTenantIsolation(t *testing.T) {
 	})
 
 	t.Run("tenant A line item is unchanged after tenant B attempts", func(t *testing.T) {
-		resp := doRequestTo(t, tsA.URL, http.MethodGet, "/api/v1/jobs/"+jobID+"/line-items", nil)
+		resp := doRequest(t, http.MethodGet, "/api/v1/jobs/"+jobID+"/line-items", nil)
 		defer resp.Body.Close()
 		assert.Equal(t, http.StatusOK, resp.StatusCode)
 
