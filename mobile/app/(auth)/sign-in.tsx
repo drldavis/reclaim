@@ -1,20 +1,23 @@
 import { useSignIn } from '@clerk/clerk-expo';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
-import { Alert, View } from 'react-native';
+import { View } from 'react-native';
 import { Button, Input, Text } from '../../components/ui';
 
 export default function SignInScreen() {
   const { signIn, setActive, isLoaded } = useSignIn();
   const router = useRouter();
+  const params = useLocalSearchParams<{ error?: string }>();
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(params.error ?? null);
 
   async function handleSignIn() {
     if (!isLoaded) return;
 
+    setError(null);
     setLoading(true);
     try {
       const result = await signIn.create({
@@ -25,9 +28,11 @@ export default function SignInScreen() {
       if (result.status === 'complete') {
         await setActive({ session: result.createdSessionId });
         router.replace('/(app)');
+      } else {
+        setError(`Sign-in incomplete (${result.status})`);
       }
     } catch (err: any) {
-      Alert.alert('Sign-in failed', err.errors?.[0]?.message ?? 'Unknown error');
+      setError(err.errors?.[0]?.message ?? 'Something went wrong. Please try again.');
     } finally {
       setLoading(false);
     }
@@ -62,6 +67,10 @@ export default function SignInScreen() {
         <Button loading={loading} onPress={handleSignIn} className="mt-3">
           Sign In
         </Button>
+
+        {error ? (
+          <Text className="text-destructive text-sm text-center mt-3">{error}</Text>
+        ) : null}
 
         <Text className="text-center text-muted-foreground text-xs mt-4">
           Secured by Clerk · Your company account

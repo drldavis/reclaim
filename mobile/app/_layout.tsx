@@ -49,7 +49,7 @@ function AuthedProviders({ children }: { children: React.ReactNode }) {
               void signOutRef.current().finally(() => {
                 isHandlingAuthError = false;
               });
-              router.replace('/(auth)/sign-in');
+              router.replace({ pathname: '/(auth)/sign-in', params: { error: 'Session expired. Please sign in again.' } });
             }
           },
         }),
@@ -60,13 +60,13 @@ function AuthedProviders({ children }: { children: React.ReactNode }) {
               void signOutRef.current().finally(() => {
                 isHandlingAuthError = false;
               });
-              router.replace('/(auth)/sign-in');
+              router.replace({ pathname: '/(auth)/sign-in', params: { error: 'Session expired. Please sign in again.' } });
             }
           },
         }),
         defaultOptions: {
           queries: {
-            retry: (_, error) => !(error instanceof AuthError),
+            retry: (failureCount, error) => !(error instanceof AuthError) && failureCount < 2,
           },
         },
       }),
