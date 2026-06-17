@@ -5,31 +5,31 @@
 
 ## 2. Apple Developer Account
 - [x] Enroll in Apple Developer Program ($99/year) at developer.apple.com
-- [ ] Create the App ID in the Developer Portal matching your bundle identifier
-- [ ] Create the app record in App Store Connect (name, primary language, bundle ID)
+- [x] Create the App ID in the Developer Portal matching your bundle identifier
+- [x] Create the app record in App Store Connect (name, primary language, bundle ID)
 
 ## 3. Environment Variables
-- [ ] Create `mobile/.env.production` with:
+- [x] Create `mobile/.env.production` with:
   - `EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY` set to the **production** Clerk key (not dev)
   - `EXPO_PUBLIC_API_URL` set to the Railway production API URL
 - [ ] Pass the env file at build time: `EXPO_ENV=production npx expo prebuild`
 
 ## 4. App Assets
-- [ ] Verify the icon (`mobile/assets/icon.png`) looks correct — it's 1024×1024 which is right, but confirm it's the final design
-- [ ] Verify splash screen (`mobile/assets/splash-icon.png`) looks correct
+- [x] Verify the icon (`mobile/assets/icon.png`) looks correct — it's 1024×1024 which is right, but confirm it's the final design
+- [x] Verify splash screen (`mobile/assets/splash-icon.png`) looks correct
 
 ## 5. Missing / Incomplete Screens
-- [ ] **Settings screen** (`mobile/app/(app)/settings.tsx`) is a blank `View` — at minimum needs a "Sign Out" button; Apple reviewers will look for basic account management
-- [ ] Decide whether to show a privacy policy link in settings (required for App Store review, advisable for TestFlight)
+- [x] **Settings screen** (`mobile/app/(app)/settings.tsx`) is a blank `View` — at minimum needs a "Sign Out" button; Apple reviewers will look for basic account management
+- [x] Decide whether to show a privacy policy link in settings (required for App Store review, advisable for TestFlight)
 
 ## 6. Privacy Policy
 - [ ] Write a basic privacy policy and host it at a URL (can be a simple webpage or Notion public page)
 - [ ] Reference it in App Store Connect when submitting for review
 
 ## 7. Backend Production Verification
-- [ ] Confirm Railway API is deployed and healthy (hit the `/health` endpoint)
-- [ ] Confirm Clerk is configured for production (production instance, not dev) and the JWT template is set up correctly
-- [ ] Run `make migrate-up` against prod DB to verify migrations are applied
+- [x] Confirm Railway API is deployed and healthy (hit the `/health` endpoint)
+- [x] Confirm Clerk is configured for production (production instance, not dev) and the JWT template is set up correctly
+- [x] Run `make migrate-up` against prod DB to verify migrations are applied
 
 ## 8. Local Build & Upload
 - [ ] Run `npx expo prebuild --clean` inside `mobile/` to regenerate the native iOS project with the updated config
