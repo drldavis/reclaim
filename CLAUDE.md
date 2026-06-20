@@ -2,23 +2,40 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
+## Planning Docs
+
+| Question                                 | Where to look                              |
+| ---------------------------------------- | ------------------------------------------ |
+| What is this app?                        | `docs/planning/OVERVIEW.md`                |
+| What's the stack / schema / API / infra? | `docs/planning/tech_spec.md`               |
+| What are the user flows?                 | `docs/planning/user_flows.md`              |
+| What does each screen look like?         | `docs/planning/mobile-interface-design.md` |
+| Who are the competitors?                 | `docs/planning/market-landscape.md`        |
+
 ## Commands
 
 ### Backend (Go API)
 
 ```bash
-make dev              # run API locally (go run ./cmd/api)
-make docker-up        # start local Postgres via Docker Compose
-make docker-down      # stop local Postgres
+make dev              # run API locally (go run ./cmd/api); auto-migrates in dev
+make docker-up        # start local Postgres + Gotenberg via Docker Compose
+make docker-down      # stop local services
 make migrate-up       # apply all pending migrations
 make migrate-down     # roll back one migration
+make build            # go build ./...
+make docker-build     # build multi-stage Docker image
 
-go build ./...        # build all packages
 go vet ./...          # static analysis
 go test ./...         # run all unit tests
 
 # Integration tests (spins up Postgres via testcontainers — needs Docker)
 go test -tags=integration -v -count=1 -timeout=120s ./internal/integration/...
+
+# In this remote environment, start the Docker daemon first if it isn't running:
+dockerd --host=unix:///var/run/docker.sock &>/tmp/dockerd.log &
+# If postgres:17-alpine isn't cached, pull via the Google mirror (avoids Docker Hub rate limits):
+docker pull mirror.gcr.io/library/postgres:17-alpine
+docker tag mirror.gcr.io/library/postgres:17-alpine postgres:17-alpine
 ```
 
 ### Mobile (React Native/Expo)
@@ -27,6 +44,7 @@ go test -tags=integration -v -count=1 -timeout=120s ./internal/integration/...
 cd mobile
 npm start             # start Expo dev server
 npm run ios           # build for iOS simulator
+npm run android       # build for Android emulator
 npx expo lint         # run ESLint
 npm run storybook     # Storybook with dev client
 ```
@@ -71,6 +89,36 @@ PostgreSQL (sqlc for type-safe queries, golang-migrate for schema)
 
 Deployed on Railway (API + managed Postgres). Docker multi-stage build in `Dockerfile`.
 
+### Directory Structure
+
+```
+reclaim/
+├── cmd/api/main.go           # API entry point; route registration, graceful shutdown
+├── db/
+│   ├── migrations/           # golang-migrate SQL files (up + down)
+│   └── queries/              # Raw SQL files; input to sqlc generate
+├── internal/
+│   ├── handler/              # HTTP layer: parse requests, call service, map errors
+│   ├── middleware/auth.go    # Clerk JWT validation + tenant/user upsert
+│   ├── service/              # Business logic; typed errors in errors.go
+│   └── store/                # sqlc-generated query functions + db.go pool wrapper
+├── mobile/
+│   ├── app/                  # Expo Router file-based routes
+│   ├── components/ui/        # Design system components
+│   ├── lib/
+│   │   ├── api.ts            # Typed HTTP client (Clerk JWT injected)
+│   │   ├── catalogItems.ts   # 83 hardcoded demolition catalog items
+│   │   ├── hooks/            # TanStack Query hooks for all server state
+│   │   └── store.ts          # Zustand: ephemeral UI state only
+│   ├── designs/              # Reference PNGs for every screen
+│   └── scripts/              # Screenshot automation (screenshot.mjs)
+├── docs/planning/            # PRDs, design specs, user flows
+├── .github/workflows/        # CI (ci.yml) + Deploy (deploy.yml)
+├── Makefile
+├── sqlc.yaml
+└── Dockerfile
+```
+
 ### Backend Layer Structure
 
 **Handler → Service → Store** — strictly layered, no skipping.
@@ -81,11 +129,38 @@ Deployed on Railway (API + managed Postgres). Docker multi-stage build in `Docke
 
 Auth runs as Echo middleware in `internal/middleware/auth.go`: validates Clerk JWT, upserts tenant/user on first request, stores `tenantID` and `userID` in Echo context. Every store query is scoped by `tenant_id` — multi-tenancy is enforced at the data layer, not in business logic.
 
+### API Routes
+
+All routes under `/api/v1` require a valid Clerk JWT. Unprotected:
+
+```
+GET  /health
+```
+
+Protected:
+
+```
+GET    /api/v1/me
+PATCH  /api/v1/me
+
+GET    /api/v1/jobs
+POST   /api/v1/jobs
+GET    /api/v1/jobs/:id
+PATCH  /api/v1/jobs/:id
+DELETE /api/v1/jobs/:id
+
+GET    /api/v1/jobs/:id/line-items
+POST   /api/v1/jobs/:id/line-items
+PATCH  /api/v1/line-items/:id
+DELETE /api/v1/line-items/:id
+```
+
 ### Backend Data Model
 
-- `jobs` — insured name, address, loss date, rooms stored as JSONB array `[{id, name}, ...]`
-- `line_items` — item name, quantities as JSONB map `{"<room-id>": "<quantity>"}`. Job-level items use the sentinel key `"job"`.
-- `tenants` / `users` — Clerk `org_id` / `user_id` backed; upserted on each authenticated request.
+- `tenants` — Clerk `org_id`-backed; upserted on each authenticated request
+- `users` — Clerk `user_id`-backed; upserted on each authenticated request; scoped to a tenant
+- `jobs` — `insured_first_name`, `insured_last_name`, address, loss date, status (`active` / `completed` / `archived`); rooms stored as JSONB array `[{id, name}, ...]`
+- `line_items` — item name; quantities as JSONB map `{"<room-id>": "<quantity>"}`. Job-level items use the sentinel key `"job"`.
 
 To add a new query: write SQL in `db/queries/`, run `sqlc generate`, use the generated function in `internal/store/`.
 
@@ -104,16 +179,33 @@ RETURNING *;
 ### Mobile Structure
 
 Expo Router file-based routing under `mobile/app/`:
-- `(auth)/sign-in.tsx` — unauthenticated entry point
-- `(app)/` — auth-guarded; root layout in `_layout.tsx` handles Clerk + TanStack Query setup
-- `(app)/jobs/[id]/rooms/[roomId].tsx` — deepest nested route pattern
+
+```
+app/
+├── _layout.tsx               # Root layout: Clerk + TanStack Query + Theme providers
+├── index.tsx                 # Root redirect (auth check → (auth) or (app))
+├── (auth)/sign-in.tsx        # Unauthenticated entry point
+└── (app)/
+    ├── _layout.tsx           # Tab navigator (Jobs, Settings)
+    ├── index.tsx             # Jobs list screen
+    ├── settings.tsx
+    └── jobs/
+        ├── new.tsx
+        └── [id]/
+            ├── index.tsx     # Job detail
+            ├── edit.tsx
+            └── rooms/
+                ├── new.tsx
+                └── [roomId].tsx
+```
 
 **State management split:**
+
 - TanStack Query (`lib/hooks/`) — all server state; query keys are `['jobs']`, `['job', id]`, `['job', id, 'line-items']`
 - Local component state / `useRef` — ephemeral UI state
 - React Hook Form — form state in create/edit screens
 
-**API client:** `useApiClient()` hook in `lib/api.ts` injects Clerk JWT into every fetch call. All API calls use typed generics `get<T>()`, `post<T>()`, `patch<T>()`, `del()`.
+**API client:** `useApiClient()` hook in `lib/api.ts` injects Clerk JWT into every fetch call. All API calls use typed generics `get<T>()`, `post<T>()`, `patch<T>()`, `del()`. A 401 response throws `AuthError`, which triggers app-wide sign-out in the root `_layout.tsx`.
 
 **Catalog:** 83 hardcoded demolition items in `lib/catalogItems.ts`. Items 1–77 are room-scoped; 78–83 are job-level. No backend catalog management in MVP.
 
@@ -122,4 +214,4 @@ See `mobile/CLAUDE.md` for mobile-specific architecture detail (provider/auth ga
 ### CI/CD
 
 - **CI** (`.github/workflows/ci.yml`) — Go tests + vet + golangci-lint + mobile lint, runs on all branches/PRs
-- **Deploy** (`.github/workflows/deploy.yml`) — triggers on merge to `main`; runs migrations then deploys to Railway via CLI
+- **Deploy** (`.github/workflows/deploy.yml`) — triggers on merge to `main`; runs migrations against `PROD_DATABASE_URL`, then deploys to Railway via CLI (`railway up --service reclaim`)
