@@ -110,12 +110,14 @@ Expo Router file-based routing under `mobile/app/`:
 
 **State management split:**
 - TanStack Query (`lib/hooks/`) — all server state; query keys are `['jobs']`, `['job', id]`, `['job', id, 'line-items']`
-- Zustand (`lib/store.ts`) — ephemeral UI state (modal/sheet visibility only)
+- Local component state / `useRef` — ephemeral UI state
 - React Hook Form — form state in create/edit screens
 
 **API client:** `useApiClient()` hook in `lib/api.ts` injects Clerk JWT into every fetch call. All API calls use typed generics `get<T>()`, `post<T>()`, `patch<T>()`, `del()`.
 
 **Catalog:** 83 hardcoded demolition items in `lib/catalogItems.ts`. Items 1–77 are room-scoped; 78–83 are job-level. No backend catalog management in MVP.
+
+See `mobile/CLAUDE.md` for mobile-specific architecture detail (provider/auth gating, design system, screenshot tooling).
 
 ### CI/CD
 

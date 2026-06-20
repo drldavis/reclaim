@@ -1,0 +1,78 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+This file covers the `mobile/` app specifically. See the repo-root `CLAUDE.md` for the backend API and overall system architecture.
+
+## Commands
+
+```bash
+npm start              # expo start --dev-client
+npm run ios             # build & run on iOS simulator (dev client)
+npm run android         # build & run on Android
+npm run web              # Expo web bundle
+npm run lint             # expo lint (ESLint, flat config + eslint-config-expo)
+npm run storybook        # dev client with on-device Storybook enabled (EXPO_PUBLIC_STORYBOOK_ENABLED=true)
+```
+
+There is no Jest/unit test setup in this app — verification is via Storybook (component states) and the screenshot scripts (full-screen visual checks against `designs/`).
+
+### Screenshot verification
+
+Required after any UI change (see project CLAUDE.md at repo root). Needs the iOS simulator running and signed in, and `make docker-up` running so the script can resolve job/room IDs from Postgres directly via `DATABASE_URL` (read from `.env.local`).
+
+```bash
+npm run screenshot <screen>            # single screen, e.g. job-detail
+npm run screenshot:flow <flow>          # multi-step journey, e.g. jobs
+npm run screenshot:all                  # every screen
+npm run screenshot -- job-detail --id <uuid>             # override auto-resolved IDs
+npm run screenshot -- room-detail --id <uuid> --room-id <uuid>
+```
+
+Screens/flows are defined in `scripts/screenshot.config.mjs`. The script (`scripts/screenshot.mjs`) drives the simulator via `osascript`/`xcrun simctl` — reloads the app, opens a `reclaim://` deep link, waits for render, then captures to `mobile/screenshots/` (gitignored). Compare results against the mockups in `designs/`.
+
+## Architecture
+
+### Providers and auth gating (`app/_layout.tsx`)
+
+Provider order: `GestureHandlerRootView` → `BottomSheetModalProvider` → `ClerkProvider` (token cache backed by `expo-secure-store`) → navigation `ThemeProvider` → `AuthedProviders` (TanStack `QueryClientProvider`) → `LoadingGuard` (blocks render on `<Slot/>` until Clerk's `isLoaded`).
+
+The `QueryClient`'s `QueryCache`/`MutationCache` `onError` handlers specifically catch `AuthError` (thrown by `lib/api.ts` on a null token or HTTP 401): they call Clerk's `signOut()` and redirect to `/(auth)/sign-in` with an error message. A module-level `isHandlingAuthError` flag guards against duplicate sign-outs when several in-flight queries 401 simultaneously. Non-auth query errors retry up to 2 times; `AuthError` never retries.
+
+`app/index.tsx` is the only route outside the `(auth)`/`(app)` groups — it reads `useAuth()` and redirects to one or the other.
+
+### Route groups (Expo Router)
+
+- `(auth)/` — unauthenticated stack, currently just `sign-in.tsx`.
+- `(app)/` — authenticated stack (gating happens in the root layout, not here). Nested dynamic segments follow `jobs/[id]/rooms/[roomId]` — when adding a route, mirror this nesting rather than flattening params into one screen.
+
+### State management
+
+- **Server state**: TanStack Query exclusively, via hooks in `lib/hooks/`. Query keys follow `['jobs']`, `['job', id]`, `['job', id, 'line-items']` — invalidate the narrowest key that covers what changed.
+- **UI state**: local component state / `useRef` (e.g. dirty-tracking in `useRoomView`). There is no global UI-state store — don't assume `lib/store.ts` exists.
+- **Forms**: React Hook Form on create/edit screens.
+- **Auth**: Clerk (`@clerk/clerk-expo`), token injected per-request — never read Clerk state directly in a hook when `useApiClient()` already handles it.
+
+### API client (`lib/api.ts`)
+
+`useApiClient()` returns `{ get<T>(), post<T>(), patch<T>(), del() }`, each pulling a fresh token from Clerk and prefixing requests with `${EXPO_PUBLIC_API_URL}/api/v1`. Throws `AuthError` on a missing token or a 401 response — this is what the root layout's error handlers key off, so don't swallow it in individual hooks.
+
+### Data hooks (`lib/hooks/`)
+
+Notable non-trivial one: `useRoomView(jobId, roomId)` — combines the line-items query and job-detail query, tracks local quantity edits and a dirty set so only changed line items are PATCHed, and exposes separate mutations for save/add-item/remove-item/delete-room. Use this as the reference pattern for any other screen that needs optimistic, partially-dirty local edits over a list.
+
+### Catalog (`lib/catalogItems.ts`)
+
+83 hardcoded items, no backend catalog endpoint in MVP. Items are split by `isJobLevel`: items 1–77 are room-scoped, 78–83 are job-level (stored server-side under the `"job"` sentinel key in the line-items quantity map — see repo-root CLAUDE.md). `ROOM_ITEMS`/`JOB_ITEMS` are pre-filtered exports; prefer those over filtering the raw array again.
+
+### Design system (`components/ui/`)
+
+All primitives are re-exported from `components/ui/index.ts` — import from there, not from individual files. Current set: `Badge`, `Button`, `Card`/`CardContent`/`CardHeader`/`CardTitle`, `Checkbox`, `DateInput`, `EmptyState`, `FAB`, `FieldRow`, `Input`, `ListItem`, `Separator`, `StatusPill`, `Text`. `Sheet` exists but is commented out of the index — Reanimated v4 is incompatible with it under Expo Go, so don't re-enable it without checking that constraint first.
+
+Feature-level (non-`ui/`) components like `SelectItemSheet` and `SwipeableJobRow` live directly under `components/`.
+
+Styling is NativeWind/Tailwind (`tailwind.config.js`, `global.css`); use the `cn()` helper from `lib/cn.ts` rather than string-concatenating class names, since it registers the project's custom color tokens for correct conflict resolution. Color tokens themselves are defined once in `lib/colors.ts` and consumed via `useTheme()` (`lib/theme-context.tsx`) or directly through Tailwind classes — `lib/theme.md` documents the palette and usage rules (e.g. amber is the only brand accent, used for at most one element per screen).
+
+### Storybook
+
+Stories live alongside their component in `components/ui/*.stories.tsx`. Config is in `.storybook/`; Metro toggles it on via `EXPO_PUBLIC_STORYBOOK_ENABLED` (set by `npm run storybook`), wired in `metro.config.js` alongside the NativeWind transform.

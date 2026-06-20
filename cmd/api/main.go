@@ -123,6 +123,7 @@ func main() {
 
 	// Unprotected routes
 	e.GET("/health", handler.Health)
+	e.GET("/welcome", handler.Welcome)
 
 	// Protected routes — everything under /api/v1 requires a valid Clerk JWT
 	api := e.Group("/api/v1")

@@ -24,7 +24,8 @@
         "backgroundColor": "#0F172A"
       },
       "edgeToEdgeEnabled": true,
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "package": "construction.reclaim"
     },
     "web": {
       "bundler": "metro",

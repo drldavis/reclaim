@@ -32,13 +32,13 @@
 - [x] Run `make migrate-up` against prod DB to verify migrations are applied
 
 ## 8. Local Build & Upload
-- [ ] Run `npx expo prebuild --clean` inside `mobile/` to regenerate the native iOS project with the updated config
-- [ ] Open `mobile/ios/mobile.xcworkspace` in Xcode
-- [ ] In Xcode → target → Signing & Capabilities: set your Apple Developer team and confirm bundle ID matches
-- [ ] Product → Archive
-- [ ] Distribute App → App Store Connect → Upload
-- [ ] In App Store Connect → TestFlight: add internal testers (no review needed)
-- [ ] For external testers: submit for Beta App Review (usually 1–2 days)
+- [x] Run `npx expo prebuild --clean` inside `mobile/` to regenerate the native iOS project with the updated config
+- [x] Open `mobile/ios/mobile.xcworkspace` in Xcode
+- [x] In Xcode → target → Signing & Capabilities: set your Apple Developer team and confirm bundle ID matches
+- [x] Product → Archive
+- [x] Distribute App → App Store Connect → Upload
+- [x] In App Store Connect → TestFlight: add internal testers (no review needed)
+- [x] For external testers: submit for Beta App Review (usually 1–2 days)
 
 ---
 
