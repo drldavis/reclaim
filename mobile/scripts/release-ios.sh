@@ -1,6 +1,13 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# CocoaPods (invoked by `expo prebuild`) crashes under Ruby's Unicode
+# normalization if it doesn't see a UTF-8 locale. An interactive shell
+# usually has this via .profile/.zprofile, but this script doesn't inherit
+# that when run non-interactively (e.g. via `make`).
+export LANG=en_US.UTF-8
+export LC_ALL=en_US.UTF-8
+
 MOBILE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$MOBILE_DIR"
 
@@ -59,12 +66,25 @@ git commit -m "Bump iOS build number to $NEXT_BUILD" -- app.json
 
 npx expo prebuild --clean
 
+# Expo's generated project hardcodes CODE_SIGN_IDENTITY[sdk=iphoneos*] to
+# "iPhone Developer" regardless of configuration, which forces a Development
+# profile even for an Archive build. Stripped every run since prebuild
+# --clean regenerates it. We then sign manually below rather than relying on
+# Automatic signing's auto-provisioning, which has proven unreliable here:
+# it kept trying to create a Development profile via the Apple API even with
+# a valid App Store distribution profile already cached locally.
+sed -i '' '/CODE_SIGN_IDENTITY\[sdk=iphoneos\*\]/d' ios/Reclaim.xcodeproj/project.pbxproj
+
 xcodebuild archive \
   -workspace ios/Reclaim.xcworkspace \
   -scheme Reclaim \
   -configuration Release \
   -destination "generic/platform=iOS" \
-  -archivePath "$ARCHIVE_PATH"
+  -archivePath "$ARCHIVE_PATH" \
+  CODE_SIGN_STYLE=Manual \
+  CODE_SIGN_IDENTITY="Apple Distribution" \
+  "PROVISIONING_PROFILE_SPECIFIER=Reclaim Distribution" \
+  DEVELOPMENT_TEAM=7W856YN646
 
 xcodebuild -exportArchive \
   -archivePath "$ARCHIVE_PATH" \
