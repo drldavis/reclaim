@@ -27,13 +27,13 @@ fi
 # in Expo's env loading regardless of NODE_ENV, so it must be out of the way
 # for the entire prebuild+archive window or the build will embed dev config.
 DEV_ENV_FILE=".env.local"
-DEV_ENV_BACKUP=".env.local.release-bak"
+DEV_ENV_BACKUP=".env.release-bak.local"
 restore_dev_env() {
   if [[ -f "$DEV_ENV_BACKUP" ]]; then
     mv "$DEV_ENV_BACKUP" "$DEV_ENV_FILE"
   fi
 }
-trap restore_dev_env EXIT
+trap restore_dev_env EXIT INT TERM HUP
 
 if [[ -f "$DEV_ENV_FILE" ]]; then
   mv "$DEV_ENV_FILE" "$DEV_ENV_BACKUP"
