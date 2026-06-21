@@ -18,7 +18,10 @@
       "bundleIdentifier": "construction.reclaim",
       "backgroundColor": "#0F172A",
       "appleTeamId": "7W856YN646",
-      "buildNumber": "15"
+      "buildNumber": "15",
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false
+      }
     },
     "android": {
       "adaptiveIcon": {
