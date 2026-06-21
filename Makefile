@@ -1,7 +1,7 @@
 include .env.local
 export
 
-.PHONY: dev docker-up docker-down migrate-up migrate-down build docker-build test-integration
+.PHONY: dev docker-up docker-down migrate-up migrate-down build docker-build test-integration release-ios
 
 docker-up:
 	docker compose --env-file .env.local up -d
@@ -26,3 +26,6 @@ docker-build:
 
 test-integration:
 	go test -tags=integration -v -count=1 -timeout=120s ./internal/integration/...
+
+release-ios:
+	cd mobile && ./scripts/release-ios.sh
