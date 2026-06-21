@@ -16,7 +16,9 @@
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "construction.reclaim",
-      "backgroundColor": "#0F172A"
+      "backgroundColor": "#0F172A",
+      "appleTeamId": "7W856YN646",
+      "buildNumber": "3"
     },
     "android": {
       "adaptiveIcon": {
