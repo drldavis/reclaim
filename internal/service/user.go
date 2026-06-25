@@ -2,12 +2,14 @@ package service
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 
 	clerkuser "github.com/clerk/clerk-sdk-go/v2/user"
 	"github.com/drldavis/reclaim/internal/store"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 )
 
 type UserService struct {
@@ -37,11 +39,17 @@ func (s *UserService) GetMe(ctx context.Context, tenantID, userID string) (*MeRe
 
 	user, err := s.q.GetUser(ctx, uid)
 	if err != nil {
-		return nil, ErrNotFound
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, fmt.Errorf("user %s: %w", userID, ErrNotFound)
+		}
+		return nil, fmt.Errorf("get user %s: %w", userID, err)
 	}
 	tenant, err := s.q.GetTenant(ctx, tid)
 	if err != nil {
-		return nil, ErrNotFound
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, fmt.Errorf("tenant %s: %w", tenantID, ErrNotFound)
+		}
+		return nil, fmt.Errorf("get tenant %s: %w", tenantID, err)
 	}
 
 	return &MeResponse{
@@ -68,12 +76,18 @@ func (s *UserService) UpdateMe(ctx context.Context, tenantID, userID, clerkUserI
 		Name:     name,
 	})
 	if err != nil {
-		return nil, ErrNotFound
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, fmt.Errorf("user %s: %w", userID, ErrNotFound)
+		}
+		return nil, fmt.Errorf("update user %s name: %w", userID, err)
 	}
 
 	tenant, err := s.q.GetTenant(ctx, tid)
 	if err != nil {
-		return nil, ErrNotFound
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, fmt.Errorf("tenant %s: %w", tenantID, ErrNotFound)
+		}
+		return nil, fmt.Errorf("get tenant %s: %w", tenantID, err)
 	}
 
 	if _, err := clerkuser.Update(ctx, clerkUserID, &clerkuser.UpdateParams{

@@ -4,6 +4,7 @@ import { useRouter } from 'expo-router';
 import { Alert, Linking, Platform, ScrollView, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useMe } from '../../lib/hooks/useMe';
+import { logger } from '../../lib/logger';
 import { useTheme } from '../../lib/theme-context';
 import { FieldRow, Text } from '../../components/ui';
 
@@ -113,7 +114,10 @@ export default function SettingsScreen() {
               `iOS: ${Platform.Version}`,
             ].join('\n');
             const url = `mailto:dallinrldavis@gmail.com?subject=${encodeURIComponent('Bug Report – Reclaim')}&body=${encodeURIComponent(body)}`;
-            Linking.openURL(url).catch(() => Alert.alert('Report a Bug', 'Email dallinrldavis@gmail.com'));
+            Linking.openURL(url).catch((err) => {
+              logger.error('failed to open mail composer', err);
+              Alert.alert('Report a Bug', 'Email dallinrldavis@gmail.com');
+            });
           }}
         />
         <FieldRow label="About" value={versionString} readOnly last leading={<IconContainer name="information-circle" />} />

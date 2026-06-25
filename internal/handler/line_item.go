@@ -24,7 +24,7 @@ func (h *LineItemHandler) List(c echo.Context) error {
 
 	items, err := h.svc.ListLineItems(c.Request().Context(), jobID, tenantID)
 	if err != nil {
-		return echo.NewHTTPError(http.StatusInternalServerError)
+		return mapServiceError(c, err)
 	}
 	return c.JSON(http.StatusOK, items)
 }
@@ -43,7 +43,7 @@ func (h *LineItemHandler) Create(c echo.Context) error {
 
 	item, err := h.svc.CreateLineItem(c.Request().Context(), jobID, tenantID, body.ItemName, body.Quantities)
 	if err != nil {
-		return mapServiceError(err)
+		return mapServiceError(c, err)
 	}
 	return c.JSON(http.StatusCreated, item)
 }
@@ -62,7 +62,7 @@ func (h *LineItemHandler) UpdateQuantities(c echo.Context) error {
 
 	item, err := h.svc.UpdateLineItemQuantities(c.Request().Context(), lineItemID, tenantID, json.RawMessage(raw))
 	if err != nil {
-		return mapServiceError(err)
+		return mapServiceError(c, err)
 	}
 	return c.JSON(http.StatusOK, item)
 }
@@ -72,7 +72,7 @@ func (h *LineItemHandler) Delete(c echo.Context) error {
 	lineItemID := c.Param("id")
 
 	if err := h.svc.DeleteLineItem(c.Request().Context(), lineItemID, tenantID); err != nil {
-		return mapServiceError(err)
+		return mapServiceError(c, err)
 	}
 	return c.NoContent(http.StatusNoContent)
 }

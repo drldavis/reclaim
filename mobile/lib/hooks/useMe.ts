@@ -9,5 +9,5 @@ export function useMe() {
     queryKey: ['me'],
     queryFn: () => api.get<Me>('/me'),
   });
-  return { me: query.data ?? null, isLoading: query.isLoading };
+  return { me: query.data ?? null, isLoading: query.isLoading, error: query.error };
 }

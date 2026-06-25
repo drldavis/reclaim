@@ -5,6 +5,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { SelectItemSheet } from '../../../../../components/SelectItemSheet';
 import { CATALOG_ITEMS, ROOM_ITEMS } from '../../../../../lib/catalogItems';
 import { useApiClient } from '../../../../../lib/api';
+import { logger } from '../../../../../lib/logger';
 import { Ionicons } from '@expo/vector-icons';
 import { Button, Text } from '../../../../../components/ui';
 import { useTheme } from '../../../../../lib/theme-context';
@@ -70,6 +71,7 @@ export default function AddRoomScreen() {
       await queryClient.invalidateQueries({ queryKey: ['jobs', jobId] });
       router.back();
     } catch (err) {
+      logger.error('failed to save room', err);
       Alert.alert('Error', err instanceof Error ? err.message : 'Failed to save room');
     } finally {
       setSaving(false);

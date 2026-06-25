@@ -52,7 +52,9 @@ export default function RoomViewScreen() {
               await deleteRoom();
               router.back();
             } catch {
-              Alert.alert('Error', 'Failed to delete room.');
+              // deleteRoom is a TanStack mutation — failures are surfaced and
+              // logged by the global mutation error handler. Swallow here so we
+              // stay on the screen instead of navigating back.
             }
           },
         },

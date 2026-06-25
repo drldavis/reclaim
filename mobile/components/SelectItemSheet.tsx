@@ -10,6 +10,7 @@ import {
 import type { BottomSheetBackdropProps, BottomSheetFooterProps } from '@gorhom/bottom-sheet';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../lib/theme-context';
+import { logger } from '../lib/logger';
 import { Button, Checkbox, Input, Text } from './ui';
 
 type SelectItemSheetProps = {
@@ -17,7 +18,7 @@ type SelectItemSheetProps = {
   title: string;
   items: { name: string }[];
   selectedItems: string[];
-  onConfirm: (selectedNames: string[]) => void;
+  onConfirm: (selectedNames: string[]) => void | Promise<void>;
   onClose: () => void;
 };
 
@@ -53,8 +54,14 @@ export function SelectItemSheet({
     });
   }
 
-  function handleDone() {
-    onConfirm([...localSelected]);
+  async function handleDone() {
+    try {
+      await onConfirm([...localSelected]);
+    } catch (err) {
+      // User-facing feedback comes from the global mutation error handler; log
+      // here so the failure isn't silently swallowed by the floating promise.
+      logger.error('SelectItemSheet onConfirm failed', err);
+    }
     onClose();
   }
 

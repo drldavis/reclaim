@@ -1,7 +1,6 @@
 import { Stack, useRouter } from 'expo-router';
 import { Controller, useForm } from 'react-hook-form';
 import {
-  Alert,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
@@ -82,8 +81,9 @@ export default function NewJobScreen() {
         adjuster_phone: values.adjusterPhone || null,
       });
       router.replace(`/jobs/${job.id}`);
-    } catch (err) {
-      Alert.alert('Error', err instanceof Error ? err.message : 'Failed to create job.');
+    } catch {
+      // createJob is a TanStack mutation — failures are surfaced and logged by
+      // the global mutation error handler. Swallow here so we don't navigate.
     }
   };
 
