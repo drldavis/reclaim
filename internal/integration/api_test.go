@@ -626,6 +626,12 @@ func TestAPI(t *testing.T) {
 		assert.Equal(t, http.StatusNotFound, resp.StatusCode)
 	})
 
+	t.Run("GET /jobs/:id/line-items returns 404 for invalid job UUID", func(t *testing.T) {
+		resp := doRequest(t, http.MethodGet, "/api/v1/jobs/not-a-uuid/line-items", nil)
+		defer resp.Body.Close()
+		assert.Equal(t, http.StatusNotFound, resp.StatusCode)
+	})
+
 	t.Run("DELETE /line-items/:id for non-existent item returns 404", func(t *testing.T) {
 		resp := doRequest(t, http.MethodDelete, "/api/v1/line-items/00000000-0000-0000-0000-000000000000", nil)
 		defer resp.Body.Close()

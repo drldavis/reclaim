@@ -3,6 +3,7 @@ import { ClerkProvider, useAuth } from '@clerk/clerk-expo';
 import { BottomSheetModalProvider } from '@gorhom/bottom-sheet';
 import { DarkTheme, ThemeProvider, type Theme } from '@react-navigation/native';
 import { dark } from '../lib/colors';
+import { logger } from '../lib/logger';
 
 const AppTheme: Theme = {
   ...DarkTheme,
@@ -17,7 +18,7 @@ const AppTheme: Theme = {
 import { MutationCache, QueryCache, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { router, Slot } from 'expo-router';
 import { useRef, useState } from 'react';
-import { ActivityIndicator, View } from 'react-native';
+import { ActivityIndicator, Alert, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import * as SecureStore from 'expo-secure-store';
 import { AuthError } from '../lib/api';
@@ -39,30 +40,45 @@ function AuthedProviders({ children }: { children: React.ReactNode }) {
   const signOutRef = useRef(signOut);
   signOutRef.current = signOut;
 
+  const handleAuthError = () => {
+    if (isHandlingAuthError) return;
+    isHandlingAuthError = true;
+    void signOutRef.current().finally(() => {
+      isHandlingAuthError = false;
+    });
+    router.replace({ pathname: '/(auth)/sign-in', params: { error: 'Session expired. Please sign in again.' } });
+  };
+
+  // Single source of truth for the app-wide error policy, shared by both caches:
+  //   - AuthError (missing token / 401)      -> sign out
+  //   - any other error                       -> log it
+  //   - mutations only                        -> also surface an Alert
+  // Queries deliberately don't Alert: a failed read belongs inline on the screen
+  // that owns it (which can show a retry and survive background refetches), so
+  // every query-driven screen renders its own error state. Mutations are
+  // one-shot user actions with no such surface, so the Alert is their fallback.
+  const handleError = (error: unknown, kind: 'query' | 'mutation') => {
+    if (error instanceof AuthError) {
+      handleAuthError();
+      return;
+    }
+    logger.error(`${kind} error`, error);
+    if (kind === 'mutation') {
+      Alert.alert(
+        'Something went wrong',
+        error instanceof Error ? error.message : 'Please try again.',
+      );
+    }
+  };
+
   const [queryClient] = useState(
     () =>
       new QueryClient({
         queryCache: new QueryCache({
-          onError: (error) => {
-            if (error instanceof AuthError && !isHandlingAuthError) {
-              isHandlingAuthError = true;
-              void signOutRef.current().finally(() => {
-                isHandlingAuthError = false;
-              });
-              router.replace({ pathname: '/(auth)/sign-in', params: { error: 'Session expired. Please sign in again.' } });
-            }
-          },
+          onError: (error) => handleError(error, 'query'),
         }),
         mutationCache: new MutationCache({
-          onError: (error) => {
-            if (error instanceof AuthError && !isHandlingAuthError) {
-              isHandlingAuthError = true;
-              void signOutRef.current().finally(() => {
-                isHandlingAuthError = false;
-              });
-              router.replace({ pathname: '/(auth)/sign-in', params: { error: 'Session expired. Please sign in again.' } });
-            }
-          },
+          onError: (error) => handleError(error, 'mutation'),
         }),
         defaultOptions: {
           queries: {

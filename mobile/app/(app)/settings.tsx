@@ -4,6 +4,7 @@ import { useRouter } from 'expo-router';
 import { Alert, Linking, Platform, ScrollView, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useMe } from '../../lib/hooks/useMe';
+import { logger } from '../../lib/logger';
 import { useTheme } from '../../lib/theme-context';
 import { FieldRow, Text } from '../../components/ui';
 
@@ -70,7 +71,7 @@ function ActionRow({ icon, label, destructive = false, onPress, last = false }: 
 export default function SettingsScreen() {
   const { signOut } = useAuth();
   const router = useRouter();
-  const { me } = useMe();
+  const { me, error } = useMe();
 
   async function handleSignOut() {
     await signOut();
@@ -89,8 +90,10 @@ export default function SettingsScreen() {
         <FieldRow label="Email" value={me?.email ?? ''} readOnly locked leading={<IconContainer name="mail" />} />
         <FieldRow label="Company" value={me?.company ?? ''} readOnly locked last leading={<IconContainer name="business" />} />
       </View>
-      <Text className="text-xs text-hint mt-2 mb-6">
-        Account details are managed by your administrator.
+      <Text className={`text-xs mt-2 mb-6 ${error ? 'text-destructive' : 'text-hint'}`}>
+        {error
+          ? `Couldn't load your account details: ${error.message}`
+          : 'Account details are managed by your administrator.'}
       </Text>
 
       <SectionLabel>Support</SectionLabel>
@@ -113,7 +116,10 @@ export default function SettingsScreen() {
               `iOS: ${Platform.Version}`,
             ].join('\n');
             const url = `mailto:dallinrldavis@gmail.com?subject=${encodeURIComponent('Bug Report – Reclaim')}&body=${encodeURIComponent(body)}`;
-            Linking.openURL(url).catch(() => Alert.alert('Report a Bug', 'Email dallinrldavis@gmail.com'));
+            Linking.openURL(url).catch((err) => {
+              logger.error('failed to open mail composer', err);
+              Alert.alert('Report a Bug', 'Email dallinrldavis@gmail.com');
+            });
           }}
         />
         <FieldRow label="About" value={versionString} readOnly last leading={<IconContainer name="information-circle" />} />

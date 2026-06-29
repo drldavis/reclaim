@@ -9,6 +9,49 @@ export class AuthError extends Error {
   }
 }
 
+// ApiError carries the HTTP status and parsed response body so callers and the
+// global error handler can branch on them and show a useful message instead of
+// a bare "GET /path failed: 404".
+export class ApiError extends Error {
+  status: number;
+  body: unknown;
+
+  constructor(method: string, path: string, status: number, body: unknown) {
+    const detail = extractMessage(body);
+    super(
+      detail
+        ? `${method} ${path} failed (${status}): ${detail}`
+        : `${method} ${path} failed: ${status}`,
+    );
+    this.name = 'ApiError';
+    this.status = status;
+    this.body = body;
+  }
+}
+
+// extractMessage pulls a human-readable message out of an API error body. Echo's
+// HTTPError serializes as { "message": "..." }, which is what the Go API returns.
+function extractMessage(body: unknown): string | null {
+  if (body && typeof body === 'object' && 'message' in body) {
+    const m = (body as { message?: unknown }).message;
+    if (typeof m === 'string' && m.length > 0) return m;
+  }
+  return null;
+}
+
+// buildApiError reads (and best-effort JSON-parses) a non-OK response body and
+// wraps it in an ApiError. Body parsing never throws — it falls back to null.
+async function buildApiError(method: string, path: string, res: Response): Promise<ApiError> {
+  let body: unknown = null;
+  try {
+    const text = await res.text();
+    body = text ? JSON.parse(text) : null;
+  } catch {
+    body = null;
+  }
+  return new ApiError(method, path, res.status, body);
+}
+
 async function apiFetch(
   path: string,
   token: string,
@@ -38,7 +81,7 @@ export function useApiClient() {
     const token = await getAuthToken();
     const res = await apiFetch(path, token);
     if (res.status === 401) throw new AuthError('Unauthorized');
-    if (!res.ok) throw new Error(`GET ${path} failed: ${res.status}`);
+    if (!res.ok) throw await buildApiError('GET', path, res);
     return res.json() as Promise<T>;
   }
 
@@ -49,7 +92,7 @@ export function useApiClient() {
       body: JSON.stringify(body),
     });
     if (res.status === 401) throw new AuthError('Unauthorized');
-    if (!res.ok) throw new Error(`POST ${path} failed: ${res.status}`);
+    if (!res.ok) throw await buildApiError('POST', path, res);
     return res.json() as Promise<T>;
   }
 
@@ -60,7 +103,7 @@ export function useApiClient() {
       body: JSON.stringify(body),
     });
     if (res.status === 401) throw new AuthError('Unauthorized');
-    if (!res.ok) throw new Error(`PATCH ${path} failed: ${res.status}`);
+    if (!res.ok) throw await buildApiError('PATCH', path, res);
     return res.json() as Promise<T>;
   }
 
@@ -68,7 +111,7 @@ export function useApiClient() {
     const token = await getAuthToken();
     const res = await apiFetch(path, token, { method: 'DELETE' });
     if (res.status === 401) throw new AuthError('Unauthorized');
-    if (!res.ok) throw new Error(`DELETE ${path} failed: ${res.status}`);
+    if (!res.ok) throw await buildApiError('DELETE', path, res);
   }
 
   return { get, post, patch, del };

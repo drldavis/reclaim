@@ -3,6 +3,7 @@ package middleware
 import (
 	"encoding/hex"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"strings"
 
@@ -50,6 +51,12 @@ func Auth(q *store.Queries) echo.MiddlewareFunc {
 				Token: token,
 			})
 			if err != nil {
+				// Client-side auth failure (expired/malformed/invalid signature).
+				// Log at Warn for audit/debugging without leaking the token itself.
+				slog.WarnContext(c.Request().Context(), "jwt verification failed",
+					"path", c.Request().URL.Path,
+					"error", err,
+				)
 				return echo.NewHTTPError(http.StatusUnauthorized, "invalid token")
 			}
 
@@ -77,6 +84,10 @@ func Auth(q *store.Queries) echo.MiddlewareFunc {
 				Name:       tenantName,
 			})
 			if err != nil {
+				slog.ErrorContext(c.Request().Context(), "failed to upsert tenant",
+					"clerk_org_id", tenantClerkID,
+					"error", err,
+				)
 				return echo.NewHTTPError(http.StatusInternalServerError, "failed to resolve tenant")
 			}
 
@@ -87,6 +98,10 @@ func Auth(q *store.Queries) echo.MiddlewareFunc {
 				Name:        "",
 			})
 			if err != nil {
+				slog.ErrorContext(c.Request().Context(), "failed to upsert user",
+					"clerk_user_id", clerkUserID,
+					"error", err,
+				)
 				return echo.NewHTTPError(http.StatusInternalServerError, "failed to resolve user")
 			}
 

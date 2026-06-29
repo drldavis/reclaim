@@ -4,6 +4,7 @@ import { Controller, useForm } from 'react-hook-form';
 import { Alert, ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from 'react-native';
 import { useQueryClient } from '@tanstack/react-query';
 import { useApiClient } from '../../../../lib/api';
+import { logger } from '../../../../lib/logger';
 import { useJobDetail } from '../../../../lib/hooks/useJobDetail';
 import { DateInput, Input, Text } from '../../../../components/ui';
 
@@ -98,6 +99,7 @@ export default function EditJobScreen() {
       await queryClient.invalidateQueries({ queryKey: ['jobs'] });
       router.back();
     } catch (err) {
+      logger.error('failed to save job', err);
       Alert.alert('Error', err instanceof Error ? err.message : 'Failed to save job.');
     }
   };
