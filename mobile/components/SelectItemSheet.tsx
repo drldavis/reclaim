@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { TouchableOpacity, View } from 'react-native';
+import { Pressable, TouchableOpacity, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   BottomSheetBackdrop,
@@ -86,6 +86,7 @@ export function SelectItemSheet({
     <BottomSheetModal
       ref={ref}
       snapPoints={['75%']}
+      enableDynamicSizing={false}
       onDismiss={onClose}
       backdropComponent={renderBackdrop}
       footerComponent={renderFooter}
@@ -127,13 +128,16 @@ export function SelectItemSheet({
         renderItem={({ item }) => {
           const isSelected = localSelected.has(item.name);
           return (
-            <View className="px-4 py-5 border-b border-border">
+            <Pressable
+              onPress={() => toggleLocal(item.name)}
+              className="px-4 py-5 border-b border-border"
+            >
               <Checkbox
                 checked={isSelected}
                 onPress={() => toggleLocal(item.name)}
                 label={item.name}
               />
-            </View>
+            </Pressable>
           );
         }}
         keyboardShouldPersistTaps="handled"

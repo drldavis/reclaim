@@ -30,22 +30,6 @@ if [[ ! -f "$KEY_PATH" ]]; then
   exit 1
 fi
 
-# .env.local (gitignored dev overrides) takes precedence over .env.production
-# in Expo's env loading regardless of NODE_ENV, so it must be out of the way
-# for the entire prebuild+archive window or the build will embed dev config.
-DEV_ENV_FILE=".env.local"
-DEV_ENV_BACKUP=".env.release-bak.local"
-restore_dev_env() {
-  if [[ -f "$DEV_ENV_BACKUP" ]]; then
-    mv "$DEV_ENV_BACKUP" "$DEV_ENV_FILE"
-  fi
-}
-trap restore_dev_env EXIT INT TERM HUP
-
-if [[ -f "$DEV_ENV_FILE" ]]; then
-  mv "$DEV_ENV_FILE" "$DEV_ENV_BACKUP"
-fi
-
 ARCHIVE_PATH="build/Reclaim.xcarchive"
 EXPORT_PATH="build/export"
 

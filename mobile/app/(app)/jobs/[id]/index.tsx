@@ -3,8 +3,11 @@ import { useCallback, useEffect, useLayoutEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, View } from 'react-native';
 import { Button, FieldRow, Separator, StatusPill, Text } from '../../../../components/ui';
 import { STATUS_CONFIG, type Status } from '../../../../components/ui/status-pill';
+import { SelectItemSheet } from '../../../../components/SelectItemSheet';
+import { JOB_ITEMS } from '../../../../lib/catalogItems';
 import { useJobDetail } from '../../../../lib/hooks/useJobDetail';
 import { useJobLineItemSummary } from '../../../../lib/hooks/useJobLineItemSummary';
+import { useRoomView } from '../../../../lib/hooks/useRoomView';
 import { useUpdateJob } from '../../../../lib/hooks/useUpdateJob';
 
 const headerActionStyle = {
@@ -34,9 +37,11 @@ export default function JobDetailScreen() {
   const navigation = useNavigation();
   const { job, isLoading: jobLoading, error } = useJobDetail(id);
   const { itemSelectedByRoom, jobLevelItems, isLoading: summaryLoading } = useJobLineItemSummary(id);
+  const { selectedItemNames: selectedJobItemNames, confirmSelection: confirmJobItemSelection } = useRoomView(id, 'job');
   const updateJob = useUpdateJob(id);
 
   const [statusOpen, setStatusOpen] = useState(false);
+  const [jobItemsSheetVisible, setJobItemsSheetVisible] = useState(false);
   const [pendingStatus, setPendingStatus] = useState<Status | null>(null);
   const [isEditing, setIsEditing] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
@@ -289,7 +294,7 @@ export default function JobDetailScreen() {
                     variant="outline"
                     size="sm"
                     className="self-start"
-                    onPress={() => router.push(`/jobs/${id}/rooms/job`)}
+                    onPress={() => setJobItemsSheetVisible(true)}
                   >
                     {jobLevelItems.length > 0 ? '+ Edit Items' : '+ Add Items'}
                   </Button>
@@ -382,6 +387,15 @@ export default function JobDetailScreen() {
               </View>
             </View>
           </ScrollView>
+
+          <SelectItemSheet
+            visible={jobItemsSheetVisible}
+            title="Job-Level Items"
+            items={JOB_ITEMS}
+            selectedItems={selectedJobItemNames}
+            onConfirm={confirmJobItemSelection}
+            onClose={() => setJobItemsSheetVisible(false)}
+          />
         </>
       )}
     </View>

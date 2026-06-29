@@ -35,9 +35,6 @@ export default function RoomViewScreen() {
 
   const [sheetVisible, setSheetVisible] = useState(false);
 
-  const isRealRoom = roomId !== 'job';
-  const screenTitle = roomId === 'job' ? 'Job-Level Items' : (roomName ?? 'Room');
-
   function handleDeleteRoom() {
     Alert.alert(
       'Delete Room',
@@ -72,14 +69,12 @@ export default function RoomViewScreen() {
     <View className="flex-1 bg-background">
       <Stack.Screen
         options={{
-          title: screenTitle,
-          headerRight: isRealRoom
-            ? () => (
-                <Pressable onPress={handleDeleteRoom} style={{ paddingHorizontal: 8, paddingVertical: 4 }}>
-                  <Ionicons name="trash-outline" size={20} color={colors.foreground} />
-                </Pressable>
-              )
-            : undefined,
+          title: roomName ?? 'Room',
+          headerRight: () => (
+            <Pressable onPress={handleDeleteRoom} style={{ paddingHorizontal: 8, paddingVertical: 4 }}>
+              <Ionicons name="trash-outline" size={20} color={colors.foreground} />
+            </Pressable>
+          ),
         }}
       />
 
@@ -146,9 +141,7 @@ export default function RoomViewScreen() {
         )}
       </ScrollView>
 
-      {isRealRoom && (
-        <FAB label="Add Items" onPress={() => setSheetVisible(true)} />
-      )}
+      <FAB label="Add Items" onPress={() => setSheetVisible(true)} />
 
       <SelectItemSheet
         visible={sheetVisible}
