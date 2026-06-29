@@ -1,6 +1,6 @@
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, ScrollView, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, Keyboard, Pressable, ScrollView, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useRoomView } from '../../../../../lib/hooks/useRoomView';
 import { useTheme } from '../../../../../lib/theme-context';
@@ -81,7 +81,9 @@ export default function RoomViewScreen() {
       <ScrollView
         contentContainerStyle={{ flexGrow: 1, paddingBottom: 100 }}
         keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
       >
+        <Pressable onPress={() => Keyboard.dismiss()} style={{ flex: 1 }}>
         {/* Line items */}
         {items.length === 0 ? (
           <View className="flex-1 items-center justify-center">
@@ -139,6 +141,7 @@ export default function RoomViewScreen() {
             </View>
           </View>
         )}
+        </Pressable>
       </ScrollView>
 
       <FAB label="Add Items" onPress={() => setSheetVisible(true)} />
