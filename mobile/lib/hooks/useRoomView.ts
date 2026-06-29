@@ -159,6 +159,7 @@ export function useRoomView(jobId: string, roomId: string) {
     items,
     selectedItemNames,
     isLoading: lineItemsQuery.isLoading || jobDetailQuery.isLoading,
+    error: lineItemsQuery.error ?? jobDetailQuery.error,
     updateQuantity,
     saveQuantity,
     confirmSelection,

@@ -26,6 +26,7 @@ export default function RoomViewScreen() {
     items,
     selectedItemNames,
     isLoading,
+    error,
     updateQuantity,
     saveQuantity,
     confirmSelection,
@@ -66,6 +67,14 @@ export default function RoomViewScreen() {
     return (
       <View className="flex-1 items-center justify-center bg-background">
         <ActivityIndicator />
+      </View>
+    );
+  }
+
+  if (error) {
+    return (
+      <View className="flex-1 items-center justify-center bg-background">
+        <Text className="text-destructive text-center p-6">{error.message}</Text>
       </View>
     );
   }

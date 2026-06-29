@@ -49,35 +49,36 @@ function AuthedProviders({ children }: { children: React.ReactNode }) {
     router.replace({ pathname: '/(auth)/sign-in', params: { error: 'Session expired. Please sign in again.' } });
   };
 
+  // Single source of truth for the app-wide error policy, shared by both caches:
+  //   - AuthError (missing token / 401)      -> sign out
+  //   - any other error                       -> log it
+  //   - mutations only                        -> also surface an Alert
+  // Queries deliberately don't Alert: a failed read belongs inline on the screen
+  // that owns it (which can show a retry and survive background refetches), so
+  // every query-driven screen renders its own error state. Mutations are
+  // one-shot user actions with no such surface, so the Alert is their fallback.
+  const handleError = (error: unknown, kind: 'query' | 'mutation') => {
+    if (error instanceof AuthError) {
+      handleAuthError();
+      return;
+    }
+    logger.error(`${kind} error`, error);
+    if (kind === 'mutation') {
+      Alert.alert(
+        'Something went wrong',
+        error instanceof Error ? error.message : 'Please try again.',
+      );
+    }
+  };
+
   const [queryClient] = useState(
     () =>
       new QueryClient({
         queryCache: new QueryCache({
-          onError: (error) => {
-            if (error instanceof AuthError) {
-              handleAuthError();
-              return;
-            }
-            // Queries render their own inline error state, so log for
-            // observability but don't interrupt with an alert.
-            logger.error('query error', error);
-          },
+          onError: (error) => handleError(error, 'query'),
         }),
         mutationCache: new MutationCache({
-          onError: (error) => {
-            if (error instanceof AuthError) {
-              handleAuthError();
-              return;
-            }
-            // Mutations are user actions that mostly lack inline error UI, so
-            // surface a message and log it. This is the app-wide fallback for
-            // any mutation that doesn't handle its own error.
-            logger.error('mutation error', error);
-            Alert.alert(
-              'Something went wrong',
-              error instanceof Error ? error.message : 'Please try again.',
-            );
-          },
+          onError: (error) => handleError(error, 'mutation'),
         }),
         defaultOptions: {
           queries: {
