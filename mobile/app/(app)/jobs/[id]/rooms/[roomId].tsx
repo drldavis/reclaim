@@ -26,6 +26,7 @@ export default function RoomViewScreen() {
     items,
     selectedItemNames,
     isLoading,
+    error,
     updateQuantity,
     saveQuantity,
     confirmSelection,
@@ -49,7 +50,9 @@ export default function RoomViewScreen() {
               await deleteRoom();
               router.back();
             } catch {
-              Alert.alert('Error', 'Failed to delete room.');
+              // deleteRoom is a TanStack mutation — failures are surfaced and
+              // logged by the global mutation error handler. Swallow here so we
+              // stay on the screen instead of navigating back.
             }
           },
         },
@@ -61,6 +64,14 @@ export default function RoomViewScreen() {
     return (
       <View className="flex-1 items-center justify-center bg-background">
         <ActivityIndicator />
+      </View>
+    );
+  }
+
+  if (error) {
+    return (
+      <View className="flex-1 items-center justify-center bg-background">
+        <Text className="text-destructive text-center p-6">{error.message}</Text>
       </View>
     );
   }

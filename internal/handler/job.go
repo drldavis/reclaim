@@ -3,6 +3,7 @@ package handler
 import (
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
 	"strconv"
 
@@ -40,7 +41,7 @@ func (h *JobHandler) List(c echo.Context) error {
 
 	jobs, err := h.svc.ListJobs(c.Request().Context(), tenantID, limit, offset)
 	if err != nil {
-		return echo.NewHTTPError(http.StatusInternalServerError)
+		return mapServiceError(c, err)
 	}
 	return c.JSON(http.StatusOK, jobs)
 }
@@ -56,7 +57,7 @@ func (h *JobHandler) Create(c echo.Context) error {
 
 	job, err := h.svc.CreateJob(c.Request().Context(), tenantID, userID, p)
 	if err != nil {
-		return mapServiceError(err)
+		return mapServiceError(c, err)
 	}
 	return c.JSON(http.StatusCreated, job)
 }
@@ -67,7 +68,7 @@ func (h *JobHandler) Get(c echo.Context) error {
 
 	job, err := h.svc.GetJob(c.Request().Context(), jobID, tenantID)
 	if err != nil {
-		return mapServiceError(err)
+		return mapServiceError(c, err)
 	}
 	return c.JSON(http.StatusOK, job)
 }
@@ -94,7 +95,7 @@ func (h *JobHandler) Update(c echo.Context) error {
 			Name: roomReq.Name,
 		})
 		if err != nil {
-			return mapServiceError(err)
+			return mapServiceError(c, err)
 		}
 		return c.JSON(http.StatusOK, job)
 	}
@@ -109,7 +110,7 @@ func (h *JobHandler) Update(c echo.Context) error {
 		}
 		job, err := h.svc.RemoveRoom(c.Request().Context(), jobID, tenantID, removeRoomReq.ID)
 		if err != nil {
-			return mapServiceError(err)
+			return mapServiceError(c, err)
 		}
 		return c.JSON(http.StatusOK, job)
 	}
@@ -125,7 +126,7 @@ func (h *JobHandler) Update(c echo.Context) error {
 	}
 	job, err := h.svc.UpdateJob(c.Request().Context(), jobID, tenantID, p)
 	if err != nil {
-		return mapServiceError(err)
+		return mapServiceError(c, err)
 	}
 	return c.JSON(http.StatusOK, job)
 }
@@ -135,18 +136,27 @@ func (h *JobHandler) Delete(c echo.Context) error {
 	jobID := c.Param("id")
 
 	if err := h.svc.DeleteJob(c.Request().Context(), jobID, tenantID); err != nil {
-		return mapServiceError(err)
+		return mapServiceError(c, err)
 	}
 	return c.NoContent(http.StatusNoContent)
 }
 
-func mapServiceError(err error) *echo.HTTPError {
+// mapServiceError translates a service-layer error into the appropriate HTTP
+// response. Expected errors (not found / validation) map to 4xx without logging;
+// any unexpected error is logged with request context before returning a bare 500
+// so that internal failures are observable but never leaked to the client.
+func mapServiceError(c echo.Context, err error) *echo.HTTPError {
 	switch {
 	case errors.Is(err, service.ErrNotFound):
 		return echo.NewHTTPError(http.StatusNotFound)
 	case errors.Is(err, service.ErrValidation):
 		return echo.NewHTTPError(http.StatusBadRequest, err.Error())
 	default:
+		slog.ErrorContext(c.Request().Context(), "unhandled service error",
+			"method", c.Request().Method,
+			"path", c.Request().URL.Path,
+			"error", err,
+		)
 		return echo.NewHTTPError(http.StatusInternalServerError)
 	}
 }

@@ -100,6 +100,9 @@ export function useRoomView(jobId: string, roomId: string) {
     try {
       await saveMutation.mutateAsync({ lineItemId, quantity, quantityKey });
       dirtyRef.current.delete(lineItemId);
+    } catch {
+      // Surfaced and logged by the global mutation error handler. Keep the row
+      // marked dirty so the value isn't lost and the user can retry.
     } finally {
       setSavingIds((prev) => ({ ...prev, [lineItemId]: false }));
     }
@@ -156,6 +159,7 @@ export function useRoomView(jobId: string, roomId: string) {
     items,
     selectedItemNames,
     isLoading: lineItemsQuery.isLoading || jobDetailQuery.isLoading,
+    error: lineItemsQuery.error ?? jobDetailQuery.error,
     updateQuantity,
     saveQuantity,
     confirmSelection,

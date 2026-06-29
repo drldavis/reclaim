@@ -22,7 +22,7 @@ func (h *UserHandler) GetMe(c echo.Context) error {
 
 	me, err := h.svc.GetMe(c.Request().Context(), tenantID, userID)
 	if err != nil {
-		return mapServiceError(err)
+		return mapServiceError(c, err)
 	}
 	return c.JSON(http.StatusOK, me)
 }
@@ -44,7 +44,7 @@ func (h *UserHandler) UpdateMe(c echo.Context) error {
 
 	me, err := h.svc.UpdateMe(c.Request().Context(), tenantID, userID, clerkUserID, body.Name)
 	if err != nil {
-		return mapServiceError(err)
+		return mapServiceError(c, err)
 	}
 	return c.JSON(http.StatusOK, me)
 }

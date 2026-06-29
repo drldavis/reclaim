@@ -44,5 +44,6 @@ export function useJobLineItemSummary(jobId: string) {
     totalLineItems: (query.data ?? []).length,
     jobLevelItems,
     isLoading: query.isLoading,
+    error: query.error,
   };
 }

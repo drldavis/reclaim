@@ -51,7 +51,7 @@ func (s *JobService) ListJobs(ctx context.Context, tenantID string, limit, offse
 		Offset:   offset,
 	})
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("list jobs for tenant %s: %w", tenantID, err)
 	}
 	if jobs == nil {
 		jobs = []*store.Job{}
@@ -76,7 +76,7 @@ func (s *JobService) CreateJob(ctx context.Context, tenantID, userID string, p J
 	if err != nil {
 		return nil, fmt.Errorf("%w: invalid date_started", ErrValidation)
 	}
-	return s.q.InsertJob(ctx, &store.InsertJobParams{
+	job, err := s.q.InsertJob(ctx, &store.InsertJobParams{
 		TenantID:         tid,
 		CreatedBy:        uid,
 		InsuredFirstName: toText(p.InsuredFirstName),
@@ -92,23 +92,27 @@ func (s *JobService) CreateJob(ctx context.Context, tenantID, userID string, p J
 		AdjusterName:     toText(p.AdjusterName),
 		AdjusterPhone:    toText(p.AdjusterPhone),
 	})
+	if err != nil {
+		return nil, fmt.Errorf("insert job for tenant %s: %w", tenantID, err)
+	}
+	return job, nil
 }
 
 func (s *JobService) GetJob(ctx context.Context, jobID, tenantID string) (*store.Job, error) {
 	jid, err := parseUUID(jobID)
 	if err != nil {
-		return nil, ErrNotFound
+		return nil, fmt.Errorf("%w: invalid jobID", ErrNotFound)
 	}
 	tid, err := parseUUID(tenantID)
 	if err != nil {
-		return nil, ErrNotFound
+		return nil, fmt.Errorf("%w: invalid tenantID", ErrNotFound)
 	}
 	job, err := s.q.GetJob(ctx, &store.GetJobParams{ID: jid, TenantID: tid})
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
-			return nil, ErrNotFound
+			return nil, fmt.Errorf("job %s: %w", jobID, ErrNotFound)
 		}
-		return nil, err
+		return nil, fmt.Errorf("get job %s: %w", jobID, err)
 	}
 	return job, nil
 }
@@ -116,11 +120,11 @@ func (s *JobService) GetJob(ctx context.Context, jobID, tenantID string) (*store
 func (s *JobService) UpdateJob(ctx context.Context, jobID, tenantID string, p JobParams) (*store.Job, error) {
 	jid, err := parseUUID(jobID)
 	if err != nil {
-		return nil, ErrNotFound
+		return nil, fmt.Errorf("%w: invalid jobID", ErrNotFound)
 	}
 	tid, err := parseUUID(tenantID)
 	if err != nil {
-		return nil, ErrNotFound
+		return nil, fmt.Errorf("%w: invalid tenantID", ErrNotFound)
 	}
 
 	if p.Status != nil {
@@ -136,9 +140,9 @@ func (s *JobService) UpdateJob(ctx context.Context, jobID, tenantID string, p Jo
 		})
 		if err != nil {
 			if errors.Is(err, pgx.ErrNoRows) {
-				return nil, ErrNotFound
+				return nil, fmt.Errorf("job %s: %w", jobID, ErrNotFound)
 			}
-			return nil, err
+			return nil, fmt.Errorf("update job %s status: %w", jobID, err)
 		}
 		return job, nil
 	}
@@ -169,9 +173,9 @@ func (s *JobService) UpdateJob(ctx context.Context, jobID, tenantID string, p Jo
 	})
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
-			return nil, ErrNotFound
+			return nil, fmt.Errorf("job %s: %w", jobID, ErrNotFound)
 		}
-		return nil, err
+		return nil, fmt.Errorf("update job %s fields: %w", jobID, err)
 	}
 	return job, nil
 }
@@ -179,16 +183,16 @@ func (s *JobService) UpdateJob(ctx context.Context, jobID, tenantID string, p Jo
 func (s *JobService) AppendRoom(ctx context.Context, jobID, tenantID string, p AppendRoomParams) (*store.Job, error) {
 	jid, err := parseUUID(jobID)
 	if err != nil {
-		return nil, ErrNotFound
+		return nil, fmt.Errorf("%w: invalid jobID", ErrNotFound)
 	}
 	tid, err := parseUUID(tenantID)
 	if err != nil {
-		return nil, ErrNotFound
+		return nil, fmt.Errorf("%w: invalid tenantID", ErrNotFound)
 	}
 	roomID := uuid.New().String()
 	roomJSON, err := json.Marshal([]map[string]string{{"id": roomID, "name": p.Name}})
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("marshal room for job %s: %w", jobID, err)
 	}
 	job, err := s.q.AppendRoom(ctx, &store.AppendRoomParams{
 		ID:       jid,
@@ -197,9 +201,9 @@ func (s *JobService) AppendRoom(ctx context.Context, jobID, tenantID string, p A
 	})
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
-			return nil, ErrNotFound
+			return nil, fmt.Errorf("job %s: %w", jobID, ErrNotFound)
 		}
-		return nil, err
+		return nil, fmt.Errorf("append room to job %s: %w", jobID, err)
 	}
 	return job, nil
 }
@@ -207,11 +211,11 @@ func (s *JobService) AppendRoom(ctx context.Context, jobID, tenantID string, p A
 func (s *JobService) RemoveRoom(ctx context.Context, jobID, tenantID, roomID string) (*store.Job, error) {
 	jid, err := parseUUID(jobID)
 	if err != nil {
-		return nil, ErrNotFound
+		return nil, fmt.Errorf("%w: invalid jobID", ErrNotFound)
 	}
 	tid, err := parseUUID(tenantID)
 	if err != nil {
-		return nil, ErrNotFound
+		return nil, fmt.Errorf("%w: invalid tenantID", ErrNotFound)
 	}
 	job, err := s.q.RemoveRoom(ctx, &store.RemoveRoomParams{
 		ID:       jid,
@@ -220,9 +224,9 @@ func (s *JobService) RemoveRoom(ctx context.Context, jobID, tenantID, roomID str
 	})
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
-			return nil, ErrNotFound
+			return nil, fmt.Errorf("job %s: %w", jobID, ErrNotFound)
 		}
-		return nil, err
+		return nil, fmt.Errorf("remove room %s from job %s: %w", roomID, jobID, err)
 	}
 	return job, nil
 }
@@ -230,19 +234,22 @@ func (s *JobService) RemoveRoom(ctx context.Context, jobID, tenantID, roomID str
 func (s *JobService) DeleteJob(ctx context.Context, jobID, tenantID string) error {
 	jid, err := parseUUID(jobID)
 	if err != nil {
-		return ErrNotFound
+		return fmt.Errorf("%w: invalid jobID", ErrNotFound)
 	}
 	tid, err := parseUUID(tenantID)
 	if err != nil {
-		return ErrNotFound
+		return fmt.Errorf("%w: invalid tenantID", ErrNotFound)
 	}
 	if _, err := s.q.GetJob(ctx, &store.GetJobParams{ID: jid, TenantID: tid}); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
-			return ErrNotFound
+			return fmt.Errorf("job %s: %w", jobID, ErrNotFound)
 		}
-		return err
+		return fmt.Errorf("verify job %s: %w", jobID, err)
 	}
-	return s.q.ArchiveJob(ctx, &store.ArchiveJobParams{ID: jid, TenantID: tid})
+	if err := s.q.ArchiveJob(ctx, &store.ArchiveJobParams{ID: jid, TenantID: tid}); err != nil {
+		return fmt.Errorf("archive job %s: %w", jobID, err)
+	}
+	return nil
 }
 
 // --- helpers ---
