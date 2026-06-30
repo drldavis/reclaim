@@ -7,7 +7,7 @@ import { useTheme } from '../../../../../lib/theme-context';
 import { ROOM_ITEMS } from '../../../../../lib/catalogItems';
 import { SelectItemSheet } from '../../../../../components/SelectItemSheet';
 import { FAB } from '../../../../../components/ui/fab';
-import { Badge, EmptyState, Separator, Text } from '../../../../../components/ui';
+import { EmptyState, Separator, Text } from '../../../../../components/ui';
 
 function parseUnit(itemName: string): string | null {
   const match = itemName.match(/ - ([A-Z#]+)$/);
@@ -111,10 +111,7 @@ export default function RoomViewScreen() {
                   <View key={item.lineItemId}>
                     {index > 0 && <Separator />}
                     <View className="flex-row items-center px-4 py-3">
-                      <View className="flex-1 flex-row items-center flex-wrap gap-2">
-                        <Text className="text-base text-foreground flex-shrink">{item.itemName}</Text>
-                        {item.isJobLevel && <Badge variant="info">Job</Badge>}
-                      </View>
+                      <Text className="flex-1 text-base text-foreground">{item.itemName}</Text>
                       <View className="flex-row items-center ml-2 gap-1">
                         {isSaving && <ActivityIndicator size="small" />}
                         <View
