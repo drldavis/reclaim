@@ -19,7 +19,6 @@ type RoomViewItem = {
   itemName: string;
   quantity: string;
   isDirty: boolean;
-  isJobLevel: boolean;
 };
 
 export function useRoomView(jobId: string, roomId: string) {
@@ -90,11 +89,7 @@ export function useRoomView(jobId: string, roomId: string) {
     if (!dirtyRef.current.has(lineItemId)) return;
 
     const quantity = localQuantities[lineItemId] ?? '';
-    const lineItem = (lineItemsQuery.data ?? []).find((li) => li.id === lineItemId);
-    const isJobLevel = lineItem
-      ? 'job' in lineItem.quantities && !(roomId in lineItem.quantities)
-      : false;
-    const quantityKey = isJobLevel ? 'job' : roomId;
+    const quantityKey = roomId;
 
     setSavingIds((prev) => ({ ...prev, [lineItemId]: true }));
     try {
@@ -132,11 +127,9 @@ export function useRoomView(jobId: string, roomId: string) {
   const insuredName = [firstName, lastName].filter(Boolean).join(' ') || null;
 
   const items: RoomViewItem[] = (lineItemsQuery.data ?? [])
-    .filter((li) => roomId in li.quantities || 'job' in li.quantities)
+    .filter((li) => roomId in li.quantities)
     .map((li) => {
-      const isJobLevel = 'job' in li.quantities && !(roomId in li.quantities);
-      const quantityKey = isJobLevel ? 'job' : roomId;
-      const serverQuantity = li.quantities[quantityKey] ?? '';
+      const serverQuantity = li.quantities[roomId] ?? '';
       const localQty = localQuantities[li.id];
       const quantity = localQty !== undefined ? localQty : serverQuantity;
 
@@ -145,7 +138,6 @@ export function useRoomView(jobId: string, roomId: string) {
         itemName: li.item_name,
         quantity,
         isDirty: dirtyRef.current.has(li.id),
-        isJobLevel,
       };
     });
 
