@@ -49,11 +49,11 @@ function JobRow({ job, onPress, isLast }: { job: Job; onPress: () => void; isLas
         className={`w-2 h-2 rounded-full mr-3 flex-shrink-0 ${job.status === 'active' ? 'bg-primary' : 'bg-neutral-500'}`}
       />
       <View className="flex-1">
-        <Text className="text-base font-semibold text-foreground">
+        <Text className="text-body font-semibold text-foreground">
           {insuredDisplayName(job)}
         </Text>
         {job.property_address ? (
-          <Text className="text-small text-muted-foreground mt-0.5">{job.property_address}</Text>
+          <Text className="text-caption text-muted-foreground mt-0.5">{job.property_address}</Text>
         ) : null}
         {meta ? (
           <Text className="text-micro text-hint mt-0.5">{meta}</Text>
@@ -63,7 +63,7 @@ function JobRow({ job, onPress, isLast }: { job: Job; onPress: () => void; isLas
         {job.status !== 'active' ? (
           <StatusPill status={job.status} />
         ) : null}
-        <Text className="text-muted-foreground text-lg">›</Text>
+        <Text className="text-muted-foreground text-subhead">›</Text>
       </View>
     </TouchableOpacity>
   );

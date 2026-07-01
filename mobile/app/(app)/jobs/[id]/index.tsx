@@ -5,10 +5,12 @@ import {
   useRouter,
 } from "expo-router";
 import { useCallback, useEffect, useLayoutEffect, useState } from "react";
-import { ActivityIndicator, Keyboard, Pressable, ScrollView, TextInput, View } from "react-native";
+import { ActivityIndicator, Keyboard, Pressable, ScrollView, View } from "react-native";
 import {
+  BackButton,
   Button,
   FieldRow,
+  QuantityInput,
   Separator,
   StatusPill,
   Text,
@@ -18,12 +20,12 @@ import {
   type Status,
 } from "../../../../components/ui/status-pill";
 import { SelectItemSheet } from "../../../../components/SelectItemSheet";
+import { SwipeableJobRow } from "../../../../components/SwipeableJobRow";
 import { JOB_ITEMS } from "../../../../lib/catalogItems";
 import { useJobDetail } from "../../../../lib/hooks/useJobDetail";
 import { useJobLineItemSummary } from "../../../../lib/hooks/useJobLineItemSummary";
 import { useRoomView } from "../../../../lib/hooks/useRoomView";
 import { useUpdateJob } from "../../../../lib/hooks/useUpdateJob";
-import { useTheme } from "../../../../lib/theme-context";
 
 const headerActionStyle = {
   alignItems: "center" as const,
@@ -56,14 +58,14 @@ export default function JobDetailScreen() {
   } = useJobLineItemSummary(id);
   const {
     selectedItemNames: selectedJobItemNames,
-    confirmSelection: confirmJobItemSelection,
     items: jobLevelItems,
     updateQuantity: updateJobItemQuantity,
     saveQuantity: saveJobItemQuantity,
     isSavingById: jobItemSavingById,
+    addItem: addJobItem,
+    removeItem: removeJobItem,
   } = useRoomView(id, "job");
   const updateJob = useUpdateJob(id);
-  const colors = useTheme();
 
   const [statusOpen, setStatusOpen] = useState(false);
   const [jobItemsSheetVisible, setJobItemsSheetVisible] = useState(false);
@@ -155,13 +157,17 @@ export default function JobDetailScreen() {
   useLayoutEffect(() => {
     navigation.setOptions({
       gestureEnabled: !isEditing,
-      headerLeft: isEditing
-        ? () => (
-            <Pressable onPress={handleCancel} style={headerActionStyle}>
-              <Text className="text-base text-primary text-center">Cancel</Text>
-            </Pressable>
-          )
-        : undefined,
+      ...(isEditing
+        ? {
+            headerLeft: () => (
+              <Pressable onPress={handleCancel} style={headerActionStyle}>
+                <Text className="text-body text-primary text-center">Cancel</Text>
+              </Pressable>
+            ),
+          }
+        : {
+            headerLeft: () => <BackButton to="/" label="Jobs" />,
+          }),
       headerRight: isEditing
         ? () => (
             <Pressable
@@ -170,7 +176,7 @@ export default function JobDetailScreen() {
               style={headerActionStyle}
             >
               <Text
-                className={`text-base font-semibold text-center ${isSaving ? "text-hint" : "text-primary"}`}
+                className={`text-body font-semibold text-center ${isSaving ? "text-hint" : "text-primary"}`}
               >
                 {isSaving ? "Saving…" : "Save"}
               </Text>
@@ -181,7 +187,7 @@ export default function JobDetailScreen() {
               onPress={() => setIsEditing(true)}
               style={headerActionStyle}
             >
-              <Text className="text-base text-primary text-center">Edit</Text>
+              <Text className="text-body text-primary text-center">Edit</Text>
             </Pressable>
           ),
     });
@@ -208,7 +214,7 @@ export default function JobDetailScreen() {
         </View>
       ) : error || !job ? (
         <View className="flex-1 items-center justify-center">
-          <Text className="text-base text-muted-foreground">
+          <Text className="text-body text-muted-foreground">
             {error?.message ?? "Job not found."}
           </Text>
         </View>
@@ -216,7 +222,7 @@ export default function JobDetailScreen() {
         <>
           {/* Name + status row */}
           <View className="px-4 pt-5 flex-row items-start justify-between gap-3">
-            <Text className="text-3xl font-bold text-foreground flex-1">
+            <Text className="text-display font-bold text-foreground flex-1">
               {[job.insured_first_name, job.insured_last_name]
                 .filter(Boolean)
                 .join(" ") || "(No name)"}
@@ -258,7 +264,7 @@ export default function JobDetailScreen() {
                           className={`w-1.5 h-1.5 rounded-full ${cfg.dot}`}
                         />
                         <Text
-                          className={`text-sm font-semibold uppercase ${isSelected ? cfg.text : "text-hint"}`}
+                          className={`text-footnote font-semibold uppercase ${isSelected ? cfg.text : "text-hint"}`}
                         >
                           {s}
                         </Text>
@@ -284,7 +290,7 @@ export default function JobDetailScreen() {
             <Pressable onPress={() => Keyboard.dismiss()}>
             {/* ROOMS */}
             <View className="px-4 pt-4">
-              <Text className="text-xs font-semibold text-hint uppercase tracking-widest mb-2">
+              <Text className="text-micro font-semibold text-hint uppercase tracking-widest mb-2">
                 Rooms
               </Text>
               <View className="bg-card rounded-2xl border border-border overflow-hidden">
@@ -300,14 +306,14 @@ export default function JobDetailScreen() {
                         }
                       >
                         <View className="flex-1">
-                          <Text className="text-base font-semibold text-foreground">
+                          <Text className="text-body font-semibold text-foreground">
                             {room.name}
                           </Text>
-                          <Text className="text-sm text-muted-foreground mt-0.5">
+                          <Text className="text-footnote text-muted-foreground mt-0.5">
                             {count} item{count !== 1 ? "s" : ""}
                           </Text>
                         </View>
-                        <Text className="text-muted-foreground text-xl leading-none">
+                        <Text className="text-muted-foreground text-title leading-none">
                           ›
                         </Text>
                       </Pressable>
@@ -330,7 +336,7 @@ export default function JobDetailScreen() {
 
             {/* JOB-LEVEL ITEMS */}
             <View className="px-4 pt-4">
-              <Text className="text-xs font-semibold text-hint uppercase tracking-widest mb-2">
+              <Text className="text-micro font-semibold text-hint uppercase tracking-widest mb-2">
                 Job-Level Items
               </Text>
               <View className="bg-card rounded-2xl border border-border overflow-hidden">
@@ -339,40 +345,21 @@ export default function JobDetailScreen() {
                   return (
                     <View key={item.lineItemId}>
                       {index > 0 && <Separator />}
-                      <View className="flex-row items-center px-4 py-3">
-                        <Text className="flex-1 text-base text-foreground">
-                          {item.itemName}
-                        </Text>
-                        <View className="flex-row items-center gap-1">
-                          {isSaving && <ActivityIndicator size="small" />}
-                          <View
-                            className={`w-16 border rounded-lg bg-muted items-center px-2 py-1.5 ${
-                              item.isDirty ? "border-warning" : "border-border"
-                            }`}
-                          >
-                            <TextInput
-                              style={{
-                                minWidth: 32,
-                                textAlign: "center",
-                                fontSize: 14,
-                                color: colors.foreground,
-                              }}
+                      <SwipeableJobRow
+                        title={item.itemName}
+                        trailing={
+                          <View className="flex-row items-center gap-1">
+                            {isSaving && <ActivityIndicator size="small" />}
+                            <QuantityInput
                               value={item.quantity}
-                              onChangeText={(val) =>
-                                updateJobItemQuantity(item.lineItemId, val)
-                              }
-                              onBlur={() =>
-                                saveJobItemQuantity(item.lineItemId)
-                              }
-                              placeholder="—"
-                              placeholderTextColor={colors.mutedForeground}
-                              keyboardType="numeric"
-                              autoCapitalize="none"
-                              autoCorrect={false}
+                              onChangeText={(val) => updateJobItemQuantity(item.lineItemId, val)}
+                              onBlur={() => saveJobItemQuantity(item.lineItemId)}
+                              isDirty={item.isDirty}
                             />
                           </View>
-                        </View>
-                      </View>
+                        }
+                        onDeletePress={() => removeJobItem(item.lineItemId)}
+                      />
                     </View>
                   );
                 })}
@@ -384,7 +371,7 @@ export default function JobDetailScreen() {
                     className="self-start"
                     onPress={() => setJobItemsSheetVisible(true)}
                   >
-                    + Add Items
+                    + Add Job Items
                   </Button>
                 </View>
               </View>
@@ -392,7 +379,7 @@ export default function JobDetailScreen() {
 
             {/* JOB DETAILS */}
             <View className="px-4 pt-4">
-              <Text className="text-xs font-semibold text-hint uppercase tracking-widest mb-2">
+              <Text className="text-micro font-semibold text-hint uppercase tracking-widest mb-2">
                 Job Details
               </Text>
               <View className="bg-card rounded-2xl border border-border overflow-hidden">
@@ -442,7 +429,7 @@ export default function JobDetailScreen() {
 
             {/* INSURANCE */}
             <View className="px-4 pt-4">
-              <Text className="text-xs font-semibold text-hint uppercase tracking-widest mb-2">
+              <Text className="text-micro font-semibold text-hint uppercase tracking-widest mb-2">
                 Insurance
               </Text>
               <View className="bg-card rounded-2xl border border-border overflow-hidden">
@@ -486,9 +473,11 @@ export default function JobDetailScreen() {
           <SelectItemSheet
             visible={jobItemsSheetVisible}
             title="Job-Level Items"
-            items={JOB_ITEMS}
-            selectedItems={selectedJobItemNames}
-            onConfirm={confirmJobItemSelection}
+            items={JOB_ITEMS.filter(item => !selectedJobItemNames.includes(item.name))}
+            selectedItems={[]}
+            onConfirm={async (names) => {
+              await Promise.all(names.map((name) => addJobItem(name)));
+            }}
             onClose={() => setJobItemsSheetVisible(false)}
           />
         </>

@@ -13,9 +13,9 @@ export function StatusPill({ status, chevron }: { status: Status; chevron?: 'up'
   const cfg = STATUS_CONFIG[status];
   return (
     <View className={`flex-row items-center px-4 py-2 rounded-full self-start gap-1.5 ${cfg.pill}`}>
-      <Text className={`text-sm font-bold uppercase ${cfg.text}`}>{status}</Text>
+      <Text className={`text-footnote font-bold uppercase ${cfg.text}`}>{status}</Text>
       {chevron && (
-        <Text className={`text-xs ${cfg.text}`}>{chevron === 'up' ? '▲' : '▼'}</Text>
+        <Text className={`text-micro ${cfg.text}`}>{chevron === 'up' ? '▲' : '▼'}</Text>
       )}
     </View>
   );

@@ -25,7 +25,7 @@ export function Checkbox({ checked, onPress, label, className }: CheckboxProps) 
         ) : null}
       </View>
       {label ? (
-        <Text className="flex-1 text-base text-foreground">{label}</Text>
+        <Text className="flex-1 text-body text-foreground">{label}</Text>
       ) : null}
     </TouchableOpacity>
   );

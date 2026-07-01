@@ -1,4 +1,5 @@
 export { Badge } from './badge';
+export { BackButton } from './back-button';
 export { FieldRow } from './field-row';
 export { Button } from './button';
 export { DateInput } from './date-input';
@@ -8,6 +9,7 @@ export { EmptyState } from './empty-state';
 export { FAB } from './fab';
 export { Input } from './input';
 export { ListItem } from './list-item';
+export { QuantityInput } from './quantity-input';
 export { Separator } from './separator';
 // export { Sheet } from './sheet'; // temporarily disabled for Expo Go (Reanimated v4 incompatibility)
 export { StatusPill } from './status-pill';

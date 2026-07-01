@@ -6,7 +6,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useApiClient } from '../../../../lib/api';
 import { logger } from '../../../../lib/logger';
 import { useJobDetail } from '../../../../lib/hooks/useJobDetail';
-import { DateInput, Input, Text } from '../../../../components/ui';
+import { BackButton, DateInput, Input, Text } from '../../../../components/ui';
 
 const headerActionStyle = {
   alignItems: 'center' as const,
@@ -113,13 +113,14 @@ export default function EditJobScreen() {
       <Stack.Screen
         options={{
           title: 'Edit Job',
+          headerLeft: () => <BackButton to={`/jobs/${id}`} label="Job" />,
           headerRight: () => (
             <Pressable
               onPress={handleSubmit(onSubmit)}
               disabled={isSubmitting}
               style={headerActionStyle}
             >
-              <Text className="text-primary font-semibold text-base text-center">
+              <Text className="text-primary font-semibold text-body text-center">
                 {isSubmitting ? 'Saving…' : 'Save'}
               </Text>
             </Pressable>
@@ -132,7 +133,7 @@ export default function EditJobScreen() {
       >
         <ScrollView contentContainerClassName="px-4 pb-4">
           {/* Insured */}
-          <Text className="text-xs font-semibold text-hint uppercase tracking-widest mt-6 mb-2">
+          <Text className="text-micro font-semibold text-hint uppercase tracking-widest mt-6 mb-2">
             Insured
           </Text>
           <View className="gap-3">
@@ -207,7 +208,7 @@ export default function EditJobScreen() {
           </View>
 
           {/* Dates */}
-          <Text className="text-xs font-semibold text-hint uppercase tracking-widest mt-6 mb-2">
+          <Text className="text-micro font-semibold text-hint uppercase tracking-widest mt-6 mb-2">
             Dates
           </Text>
           <View className="gap-3">
@@ -240,7 +241,7 @@ export default function EditJobScreen() {
           </View>
 
           {/* Insurance */}
-          <Text className="text-xs font-semibold text-hint uppercase tracking-widest mt-6 mb-2">
+          <Text className="text-micro font-semibold text-hint uppercase tracking-widest mt-6 mb-2">
             Insurance
           </Text>
           <View className="gap-3">
@@ -286,7 +287,7 @@ export default function EditJobScreen() {
           </View>
 
           {/* Adjuster */}
-          <Text className="text-xs font-semibold text-hint uppercase tracking-widest mt-6 mb-2">
+          <Text className="text-micro font-semibold text-hint uppercase tracking-widest mt-6 mb-2">
             Adjuster
           </Text>
           <View className="gap-3">

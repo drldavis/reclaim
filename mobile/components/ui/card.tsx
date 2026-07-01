@@ -43,7 +43,7 @@ export function CardHeader({ className, children, ...props }: ViewProps) {
 export function CardTitle({ children, className }: { children: React.ReactNode; className?: string }) {
   const { selected } = useContext(CardContext);
   return (
-    <Text className={`text-h2 font-semibold ${selected ? 'text-card-selected-title' : 'text-foreground'} ${className ?? ''}`}>
+    <Text className={`text-subhead font-semibold ${selected ? 'text-card-selected-title' : 'text-foreground'} ${className ?? ''}`}>
       {children}
     </Text>
   );

@@ -1,13 +1,14 @@
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
-import { ActivityIndicator, Alert, Keyboard, Pressable, ScrollView, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, Keyboard, Pressable, ScrollView, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { SwipeableJobRow } from '../../../../../components/SwipeableJobRow';
 import { useRoomView } from '../../../../../lib/hooks/useRoomView';
 import { useTheme } from '../../../../../lib/theme-context';
 import { ROOM_ITEMS } from '../../../../../lib/catalogItems';
 import { SelectItemSheet } from '../../../../../components/SelectItemSheet';
 import { FAB } from '../../../../../components/ui/fab';
-import { Badge, EmptyState, Separator, Text } from '../../../../../components/ui';
+import { BackButton, Badge, EmptyState, QuantityInput, Separator, Text } from '../../../../../components/ui';
 
 function parseUnit(itemName: string): string | null {
   const match = itemName.match(/ - ([A-Z#]+)$/);
@@ -19,8 +20,8 @@ export default function RoomViewScreen() {
   const jobId = Array.isArray(params.id) ? params.id[0] : params.id;
   const roomId = Array.isArray(params.roomId) ? params.roomId[0] : params.roomId;
   const router = useRouter();
-
   const colors = useTheme();
+
   const {
     roomName,
     items,
@@ -29,7 +30,8 @@ export default function RoomViewScreen() {
     error,
     updateQuantity,
     saveQuantity,
-    confirmSelection,
+    addItem,
+    removeItem,
     deleteRoom,
     isSavingById,
   } = useRoomView(jobId ?? '', roomId ?? '');
@@ -81,6 +83,7 @@ export default function RoomViewScreen() {
       <Stack.Screen
         options={{
           title: roomName ?? 'Room',
+          headerLeft: () => <BackButton to={`/jobs/${jobId}`} label="Job" />,
           headerRight: () => (
             <Pressable onPress={handleDeleteRoom} style={{ paddingHorizontal: 8, paddingVertical: 4 }}>
               <Ionicons name="trash-outline" size={20} color={colors.foreground} />
@@ -102,7 +105,7 @@ export default function RoomViewScreen() {
           </View>
         ) : (
           <View className="px-4 pt-2">
-            <Text className="text-xs font-semibold text-hint uppercase tracking-widest mb-2">
+            <Text className="text-micro font-semibold text-hint uppercase tracking-widest mb-2">
               Line Items
             </Text>
             <View className="bg-card rounded-2xl border border-border overflow-hidden">
@@ -112,40 +115,23 @@ export default function RoomViewScreen() {
                 return (
                   <View key={item.lineItemId}>
                     {index > 0 && <Separator />}
-                    <View className="flex-row items-center px-4 py-3">
-                      <View className="flex-1 flex-row items-center flex-wrap gap-2">
-                        <Text className="text-base text-foreground flex-shrink">{item.itemName}</Text>
-                        {item.isJobLevel && <Badge variant="info">Job</Badge>}
-                      </View>
-                      <View className="flex-row items-center ml-2 gap-1">
-                        {isSaving && <ActivityIndicator size="small" />}
-                        <View
-                          className={`flex-row items-center rounded-xl px-3 py-2 gap-1.5 bg-muted ${
-                            item.isDirty ? 'border border-warning' : ''
-                          }`}
-                        >
-                          <TextInput
-                            style={{
-                              minWidth: 32,
-                              textAlign: 'right',
-                              fontSize: 14,
-                              color: colors.foreground,
-                            }}
+                    <SwipeableJobRow
+                      title={item.itemName}
+                      trailing={
+                        <View className="flex-row items-center gap-1">
+                          {item.isJobLevel && <Badge variant="info">Job</Badge>}
+                          {isSaving && <ActivityIndicator size="small" />}
+                          <QuantityInput
                             value={item.quantity}
                             onChangeText={(val) => updateQuantity(item.lineItemId, val)}
                             onBlur={() => saveQuantity(item.lineItemId)}
-                            placeholder="—"
-                            placeholderTextColor={colors.mutedForeground}
-                            keyboardType="numeric"
-                            autoCapitalize="none"
-                            autoCorrect={false}
+                            isDirty={item.isDirty}
+                            unit={unit}
                           />
-                          {unit && item.quantity.trim() !== '' && (
-                            <Text className="text-sm text-muted-foreground">{unit}</Text>
-                          )}
                         </View>
-                      </View>
-                    </View>
+                      }
+                      onDeletePress={() => removeItem(item.lineItemId)}
+                    />
                   </View>
                 );
               })}
@@ -160,9 +146,11 @@ export default function RoomViewScreen() {
       <SelectItemSheet
         visible={sheetVisible}
         title="Room Items"
-        items={ROOM_ITEMS}
-        selectedItems={selectedItemNames}
-        onConfirm={confirmSelection}
+        items={ROOM_ITEMS.filter(item => !selectedItemNames.includes(item.name))}
+        selectedItems={[]}
+        onConfirm={async (names) => {
+          await Promise.all(names.map((name) => addItem(name)));
+        }}
         onClose={() => setSheetVisible(false)}
       />
     </View>

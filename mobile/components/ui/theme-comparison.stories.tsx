@@ -36,7 +36,7 @@ export const Preview = {
               <CardTitle>Living Room</CardTitle>
             </CardHeader>
             <CardContent>
-              <Text className="text-hint text-sm">3 items selected</Text>
+              <Text className="text-hint text-footnote">3 items selected</Text>
             </CardContent>
           </Card>
           <Card accent>
@@ -44,7 +44,7 @@ export const Preview = {
               <CardTitle>Kitchen</CardTitle>
             </CardHeader>
             <CardContent>
-              <Text className="text-muted-foreground text-sm">Accent bar</Text>
+              <Text className="text-muted-foreground text-footnote">Accent bar</Text>
             </CardContent>
           </Card>
           <Card selected>
@@ -52,7 +52,7 @@ export const Preview = {
               <CardTitle>Bedroom</CardTitle>
             </CardHeader>
             <CardContent>
-              <Text className="text-hint text-sm">Selected state</Text>
+              <Text className="text-hint text-footnote">Selected state</Text>
             </CardContent>
           </Card>
         </View>

@@ -1,8 +1,10 @@
 import { Stack } from 'expo-router';
+import { useTheme } from '../../lib/theme-context';
 
 export default function AppLayout() {
+  const colors = useTheme();
   return (
-    <Stack screenOptions={{ headerShadowVisible: false }}>
+    <Stack screenOptions={{ headerShadowVisible: false, headerTintColor: colors.primary }}>
       <Stack.Screen name="index" options={{ title: 'Jobs', headerBackVisible: false }} />
       <Stack.Screen name="jobs/new" options={{ title: 'New Job' }} />
       <Stack.Screen name="jobs/[id]/index" options={{ title: '', headerBackTitle: 'Jobs' }} />

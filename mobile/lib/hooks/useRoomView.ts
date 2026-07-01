@@ -163,6 +163,8 @@ export function useRoomView(jobId: string, roomId: string) {
     updateQuantity,
     saveQuantity,
     confirmSelection,
+    addItem: addItemMutation.mutateAsync,
+    removeItem: removeItemMutation.mutateAsync,
     deleteRoom: deleteRoomMutation.mutateAsync,
     isDeletingRoom: deleteRoomMutation.isPending,
     isSavingById: savingIds,

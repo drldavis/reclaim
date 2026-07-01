@@ -39,7 +39,7 @@ export const Input = forwardRef<TextInput, InputProps>(function Input(
         </Text>
       ) : null}
       <TextInput
-        className={`border rounded-xl px-3 py-3 text-base text-foreground bg-muted ${
+        className={`border rounded-xl px-3 py-3 text-body text-foreground bg-muted ${
           error
             ? "border-destructive"
             : focused
@@ -61,7 +61,7 @@ export const Input = forwardRef<TextInput, InputProps>(function Input(
         {...props}
       />
       {error ? (
-        <Text className="text-small text-destructive">{error}</Text>
+        <Text className="text-caption text-destructive">{error}</Text>
       ) : null}
     </View>
   );

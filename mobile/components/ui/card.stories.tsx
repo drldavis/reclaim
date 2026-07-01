@@ -50,15 +50,15 @@ export const AllStates: StoryObj = {
     <View className="gap-3">
       <Card>
         <CardHeader><CardTitle>Default</CardTitle></CardHeader>
-        <CardContent><Text className="text-muted-foreground text-sm">No decoration</Text></CardContent>
+        <CardContent><Text className="text-muted-foreground text-footnote">No decoration</Text></CardContent>
       </Card>
       <Card accent>
         <CardHeader><CardTitle>Accent</CardTitle></CardHeader>
-        <CardContent><Text className="text-muted-foreground text-sm">Top amber stripe</Text></CardContent>
+        <CardContent><Text className="text-muted-foreground text-footnote">Top amber stripe</Text></CardContent>
       </Card>
       <Card selected>
         <CardHeader><CardTitle>Selected</CardTitle></CardHeader>
-        <CardContent><Text className="text-muted-foreground text-sm">Left amber stripe + tint</Text></CardContent>
+        <CardContent><Text className="text-muted-foreground text-footnote">Left amber stripe + tint</Text></CardContent>
       </Card>
     </View>
   ),

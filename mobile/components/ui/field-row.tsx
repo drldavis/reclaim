@@ -1,3 +1,4 @@
+import { Ionicons } from '@expo/vector-icons';
 import { TextInput, type TextInputProps, View } from 'react-native';
 import { useTheme } from '../../lib/theme-context';
 import { Text } from './text';
@@ -13,6 +14,8 @@ type Props = {
   saving?: boolean;
   saved?: boolean;
   readOnly?: boolean;
+  locked?: boolean;
+  leading?: React.ReactNode;
 };
 
 export function FieldRow({
@@ -26,20 +29,23 @@ export function FieldRow({
   saving = false,
   saved = false,
   readOnly = false,
+  locked = false,
+  leading,
 }: Props) {
   const theme = useTheme();
 
   return (
     <View className={`flex-row items-center px-4 py-3 ${last ? '' : 'border-b border-border'}`}>
-      <Text className="text-sm text-hint w-28 shrink-0">{label}</Text>
+      {leading && <View className="mr-3">{leading}</View>}
+      <Text className="text-footnote text-hint w-28 shrink-0">{label}</Text>
       {readOnly ? (
-        <Text className={`flex-1 text-base ${value ? 'text-foreground' : 'text-hint'}`}>
+        <Text className={`flex-1 text-body ${value ? 'text-foreground' : 'text-hint'}`}>
           {value || '—'}
         </Text>
       ) : (
         <>
           <TextInput
-            className="flex-1 text-base text-foreground"
+            className="flex-1 text-body text-foreground"
             value={value}
             placeholder={placeholder}
             placeholderTextColor={theme.foregroundHint}
@@ -49,7 +55,7 @@ export function FieldRow({
             autoCorrect={false}
           />
           {saving && (
-            <Text className="text-xs text-hint ml-2 shrink-0">saving…</Text>
+            <Text className="text-micro text-hint ml-2 shrink-0">saving…</Text>
           )}
           {saved && !saving && (
             <View className="ml-2 w-4 h-4 rounded-full bg-success/15 items-center justify-center shrink-0">
@@ -57,6 +63,9 @@ export function FieldRow({
             </View>
           )}
         </>
+      )}
+      {locked && (
+        <Ionicons name="lock-closed-outline" size={14} color={theme.foregroundHint} style={{ marginLeft: 8 }} />
       )}
     </View>
   );

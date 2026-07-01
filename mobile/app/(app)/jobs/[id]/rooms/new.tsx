@@ -7,7 +7,7 @@ import { CATALOG_ITEMS, ROOM_ITEMS } from '../../../../../lib/catalogItems';
 import { useApiClient } from '../../../../../lib/api';
 import { logger } from '../../../../../lib/logger';
 import { Ionicons } from '@expo/vector-icons';
-import { Button, Text } from '../../../../../components/ui';
+import { BackButton, Button, Text } from '../../../../../components/ui';
 import { useTheme } from '../../../../../lib/theme-context';
 
 type LineItem = { name: string; quantity: string };
@@ -80,7 +80,7 @@ export default function AddRoomScreen() {
 
   return (
     <View className="flex-1 bg-background">
-      <Stack.Screen options={{ title: 'Add Room' }} />
+      <Stack.Screen options={{ title: 'Add Room', headerLeft: () => <BackButton to={`/jobs/${jobId}`} label="Job" /> }} />
 
       <ScrollView
         className="flex-1 px-4 pt-4"
@@ -91,7 +91,7 @@ export default function AddRoomScreen() {
         <Text className="text-micro text-hint uppercase tracking-wider mb-2">Room</Text>
         <View className="bg-card border border-border rounded-2xl overflow-hidden mb-6">
           <View className="flex-row items-center px-4 py-3">
-            <Text className="text-base text-muted-foreground w-16">Name</Text>
+            <Text className="text-body text-muted-foreground w-16">Name</Text>
             <TextInput
               style={{ flex: 1, fontSize: 16, color: t.foreground }}
               placeholder="e.g. Kitchen, Master Bath"
@@ -111,7 +111,7 @@ export default function AddRoomScreen() {
               key={item.name}
               className={`flex-row items-center px-4 py-3 ${index < items.length - 1 ? 'border-b border-border' : ''}`}
             >
-              <Text className="flex-1 text-base text-foreground mr-3">{item.name}</Text>
+              <Text className="flex-1 text-body text-foreground mr-3">{item.name}</Text>
               <TextInput
                 style={{
                   backgroundColor: t.muted,
@@ -176,7 +176,7 @@ export default function AddRoomScreen() {
           className="flex-1 items-center justify-center py-3 rounded-xl"
           style={{ backgroundColor: t.muted }}
         >
-          <Text className="text-base text-foreground font-semibold">Cancel</Text>
+          <Text className="text-body text-foreground font-semibold">Cancel</Text>
         </TouchableOpacity>
         <Button className="flex-[2]" loading={saving} onPress={onConfirm}>
           Create Room

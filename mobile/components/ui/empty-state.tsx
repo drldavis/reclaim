@@ -18,9 +18,9 @@ export function EmptyState({ icon, title, subtitle, action, className }: EmptySt
   return (
     <View className={`flex-1 items-center justify-center gap-3 px-8 ${className ?? ''}`}>
       {icon ? <View className="mb-2">{icon}</View> : null}
-      <Text className="text-h1 font-semibold text-foreground text-center">{title}</Text>
+      <Text className="text-title font-semibold text-foreground text-center">{title}</Text>
       {subtitle ? (
-        <Text className="text-base text-muted-foreground text-center">{subtitle}</Text>
+        <Text className="text-body text-muted-foreground text-center">{subtitle}</Text>
       ) : null}
       {action ? (
         <View className="mt-2 w-full">
