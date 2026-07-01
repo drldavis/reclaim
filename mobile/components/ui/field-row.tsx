@@ -1,5 +1,6 @@
-import { Ionicons } from '@expo/vector-icons';
+import type { ReactNode } from 'react';
 import { TextInput, type TextInputProps, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../../lib/theme-context';
 import { Text } from './text';
 
@@ -15,7 +16,7 @@ type Props = {
   saved?: boolean;
   readOnly?: boolean;
   locked?: boolean;
-  leading?: React.ReactNode;
+  leading?: ReactNode;
 };
 
 export function FieldRow({
@@ -36,12 +37,17 @@ export function FieldRow({
 
   return (
     <View className={`flex-row items-center px-4 py-3 ${last ? '' : 'border-b border-border'}`}>
-      {leading && <View className="mr-3">{leading}</View>}
+      {leading && <View className="mr-3 shrink-0">{leading}</View>}
       <Text className="text-footnote text-hint w-28 shrink-0">{label}</Text>
       {readOnly ? (
-        <Text className={`flex-1 text-body ${value ? 'text-foreground' : 'text-hint'}`}>
-          {value || '—'}
-        </Text>
+        <>
+          <Text className={`flex-1 text-body ${value ? 'text-foreground' : 'text-hint'}`}>
+            {value || '—'}
+          </Text>
+          {locked && (
+            <Ionicons name="lock-closed" size={14} color={theme.foregroundHint} />
+          )}
+        </>
       ) : (
         <>
           <TextInput
@@ -63,9 +69,6 @@ export function FieldRow({
             </View>
           )}
         </>
-      )}
-      {locked && (
-        <Ionicons name="lock-closed-outline" size={14} color={theme.foregroundHint} style={{ marginLeft: 8 }} />
       )}
     </View>
   );
