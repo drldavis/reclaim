@@ -168,6 +168,22 @@ List endpoints use offset-based pagination (`limit`, `offset` query params).
 | `PATCH` | `/line-items/{id}` | Update quantities (shallow JSONB merge) |
 | `DELETE` | `/line-items/{id}` | Delete a line item |
 
+### PDF Generation
+`[TBD: exact endpoint shape, trigger, and delivery mechanism]`
+
+| Method | Path | Description |
+|--------|------|-------------|
+| `POST` | `/jobs/{id}/pdf` | Render a submission packet PDF for the job via Gotenberg and store it in R2 |
+| `GET` | `/jobs/{id}/pdf` | Return a presigned URL to the job's most recently generated PDF |
+
+**Layout — new design, not a replica of the paper Demo Sheet.** The paper form was optimized for handwriting under time pressure (dense grid, abbreviations); none of those constraints apply to a generated document, and line items carry no pricing (`item_name` + quantities only), so this PDF is scope/quantity backup documentation, not a priced claim form — there's no regulatory or contractual format insurers require here. The primary user is the field tech/company, not the adjuster, so the layout optimizes for readability:
+
+1. **Job header block** — insured name, property address, claim #, policy #, insurance company, adjuster name/phone, date of loss
+2. **One section per room** — room name heading + a clean item/quantity table
+3. **Job-Level section** — non-room items (PPE, haul debris, etc.) in their own table at the end
+
+Organizing by room also mirrors how Xactimate/Symbility estimates are structured, which makes cross-referencing easier for the adjuster even though they're not the target user.
+
 ---
 
 ## 5. Key Flows
@@ -360,7 +376,6 @@ golang-migrate. Migrations live in `db/migrations/` as numbered SQL files (`0000
 
 These are intentionally excluded from this spec and should not influence MVP implementation decisions:
 
-- PDF generation / submission packets
 - Photo capture
 - Task sign-off
 - Role-based access control
