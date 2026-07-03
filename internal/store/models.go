@@ -35,12 +35,12 @@ type Job struct {
 }
 
 type LineItem struct {
-	ID         pgtype.UUID        `json:"id"`
-	JobID      pgtype.UUID        `json:"job_id"`
-	ItemName   string             `json:"item_name"`
-	Quantities json.RawMessage    `json:"quantities"`
-	CreatedAt  pgtype.Timestamptz `json:"created_at"`
-	UpdatedAt  pgtype.Timestamptz `json:"updated_at"`
+	ID        pgtype.UUID        `json:"id"`
+	JobID     pgtype.UUID        `json:"job_id"`
+	ItemName  string             `json:"item_name"`
+	CreatedAt pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt pgtype.Timestamptz `json:"updated_at"`
+	ItemData  json.RawMessage    `json:"item_data"`
 }
 
 type Tenant struct {

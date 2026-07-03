@@ -43,8 +43,10 @@ func TestTenantIsolation(t *testing.T) {
 		"property_address":   "1 Private Lane",
 	})
 	lineItemID := mustCreate(t, http.MethodPost, "/api/v1/jobs/"+jobID+"/line-items", map[string]interface{}{
-		"item_name":  "Tear Out Drywall - SF",
-		"quantities": map[string]string{"room-1": "50 SF"},
+		"item_name": "Tear Out Drywall - SF",
+		"item_data": map[string]interface{}{
+			"room-1": map[string]interface{}{"count": "50 SF", "booleans": map[string]interface{}{}, "selections": map[string]interface{}{}},
+		},
 	})
 
 	// --- Tenant B cannot see tenant A's jobs in the list ---
@@ -80,7 +82,9 @@ func TestTenantIsolation(t *testing.T) {
 		{http.MethodPatch, "/api/v1/jobs/" + jobID, map[string]interface{}{"insured_first_name": "Hacker"}},
 		{http.MethodDelete, "/api/v1/jobs/" + jobID, nil},
 		{http.MethodPost, "/api/v1/jobs/" + jobID + "/line-items", map[string]interface{}{"item_name": "Stolen Item"}},
-		{http.MethodPatch, "/api/v1/line-items/" + lineItemID, map[string]string{"room-1": "999 SF"}},
+		{http.MethodPatch, "/api/v1/line-items/" + lineItemID, map[string]interface{}{
+			"room-1": map[string]interface{}{"count": "999 SF", "booleans": map[string]interface{}{}, "selections": map[string]interface{}{}},
+		}},
 		{http.MethodDelete, "/api/v1/line-items/" + lineItemID, nil},
 	}
 	for _, tc := range crossTenantCases {
@@ -110,7 +114,8 @@ func TestTenantIsolation(t *testing.T) {
 		var items []map[string]interface{}
 		readJSON(t, resp, &items)
 		require.Len(t, items, 1)
-		assert.Equal(t, "50 SF", items[0]["quantities"].(map[string]interface{})["room-1"])
+		room1 := items[0]["item_data"].(map[string]interface{})["room-1"].(map[string]interface{})
+		assert.Equal(t, "50 SF", room1["count"])
 	})
 }
 

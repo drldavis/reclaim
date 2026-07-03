@@ -44,3 +44,6 @@ yarn-error.*
 # release script archive/export output
 /build
 
+
+# screenshot verification output (ephemeral)
+/screenshots

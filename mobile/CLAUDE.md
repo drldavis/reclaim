@@ -49,7 +49,7 @@ The `QueryClient`'s `QueryCache`/`MutationCache` `onError` handlers specifically
 ### State management
 
 - **Server state**: TanStack Query exclusively, via hooks in `lib/hooks/`. Query keys follow `['jobs']`, `['job', id]`, `['job', id, 'line-items']` — invalidate the narrowest key that covers what changed.
-- **UI state**: local component state / `useRef` (e.g. dirty-tracking in `useRoomView`). There is no global UI-state store — don't assume `lib/store.ts` exists.
+- **UI state**: local component state / `useRef` (e.g. the draft value in `LineItemSheet`). There is no global UI-state store — don't assume `lib/store.ts` exists.
 - **Forms**: React Hook Form on create/edit screens.
 - **Auth**: Clerk (`@clerk/clerk-expo`), token injected per-request — never read Clerk state directly in a hook when `useApiClient()` already handles it.
 
@@ -59,17 +59,17 @@ The `QueryClient`'s `QueryCache`/`MutationCache` `onError` handlers specifically
 
 ### Data hooks (`lib/hooks/`)
 
-Notable non-trivial one: `useRoomView(jobId, roomId)` — combines the line-items query and job-detail query, tracks local quantity edits and a dirty set so only changed line items are PATCHed, and exposes separate mutations for save/add-item/remove-item/delete-room. Use this as the reference pattern for any other screen that needs optimistic, partially-dirty local edits over a list.
+Notable non-trivial one: `useRoomView(jobId, roomId)` — combines the line-items query and job-detail query and exposes mutations for save-value/add-item/remove-item/delete-room. Line item values (`LineItemValue`: count + booleans + selections) are edited as a draft inside `LineItemSheet` and PATCHed whole on Done — there is no dirty-tracking in the hook. The job detail screen reuses this hook with the `"job"` sentinel as the room ID for job-level items.
 
 ### Catalog (`lib/catalogItems.ts`)
 
-83 hardcoded items, no backend catalog endpoint in MVP. Items are split by `isJobLevel`: items 1–77 are room-scoped, 78–83 are job-level (stored server-side under the `"job"` sentinel key in the line-items quantity map — see repo-root CLAUDE.md). `ROOM_ITEMS`/`JOB_ITEMS` are pre-filtered exports; prefer those over filtering the raw array again.
+84 hardcoded items transcribed from the paper demo sheet (`docs/images/demo_sheet.png`), no backend catalog endpoint in MVP. Each `CatalogItem` carries display metadata consumed by `LineItemSheet`: `unit` (SF/LF/HR), `booleans` (checkbox names — every item includes `After Hours`), `selections` (pick-one groups as `string[][]`), and `unitBySelection` for the one item whose unit depends on the selected choice. Items are split by `isJobLevel` (job-level values are stored server-side under the `"job"` sentinel key in `item_data` — see repo-root CLAUDE.md). `ROOM_ITEMS`/`JOB_ITEMS` are pre-filtered exports; prefer those over filtering the raw array again, and use `findCatalogItem`/`unitForValue` for lookups.
 
 ### Design system (`components/ui/`)
 
-All primitives are re-exported from `components/ui/index.ts` — import from there, not from individual files. Current set: `Badge`, `Button`, `Card`/`CardContent`/`CardHeader`/`CardTitle`, `Checkbox`, `DateInput`, `EmptyState`, `FAB`, `FieldRow`, `Input`, `ListItem`, `Separator`, `StatusPill`, `Text`. `Sheet` exists but is commented out of the index — Reanimated v4 is incompatible with it under Expo Go, so don't re-enable it without checking that constraint first.
+All primitives are re-exported from `components/ui/index.ts` — import from there, not from individual files. Current set: `Badge`, `Button`, `Card`/`CardContent`/`CardHeader`/`CardTitle`, `Checkbox`, `DateInput`, `EmptyState`, `FAB`, `FieldRow`, `Input`, `ListItem`, `QuantityInput`, `Radio`, `Separator`, `StatusPill`, `Text`. `Sheet` exists but is commented out of the index — Reanimated v4 is incompatible with it under Expo Go, so don't re-enable it without checking that constraint first.
 
-Feature-level (non-`ui/`) components like `SelectItemSheet` and `SwipeableJobRow` live directly under `components/`.
+Feature-level (non-`ui/`) components like `SelectItemSheet` and `LineItemSheet` live directly under `components/`.
 
 Styling is NativeWind/Tailwind (`tailwind.config.js`, `global.css`); use the `cn()` helper from `lib/cn.ts` rather than string-concatenating class names, since it registers the project's custom color tokens for correct conflict resolution. Color tokens themselves are defined once in `lib/colors.ts` and consumed via `useTheme()` (`lib/theme-context.tsx`) or directly through Tailwind classes — `lib/theme.md` documents the palette and usage rules (e.g. amber is the only brand accent, used for at most one element per screen).
 

@@ -31,13 +31,16 @@ Each cleanup company is an isolated tenant. Company A cannot access Company B's 
 - Field techs select pre-defined demolition items per room via an item picker
 - Item quantities are entered inline per room and can be edited at any time from the Room view
 
+### 3. PDF Generation
+- A field tech can generate a PDF submission packet for a job, summarizing job details and line items by room
+- Rendered server-side (Gotenberg) and stored for later retrieval `[TBD: trigger, layout, delivery — see tech_spec.md]`
+
 ---
 
 ## Out of Scope for MVP
 
 - Role-based access control
 - Web application
-- PDF generation / submission packet delivery (deferred post-MVP)
 - Regulatory compliance / data retention policies
 - Custom form builder
 

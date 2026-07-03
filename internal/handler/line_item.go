@@ -34,21 +34,21 @@ func (h *LineItemHandler) Create(c echo.Context) error {
 	jobID := c.Param("id")
 
 	var body struct {
-		ItemName   string          `json:"item_name"`
-		Quantities json.RawMessage `json:"quantities"`
+		ItemName string          `json:"item_name"`
+		ItemData json.RawMessage `json:"item_data"`
 	}
 	if err := c.Bind(&body); err != nil {
 		return echo.NewHTTPError(http.StatusBadRequest, err.Error())
 	}
 
-	item, err := h.svc.CreateLineItem(c.Request().Context(), jobID, tenantID, body.ItemName, body.Quantities)
+	item, err := h.svc.CreateLineItem(c.Request().Context(), jobID, tenantID, body.ItemName, body.ItemData)
 	if err != nil {
 		return mapServiceError(c, err)
 	}
 	return c.JSON(http.StatusCreated, item)
 }
 
-func (h *LineItemHandler) UpdateQuantities(c echo.Context) error {
+func (h *LineItemHandler) UpdateValues(c echo.Context) error {
 	tenantID, _ := middleware.TenantIDFromCtx(c)
 	lineItemID := c.Param("id")
 
@@ -60,7 +60,7 @@ func (h *LineItemHandler) UpdateQuantities(c echo.Context) error {
 		return echo.NewHTTPError(http.StatusBadRequest, "invalid JSON")
 	}
 
-	item, err := h.svc.UpdateLineItemQuantities(c.Request().Context(), lineItemID, tenantID, json.RawMessage(raw))
+	item, err := h.svc.UpdateLineItemValues(c.Request().Context(), lineItemID, tenantID, json.RawMessage(raw))
 	if err != nil {
 		return mapServiceError(c, err)
 	}

@@ -17,9 +17,9 @@ export function FAB({ onPress, label, className }: FABProps) {
           label ? 'px-5 py-3.5' : 'w-14 h-14'
         }`}
       >
-        <Text className="text-primary-foreground font-bold text-xl leading-none">+</Text>
+        <Text className="text-primary-foreground font-bold text-title leading-none">+</Text>
         {label ? (
-          <Text className="text-primary-foreground font-semibold text-base">{label}</Text>
+          <Text className="text-primary-foreground font-semibold text-body">{label}</Text>
         ) : null}
       </TouchableOpacity>
     </View>

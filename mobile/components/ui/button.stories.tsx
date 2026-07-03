@@ -49,7 +49,7 @@ export const AllVariants: Story = {
         ] as [string, React.ReactNode][]
       ).map(([label, btn]) => (
         <View key={label} className="flex-row items-center gap-3">
-          <Text className="text-muted-foreground w-24 text-right text-sm">{label}</Text>
+          <Text className="text-muted-foreground w-24 text-right text-footnote">{label}</Text>
           <View className="flex-1">{btn}</View>
         </View>
       ))}

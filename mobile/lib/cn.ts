@@ -27,7 +27,7 @@ const twMerge = extendTailwindMerge({
         },
       ],
       'font-size': [
-        { text: ['display', 'h1', 'h2', 'h3', 'small', 'micro', 'mono'] },
+        { text: ['display', 'title', 'subhead', 'body', 'callout', 'footnote', 'caption', 'micro'] },
       ],
       'bg-color': [
         {

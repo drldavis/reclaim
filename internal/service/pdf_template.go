@@ -5,12 +5,23 @@ import (
 	"encoding/json"
 	"fmt"
 	"html/template"
+	"sort"
+	"strings"
 
 	"github.com/drldavis/reclaim/internal/store"
 )
 
-// jobLevelKey is the sentinel key in line_items.quantities for items not tied to a room.
+// jobLevelKey is the sentinel key in line_items.item_data for items not tied to a room.
 const jobLevelKey = "job"
+
+// lineItemValue mirrors the mobile app's LineItemValue shape stored per room key
+// in the item_data JSONB: a count, named boolean flags, and pick-one selections.
+// The API treats item_data as opaque, so this is the one server-side reader.
+type lineItemValue struct {
+	Count      string            `json:"count"`
+	Booleans   map[string]bool   `json:"booleans"`
+	Selections map[string]string `json:"selections"`
+}
 
 type pdfRoom struct {
 	Name  string
@@ -18,8 +29,8 @@ type pdfRoom struct {
 }
 
 type pdfItem struct {
-	Name     string
-	Quantity string
+	Name  string
+	Value string
 }
 
 type pdfData struct {
@@ -54,7 +65,7 @@ var pdfTemplate = template.Must(template.New("pdf").Parse(`<!DOCTYPE html>
   h2 { font-size: 14px; border-bottom: 2px solid #1a1a1a; padding-bottom: 4px; margin: 20px 0 8px; }
   table { width: 100%; border-collapse: collapse; }
   td { padding: 5px 8px; border-bottom: 1px solid #eee; vertical-align: top; }
-  td.qty { text-align: right; white-space: nowrap; width: 110px; }
+  td.val { text-align: right; white-space: nowrap; width: 200px; }
   tr { break-inside: avoid; }
   .section { break-inside: avoid; }
   .empty { color: #999; font-style: italic; padding: 4px 8px; }
@@ -81,7 +92,7 @@ var pdfTemplate = template.Must(template.New("pdf").Parse(`<!DOCTYPE html>
     <h2>{{.Name}}</h2>
     {{if .Items}}
     <table>
-      {{range .Items}}<tr><td>{{.Name}}</td><td class="qty">{{.Quantity}}</td></tr>{{end}}
+      {{range .Items}}<tr><td>{{.Name}}</td><td class="val">{{.Value}}</td></tr>{{end}}
     </table>
     {{else}}<div class="empty">No items recorded</div>{{end}}
   </div>
@@ -91,7 +102,7 @@ var pdfTemplate = template.Must(template.New("pdf").Parse(`<!DOCTYPE html>
   <div class="section">
     <h2>Job-Level Items</h2>
     <table>
-      {{range .JobItems}}<tr><td>{{.Name}}</td><td class="qty">{{.Quantity}}</td></tr>{{end}}
+      {{range .JobItems}}<tr><td>{{.Name}}</td><td class="val">{{.Value}}</td></tr>{{end}}
     </table>
   </div>
   {{end}}
@@ -100,6 +111,32 @@ var pdfTemplate = template.Must(template.New("pdf").Parse(`<!DOCTYPE html>
 </body>
 </html>
 `))
+
+// formatItemValue flattens a rich line-item value into one display string:
+// count first, then selected choices, then checked flags — e.g. "24 · Carpet · After Hours".
+// Units are not stored server-side (they live in the mobile catalog), so counts
+// render bare unless the unit is embedded in the item name itself.
+func formatItemValue(v lineItemValue) string {
+	var parts []string
+	if v.Count != "" {
+		parts = append(parts, v.Count)
+	}
+	// Map iteration order is random; sort keys so regenerated PDFs are stable.
+	for _, group := range sortedKeys(v.Selections) {
+		if choice := v.Selections[group]; choice != "" {
+			parts = append(parts, choice)
+		}
+	}
+	for _, name := range sortedKeys(v.Booleans) {
+		if v.Booleans[name] {
+			parts = append(parts, name)
+		}
+	}
+	if len(parts) == 0 {
+		return "—"
+	}
+	return strings.Join(parts, " · ")
+}
 
 func buildPDFData(job *store.Job, items []*store.LineItem, generatedAt string) (*pdfData, error) {
 	var rooms []struct {
@@ -110,18 +147,18 @@ func buildPDFData(job *store.Job, items []*store.LineItem, generatedAt string) (
 		return nil, fmt.Errorf("unmarshal rooms: %w", err)
 	}
 
-	// item name -> quantities map, preserving the catalog order items were stored in
+	// item name -> per-room values, preserving the order items were stored in
 	type parsedItem struct {
-		name       string
-		quantities map[string]string
+		name   string
+		values map[string]lineItemValue
 	}
 	parsed := make([]parsedItem, 0, len(items))
 	for _, it := range items {
-		var q map[string]string
-		if err := json.Unmarshal(it.Quantities, &q); err != nil {
-			return nil, fmt.Errorf("unmarshal quantities for %q: %w", it.ItemName, err)
+		var v map[string]lineItemValue
+		if err := json.Unmarshal(it.ItemData, &v); err != nil {
+			return nil, fmt.Errorf("unmarshal item_data for %q: %w", it.ItemName, err)
 		}
-		parsed = append(parsed, parsedItem{name: it.ItemName, quantities: q})
+		parsed = append(parsed, parsedItem{name: it.ItemName, values: v})
 	}
 
 	data := &pdfData{
@@ -144,15 +181,15 @@ func buildPDFData(job *store.Job, items []*store.LineItem, generatedAt string) (
 	for _, room := range rooms {
 		r := pdfRoom{Name: room.Name}
 		for _, it := range parsed {
-			if qty, ok := it.quantities[room.ID]; ok {
-				r.Items = append(r.Items, pdfItem{Name: it.name, Quantity: qty})
+			if v, ok := it.values[room.ID]; ok {
+				r.Items = append(r.Items, pdfItem{Name: it.name, Value: formatItemValue(v)})
 			}
 		}
 		data.Rooms = append(data.Rooms, r)
 	}
 	for _, it := range parsed {
-		if qty, ok := it.quantities[jobLevelKey]; ok {
-			data.JobItems = append(data.JobItems, pdfItem{Name: it.name, Quantity: qty})
+		if v, ok := it.values[jobLevelKey]; ok {
+			data.JobItems = append(data.JobItems, pdfItem{Name: it.name, Value: formatItemValue(v)})
 		}
 	}
 	return data, nil
@@ -168,6 +205,15 @@ func renderPDFHTML(job *store.Job, items []*store.LineItem, generatedAt string) 
 		return "", fmt.Errorf("execute pdf template: %w", err)
 	}
 	return buf.String(), nil
+}
+
+func sortedKeys[V any](m map[string]V) []string {
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	return keys
 }
 
 func joinNonEmpty(a, b string) string {

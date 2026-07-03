@@ -1,28 +1,48 @@
-import { File, Paths } from 'expo-file-system';
-import { Stack, useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
-import * as Sharing from 'expo-sharing';
-import { useCallback, useEffect, useLayoutEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, ScrollView, View } from 'react-native';
-import { Button, FieldRow, Separator, StatusPill, Text } from '../../../../components/ui';
-import { STATUS_CONFIG, type Status } from '../../../../components/ui/status-pill';
-import { SelectItemSheet } from '../../../../components/SelectItemSheet';
-import { useApiClient } from '../../../../lib/api';
-import { JOB_ITEMS } from '../../../../lib/catalogItems';
-import { useGenerateJobPdf, type JobPdf } from '../../../../lib/hooks/useGenerateJobPdf';
-import { useJobDetail } from '../../../../lib/hooks/useJobDetail';
-import { useJobLineItemSummary } from '../../../../lib/hooks/useJobLineItemSummary';
-import { useRoomView } from '../../../../lib/hooks/useRoomView';
-import { useUpdateJob } from '../../../../lib/hooks/useUpdateJob';
-import { logger } from '../../../../lib/logger';
+import { File, Paths } from "expo-file-system";
+import {
+  Stack,
+  useLocalSearchParams,
+  useNavigation,
+  useRouter,
+} from "expo-router";
+import * as Sharing from "expo-sharing";
+import { useCallback, useEffect, useLayoutEffect, useState } from "react";
+import { ActivityIndicator, Alert, Keyboard, Pressable, ScrollView, View } from "react-native";
+import {
+  BackButton,
+  Button,
+  FieldRow,
+  ListItem,
+  Separator,
+  StatusPill,
+  Text,
+} from "../../../../components/ui";
+import {
+  STATUS_CONFIG,
+  type Status,
+} from "../../../../components/ui/status-pill";
+import { SelectItemSheet } from "../../../../components/SelectItemSheet";
+import { LineItemSheet } from "../../../../components/LineItemSheet";
+import { useApiClient } from "../../../../lib/api";
+import {
+  JOB_ITEMS,
+  findCatalogItem,
+  unitForValue,
+} from "../../../../lib/catalogItems";
+import { useGenerateJobPdf, type JobPdf } from "../../../../lib/hooks/useGenerateJobPdf";
+import { useJobDetail } from "../../../../lib/hooks/useJobDetail";
+import { useJobLineItemSummary } from "../../../../lib/hooks/useJobLineItemSummary";
+import { useRoomView, type RoomViewItem } from "../../../../lib/hooks/useRoomView";
+import { useUpdateJob } from "../../../../lib/hooks/useUpdateJob";
+import { logger } from "../../../../lib/logger";
 
 const headerActionStyle = {
-  alignItems: 'center' as const,
-  justifyContent: 'center' as const,
+  alignItems: "center" as const,
+  justifyContent: "center" as const,
   minWidth: 80,
   paddingHorizontal: 8,
   paddingVertical: 4,
 };
-
 
 type FieldValues = {
   insured_first_name: string;
@@ -41,8 +61,17 @@ export default function JobDetailScreen() {
   const router = useRouter();
   const navigation = useNavigation();
   const { job, isLoading: jobLoading, error } = useJobDetail(id);
-  const { itemSelectedByRoom, jobLevelItems, isLoading: summaryLoading } = useJobLineItemSummary(id);
-  const { selectedItemNames: selectedJobItemNames, confirmSelection: confirmJobItemSelection } = useRoomView(id, 'job');
+  const {
+    itemSelectedByRoom,
+    isLoading: summaryLoading,
+  } = useJobLineItemSummary(id);
+  const {
+    selectedItemNames: selectedJobItemNames,
+    items: jobLevelItems,
+    saveValue: saveJobItemValue,
+    addItem: addJobItem,
+    removeItem: removeJobItem,
+  } = useRoomView(id, "job");
   const updateJob = useUpdateJob(id);
   const api = useApiClient();
   const generatePdf = useGenerateJobPdf(id);
@@ -50,34 +79,35 @@ export default function JobDetailScreen() {
 
   const [statusOpen, setStatusOpen] = useState(false);
   const [jobItemsSheetVisible, setJobItemsSheetVisible] = useState(false);
+  const [jobItemSheetItem, setJobItemSheetItem] = useState<RoomViewItem | null>(null);
   const [pendingStatus, setPendingStatus] = useState<Status | null>(null);
   const [isEditing, setIsEditing] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
 
   const [fieldValues, setFieldValues] = useState<FieldValues>({
-    insured_first_name: '',
-    insured_last_name: '',
-    insured_phone: '',
-    property_address: '',
-    date_of_loss: '',
-    insurance_company: '',
-    claim_number: '',
-    adjuster_name: '',
-    adjuster_phone: '',
+    insured_first_name: "",
+    insured_last_name: "",
+    insured_phone: "",
+    property_address: "",
+    date_of_loss: "",
+    insurance_company: "",
+    claim_number: "",
+    adjuster_name: "",
+    adjuster_phone: "",
   });
 
   useEffect(() => {
     if (job) {
       setFieldValues({
-        insured_first_name: job.insured_first_name ?? '',
-        insured_last_name: job.insured_last_name ?? '',
-        insured_phone: job.insured_phone ?? '',
-        property_address: job.property_address ?? '',
-        date_of_loss: job.date_of_loss ?? '',
-        insurance_company: job.insurance_company ?? '',
-        claim_number: job.claim_number ?? '',
-        adjuster_name: job.adjuster_name ?? '',
-        adjuster_phone: job.adjuster_phone ?? '',
+        insured_first_name: job.insured_first_name ?? "",
+        insured_last_name: job.insured_last_name ?? "",
+        insured_phone: job.insured_phone ?? "",
+        property_address: job.property_address ?? "",
+        date_of_loss: job.date_of_loss ?? "",
+        insurance_company: job.insurance_company ?? "",
+        claim_number: job.claim_number ?? "",
+        adjuster_name: job.adjuster_name ?? "",
+        adjuster_phone: job.adjuster_phone ?? "",
       });
     }
   }, [job?.id]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -88,21 +118,21 @@ export default function JobDetailScreen() {
   }, [job?.status]);
 
   function handleFieldChange(field: keyof FieldValues, value: string) {
-    setFieldValues(prev => ({ ...prev, [field]: value }));
+    setFieldValues((prev) => ({ ...prev, [field]: value }));
   }
 
   const handleCancel = useCallback(() => {
     if (job) {
       setFieldValues({
-        insured_first_name: job.insured_first_name ?? '',
-        insured_last_name: job.insured_last_name ?? '',
-        insured_phone: job.insured_phone ?? '',
-        property_address: job.property_address ?? '',
-        date_of_loss: job.date_of_loss ?? '',
-        insurance_company: job.insurance_company ?? '',
-        claim_number: job.claim_number ?? '',
-        adjuster_name: job.adjuster_name ?? '',
-        adjuster_phone: job.adjuster_phone ?? '',
+        insured_first_name: job.insured_first_name ?? "",
+        insured_last_name: job.insured_last_name ?? "",
+        insured_phone: job.insured_phone ?? "",
+        property_address: job.property_address ?? "",
+        date_of_loss: job.date_of_loss ?? "",
+        insurance_company: job.insurance_company ?? "",
+        claim_number: job.claim_number ?? "",
+        adjuster_name: job.adjuster_name ?? "",
+        adjuster_phone: job.adjuster_phone ?? "",
       });
     }
     setIsEditing(false);
@@ -138,22 +168,39 @@ export default function JobDetailScreen() {
   useLayoutEffect(() => {
     navigation.setOptions({
       gestureEnabled: !isEditing,
-      headerLeft: isEditing ? () => (
-        <Pressable onPress={handleCancel} style={headerActionStyle}>
-          <Text className="text-base text-primary text-center">Cancel</Text>
-        </Pressable>
-      ) : undefined,
-      headerRight: isEditing ? () => (
-        <Pressable onPress={handleSave} disabled={isSaving} style={headerActionStyle}>
-          <Text className={`text-base font-semibold text-center ${isSaving ? 'text-hint' : 'text-primary'}`}>
-            {isSaving ? 'Saving…' : 'Save'}
-          </Text>
-        </Pressable>
-      ) : () => (
-        <Pressable onPress={() => setIsEditing(true)} style={headerActionStyle}>
-          <Text className="text-base text-primary text-center">Edit</Text>
-        </Pressable>
-      ),
+      ...(isEditing
+        ? {
+            headerLeft: () => (
+              <Pressable onPress={handleCancel} style={headerActionStyle}>
+                <Text className="text-body text-primary text-center">Cancel</Text>
+              </Pressable>
+            ),
+          }
+        : {
+            headerLeft: () => <BackButton to="/" label="Jobs" />,
+          }),
+      headerRight: isEditing
+        ? () => (
+            <Pressable
+              onPress={handleSave}
+              disabled={isSaving}
+              style={headerActionStyle}
+            >
+              <Text
+                className={`text-body font-semibold text-center ${isSaving ? "text-hint" : "text-primary"}`}
+              >
+                {isSaving ? "Saving…" : "Save"}
+              </Text>
+            </Pressable>
+          )
+        : () => (
+            <Pressable
+              onPress={() => setIsEditing(true)}
+              style={headerActionStyle}
+            >
+              <Text className="text-body text-primary text-center">Edit</Text>
+            </Pressable>
+          ),
     });
   }, [navigation, isEditing, isSaving, handleCancel, handleSave]);
 
@@ -165,16 +212,16 @@ export default function JobDetailScreen() {
       const file = new File(Paths.cache, `demo-sheet-${id}.pdf`);
       if (file.exists) file.delete();
       await File.downloadFileAsync(url, file);
-      await Sharing.shareAsync(file.uri, { mimeType: 'application/pdf', UTI: 'com.adobe.pdf' });
+      await Sharing.shareAsync(file.uri, { mimeType: "application/pdf", UTI: "com.adobe.pdf" });
     } catch (err) {
-      logger.error('failed to share pdf', err);
-      Alert.alert('Error', err instanceof Error ? err.message : 'Failed to share PDF.');
+      logger.error("failed to share pdf", err);
+      Alert.alert("Error", err instanceof Error ? err.message : "Failed to share PDF.");
     } finally {
       setIsSharingPdf(false);
     }
   }
 
-  const displayStatus = pendingStatus ?? job?.status ?? 'active';
+  const displayStatus = pendingStatus ?? job?.status ?? "active";
   const roomCount = job?.rooms.length ?? 0;
   const hasPdf = !!job?.pdf_generated_at;
 
@@ -190,52 +237,64 @@ export default function JobDetailScreen() {
         />
       )}
 
-      {(jobLoading || summaryLoading) ? (
+      {jobLoading || summaryLoading ? (
         <View className="flex-1 items-center justify-center">
           <ActivityIndicator size="large" />
         </View>
-      ) : (error || !job) ? (
+      ) : error || !job ? (
         <View className="flex-1 items-center justify-center">
-          <Text className="text-base text-muted-foreground">
-            {error?.message ?? 'Job not found.'}
+          <Text className="text-body text-muted-foreground">
+            {error?.message ?? "Job not found."}
           </Text>
         </View>
       ) : (
         <>
           {/* Name + status row */}
           <View className="px-4 pt-5 flex-row items-start justify-between gap-3">
-            <Text className="text-3xl font-bold text-foreground flex-1">
-              {[job.insured_first_name, job.insured_last_name].filter(Boolean).join(' ') || '(No name)'}
+            <Text className="text-display font-bold text-foreground flex-1">
+              {[job.insured_first_name, job.insured_last_name]
+                .filter(Boolean)
+                .join(" ") || "(No name)"}
             </Text>
 
             {/* Status pill + dropdown — z-50 so dropdown floats above scroll content */}
             <View className="z-50 mt-1">
-              <Pressable onPress={() => setStatusOpen(o => !o)}>
-                <StatusPill status={displayStatus} chevron={statusOpen ? 'up' : 'down'} />
+              <Pressable onPress={() => setStatusOpen((o) => !o)}>
+                <StatusPill
+                  status={displayStatus}
+                  chevron={statusOpen ? "up" : "down"}
+                />
               </Pressable>
 
               {statusOpen && (
                 <View
                   className="absolute right-0 bg-card border border-border rounded-xl overflow-hidden z-50"
-                  style={{ top: '100%', marginTop: 6, minWidth: 140 }}
+                  style={{ top: "100%", marginTop: 6, minWidth: 140 }}
                 >
-                  {(Object.keys(STATUS_CONFIG) as Status[]).map(s => {
+                  {(Object.keys(STATUS_CONFIG) as Status[]).map((s) => {
                     const cfg = STATUS_CONFIG[s];
                     const isSelected = displayStatus === s;
                     return (
                       <Pressable
                         key={s}
-                        className={`flex-row items-center gap-2.5 px-5 py-4 ${isSelected ? 'bg-muted/50' : ''}`}
+                        className={`flex-row items-center gap-2.5 px-5 py-4 ${isSelected ? "bg-muted/50" : ""}`}
                         onPress={() => {
                           setPendingStatus(s);
-                          updateJob.mutate({ status: s }, {
-                            onError: () => setPendingStatus(null),
-                          });
+                          updateJob.mutate(
+                            { status: s },
+                            {
+                              onError: () => setPendingStatus(null),
+                            },
+                          );
                           setStatusOpen(false);
                         }}
                       >
-                        <View className={`w-1.5 h-1.5 rounded-full ${cfg.dot}`} />
-                        <Text className={`text-sm font-semibold uppercase ${isSelected ? cfg.text : 'text-hint'}`}>
+                        <View
+                          className={`w-1.5 h-1.5 rounded-full ${cfg.dot}`}
+                        />
+                        <Text
+                          className={`text-footnote font-semibold uppercase ${isSelected ? cfg.text : "text-hint"}`}
+                        >
                           {s}
                         </Text>
                       </Pressable>
@@ -254,10 +313,13 @@ export default function JobDetailScreen() {
             onScrollBeginDrag={() => setStatusOpen(false)}
             automaticallyAdjustContentInsets={false}
             scrollIndicatorInsets={{ top: 0 }}
+            keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="on-drag"
           >
+            <Pressable onPress={() => Keyboard.dismiss()}>
             {/* ROOMS */}
             <View className="px-4 pt-4">
-              <Text className="text-xs font-semibold text-hint uppercase tracking-widest mb-2">
+              <Text className="text-micro font-semibold text-hint uppercase tracking-widest mb-2">
                 Rooms
               </Text>
               <View className="bg-card rounded-2xl border border-border overflow-hidden">
@@ -268,15 +330,21 @@ export default function JobDetailScreen() {
                       {index > 0 && <Separator />}
                       <Pressable
                         className="flex-row items-center px-4 py-4"
-                        onPress={() => router.push(`/jobs/${id}/rooms/${room.id}`)}
+                        onPress={() =>
+                          router.push(`/jobs/${id}/rooms/${room.id}`)
+                        }
                       >
                         <View className="flex-1">
-                          <Text className="text-base font-semibold text-foreground">{room.name}</Text>
-                          <Text className="text-sm text-muted-foreground mt-0.5">
-                            {count} item{count !== 1 ? 's' : ''}
+                          <Text className="text-body font-semibold text-foreground">
+                            {room.name}
+                          </Text>
+                          <Text className="text-footnote text-muted-foreground mt-0.5">
+                            {count} item{count !== 1 ? "s" : ""}
                           </Text>
                         </View>
-                        <Text className="text-muted-foreground text-xl leading-none">›</Text>
+                        <Text className="text-muted-foreground text-title leading-none">
+                          ›
+                        </Text>
                       </Pressable>
                     </View>
                   );
@@ -297,23 +365,33 @@ export default function JobDetailScreen() {
 
             {/* JOB-LEVEL ITEMS */}
             <View className="px-4 pt-4">
-              <Text className="text-xs font-semibold text-hint uppercase tracking-widest mb-2">
+              <Text className="text-micro font-semibold text-hint uppercase tracking-widest mb-2">
                 Job-Level Items
               </Text>
               <View className="bg-card rounded-2xl border border-border overflow-hidden">
-                {jobLevelItems.map((item, index) => (
-                  <View key={item.id}>
-                    {index > 0 && <Separator />}
-                    <View className="flex-row items-center px-4 py-3">
-                      <Text className="flex-1 text-base text-foreground">{item.name}</Text>
-                      <View className="w-16 border border-border rounded-lg bg-muted items-center px-2 py-1.5">
-                        <Text className="text-sm text-foreground text-center">
-                          {item.quantity || '—'}
-                        </Text>
-                      </View>
+                {jobLevelItems.map((item, index) => {
+                  const catalogItem = findCatalogItem(item.itemName);
+                  const unit = catalogItem
+                    ? unitForValue(catalogItem, item.value.selections)
+                    : null;
+                  return (
+                    <View key={item.lineItemId}>
+                      {index > 0 && <Separator />}
+                      <ListItem
+                        title={item.itemName}
+                        onPress={() => setJobItemSheetItem(item)}
+                        trailing={
+                          <Text className="text-footnote text-muted-foreground">
+                            {item.value.count
+                              ? `${item.value.count}${unit ? ` ${unit}` : ""}`
+                              : "—"}
+                          </Text>
+                        }
+                        className="bg-card"
+                      />
                     </View>
-                  </View>
-                ))}
+                  );
+                })}
                 {jobLevelItems.length > 0 && <Separator />}
                 <View className="px-4 py-3">
                   <Button
@@ -322,7 +400,7 @@ export default function JobDetailScreen() {
                     className="self-start"
                     onPress={() => setJobItemsSheetVisible(true)}
                   >
-                    {jobLevelItems.length > 0 ? '+ Edit Items' : '+ Add Items'}
+                    + Add Job Items
                   </Button>
                 </View>
               </View>
@@ -330,7 +408,7 @@ export default function JobDetailScreen() {
 
             {/* JOB DETAILS */}
             <View className="px-4 pt-4">
-              <Text className="text-xs font-semibold text-hint uppercase tracking-widest mb-2">
+              <Text className="text-micro font-semibold text-hint uppercase tracking-widest mb-2">
                 Job Details
               </Text>
               <View className="bg-card rounded-2xl border border-border overflow-hidden">
@@ -338,14 +416,18 @@ export default function JobDetailScreen() {
                   label="First Name"
                   value={fieldValues.insured_first_name}
                   placeholder="Jane"
-                  onChangeText={v => handleFieldChange('insured_first_name', v)}
+                  onChangeText={(v) =>
+                    handleFieldChange("insured_first_name", v)
+                  }
                   readOnly={!isEditing}
                 />
                 <FieldRow
                   label="Last Name"
                   value={fieldValues.insured_last_name}
                   placeholder="Smith"
-                  onChangeText={v => handleFieldChange('insured_last_name', v)}
+                  onChangeText={(v) =>
+                    handleFieldChange("insured_last_name", v)
+                  }
                   readOnly={!isEditing}
                 />
                 <FieldRow
@@ -353,21 +435,21 @@ export default function JobDetailScreen() {
                   value={fieldValues.insured_phone}
                   placeholder="(555) 000-0000"
                   keyboardType="phone-pad"
-                  onChangeText={v => handleFieldChange('insured_phone', v)}
+                  onChangeText={(v) => handleFieldChange("insured_phone", v)}
                   readOnly={!isEditing}
                 />
                 <FieldRow
                   label="Address"
                   value={fieldValues.property_address}
                   placeholder="123 Main St, City, ST"
-                  onChangeText={v => handleFieldChange('property_address', v)}
+                  onChangeText={(v) => handleFieldChange("property_address", v)}
                   readOnly={!isEditing}
                 />
                 <FieldRow
                   label="Date of Loss"
                   value={fieldValues.date_of_loss}
                   placeholder="MM/DD/YYYY"
-                  onChangeText={v => handleFieldChange('date_of_loss', v)}
+                  onChangeText={(v) => handleFieldChange("date_of_loss", v)}
                   readOnly={!isEditing}
                   last
                 />
@@ -376,7 +458,7 @@ export default function JobDetailScreen() {
 
             {/* INSURANCE */}
             <View className="px-4 pt-4">
-              <Text className="text-xs font-semibold text-hint uppercase tracking-widest mb-2">
+              <Text className="text-micro font-semibold text-hint uppercase tracking-widest mb-2">
                 Insurance
               </Text>
               <View className="bg-card rounded-2xl border border-border overflow-hidden">
@@ -384,21 +466,23 @@ export default function JobDetailScreen() {
                   label="Company"
                   value={fieldValues.insurance_company}
                   placeholder="Insurance Co."
-                  onChangeText={v => handleFieldChange('insurance_company', v)}
+                  onChangeText={(v) =>
+                    handleFieldChange("insurance_company", v)
+                  }
                   readOnly={!isEditing}
                 />
                 <FieldRow
                   label="Claim #"
                   value={fieldValues.claim_number}
                   placeholder="CL-2025-XXXXX"
-                  onChangeText={v => handleFieldChange('claim_number', v)}
+                  onChangeText={(v) => handleFieldChange("claim_number", v)}
                   readOnly={!isEditing}
                 />
                 <FieldRow
                   label="Adjuster"
                   value={fieldValues.adjuster_name}
                   placeholder="Last, First"
-                  onChangeText={v => handleFieldChange('adjuster_name', v)}
+                  onChangeText={(v) => handleFieldChange("adjuster_name", v)}
                   readOnly={!isEditing}
                 />
                 <FieldRow
@@ -406,7 +490,7 @@ export default function JobDetailScreen() {
                   value={fieldValues.adjuster_phone}
                   placeholder="(555) 000-0000"
                   keyboardType="phone-pad"
-                  onChangeText={v => handleFieldChange('adjuster_phone', v)}
+                  onChangeText={(v) => handleFieldChange("adjuster_phone", v)}
                   readOnly={!isEditing}
                   last
                 />
@@ -415,23 +499,23 @@ export default function JobDetailScreen() {
 
             {/* EXPORT */}
             <View className="px-4 pt-4">
-              <Text className="text-xs font-semibold text-hint uppercase tracking-widest mb-2">
+              <Text className="text-micro font-semibold text-hint uppercase tracking-widest mb-2">
                 Export
               </Text>
               <View className="bg-card rounded-2xl border border-border overflow-hidden px-4 py-3">
                 {hasPdf && (
-                  <Text className="text-sm text-muted-foreground mb-3">
+                  <Text className="text-footnote text-muted-foreground mb-3">
                     Last generated {new Date(job.pdf_generated_at!).toLocaleString()}
                   </Text>
                 )}
                 <View className="flex-row gap-3">
                   <Button
-                    variant={hasPdf ? 'outline' : 'default'}
+                    variant={hasPdf ? "outline" : "default"}
                     size="sm"
                     loading={generatePdf.isPending}
                     onPress={() => generatePdf.mutate()}
                   >
-                    {hasPdf ? 'Regenerate' : 'Generate PDF'}
+                    {hasPdf ? "Regenerate" : "Generate PDF"}
                   </Button>
                   {hasPdf && (
                     <Button
@@ -445,15 +529,29 @@ export default function JobDetailScreen() {
                 </View>
               </View>
             </View>
+            </Pressable>
           </ScrollView>
 
           <SelectItemSheet
             visible={jobItemsSheetVisible}
             title="Job-Level Items"
-            items={JOB_ITEMS}
-            selectedItems={selectedJobItemNames}
-            onConfirm={confirmJobItemSelection}
+            items={JOB_ITEMS.filter(item => !selectedJobItemNames.includes(item.name))}
+            selectedItems={[]}
+            onConfirm={async (names) => {
+              await Promise.all(names.map((name) => addJobItem(name)));
+            }}
             onClose={() => setJobItemsSheetVisible(false)}
+          />
+
+          <LineItemSheet
+            visible={jobItemSheetItem !== null}
+            item={jobItemSheetItem}
+            catalogItem={
+              jobItemSheetItem ? findCatalogItem(jobItemSheetItem.itemName) : null
+            }
+            onSave={saveJobItemValue}
+            onDelete={removeJobItem}
+            onClose={() => setJobItemSheetItem(null)}
           />
         </>
       )}

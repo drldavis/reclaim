@@ -1,5 +1,5 @@
 -- name: InsertLineItem :one
-INSERT INTO line_items (job_id, item_name, quantities)
+INSERT INTO line_items (job_id, item_name, item_data)
 VALUES ($1, $2, $3)
 RETURNING *;
 
@@ -18,10 +18,10 @@ WHERE li.job_id = $1
   AND j.tenant_id = $2
 ORDER BY li.created_at ASC;
 
--- name: UpdateLineItemQuantities :one
+-- name: UpdateLineItemValues :one
 UPDATE line_items
 SET
-  quantities = quantities || $2::jsonb,
+  item_data = item_data || $2::jsonb,
   updated_at = NOW()
 WHERE id = $1
 RETURNING *;

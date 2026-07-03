@@ -1,12 +1,12 @@
 import { useAuth } from '@clerk/clerk-expo';
 import Constants from 'expo-constants';
-import { useRouter } from 'expo-router';
+import { Stack, useRouter } from 'expo-router';
 import { Alert, Linking, Platform, ScrollView, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useMe } from '../../lib/hooks/useMe';
 import { logger } from '../../lib/logger';
 import { useTheme } from '../../lib/theme-context';
-import { FieldRow, Text } from '../../components/ui';
+import { BackButton, FieldRow, Text } from '../../components/ui';
 
 const version = Constants.expoConfig?.version ?? '1.0.0';
 const build = Constants.expoConfig?.ios?.buildNumber ?? '0';
@@ -14,7 +14,7 @@ const versionString = `v${version} (build ${build})`;
 
 function SectionLabel({ children }: { children: string }) {
   return (
-    <Text className="text-xs text-hint uppercase tracking-widest mb-2">
+    <Text className="text-micro text-hint uppercase tracking-widest mb-2">
       {children}
     </Text>
   );
@@ -43,7 +43,7 @@ function ActionRow({ icon, label, destructive = false, onPress, last = false }: 
     ? 'w-8 h-8 rounded-lg items-center justify-center mr-3 bg-destructive/15'
     : 'w-8 h-8 rounded-lg bg-muted items-center justify-center mr-3';
   const iconColor = destructive ? colors.destructive : colors.foreground;
-  const labelClass = destructive ? 'flex-1 text-base text-destructive' : 'flex-1 text-base text-foreground';
+  const labelClass = destructive ? 'flex-1 text-body text-destructive' : 'flex-1 text-body text-foreground';
 
   const inner = (
     <>
@@ -79,6 +79,8 @@ export default function SettingsScreen() {
   }
 
   return (
+    <>
+    <Stack.Screen options={{ headerLeft: () => <BackButton to="/" label="Jobs" /> }} />
     <ScrollView
       className="flex-1 bg-background"
       contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 24, paddingBottom: 48 }}
@@ -90,7 +92,7 @@ export default function SettingsScreen() {
         <FieldRow label="Email" value={me?.email ?? ''} readOnly locked leading={<IconContainer name="mail" />} />
         <FieldRow label="Company" value={me?.company ?? ''} readOnly locked last leading={<IconContainer name="business" />} />
       </View>
-      <Text className={`text-xs mt-2 mb-6 ${error ? 'text-destructive' : 'text-hint'}`}>
+      <Text className={`text-micro mt-2 mb-6 ${error ? 'text-destructive' : 'text-hint'}`}>
         {error
           ? `Couldn't load your account details: ${error.message}`
           : 'Account details are managed by your administrator.'}
@@ -129,5 +131,6 @@ export default function SettingsScreen() {
         <ActionRow icon="exit-outline" label="Sign Out" destructive onPress={handleSignOut} last />
       </View>
     </ScrollView>
+    </>
   );
 }

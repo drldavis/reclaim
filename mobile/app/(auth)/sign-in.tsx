@@ -58,7 +58,7 @@ export default function SignInScreen() {
         {/* Form content */}
         <View className="mb-8">
           <Text className="text-4xl font-bold text-primary">reclaim</Text>
-          <Text className="text-sm text-muted-foreground mt-1 mb-6">
+          <Text className="text-footnote text-muted-foreground mt-1 mb-6">
             Water damage documentation
           </Text>
 
@@ -88,12 +88,12 @@ export default function SignInScreen() {
           </Button>
 
           {error ? (
-            <Text className="text-destructive text-sm text-center mt-3">
+            <Text className="text-destructive text-footnote text-center mt-3">
               {error}
             </Text>
           ) : null}
 
-          <Text className="text-center text-muted-foreground text-xs mt-4">
+          <Text className="text-center text-muted-foreground text-micro mt-4">
             Secured by Clerk · Your company account
           </Text>
         </View>

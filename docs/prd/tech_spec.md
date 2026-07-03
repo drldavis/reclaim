@@ -119,6 +119,10 @@ CREATE TABLE jobs (
   -- rooms stored as a JSONB array of {id, name} objects
   rooms              JSONB NOT NULL DEFAULT '[]',
 
+  -- most recently generated PDF submission packet (nullable until first generated)
+  pdf_object_key     TEXT,
+  pdf_generated_at   TIMESTAMPTZ,
+
   created_at         TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at         TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
@@ -167,6 +171,25 @@ List endpoints use offset-based pagination (`limit`, `offset` query params).
 | `POST` | `/jobs/{id}/line-items` | Create a line item with item_name and initial quantities |
 | `PATCH` | `/line-items/{id}` | Update quantities (shallow JSONB merge) |
 | `DELETE` | `/line-items/{id}` | Delete a line item |
+
+### PDF Generation
+
+**Trigger — on-demand.** The field tech taps a "Generate PDF" / "Export" action on the job detail screen at any time (not tied to job status); the API renders on request.
+
+**Delivery — stored in R2, link in-app.** The API renders via Gotenberg, uploads the result to R2, and records the object key + timestamp on the job (`pdf_object_key`, `pdf_generated_at` — see `jobs` schema above). Regenerating replaces the stored file/reference; there's no version history, just "most recent." The mobile app shows a "View/Share PDF" action that fetches a presigned URL (a temporary, auth-free download link) for the stored file.
+
+| Method | Path | Description |
+|--------|------|-------------|
+| `POST` | `/jobs/{id}/pdf` | Render a submission packet PDF for the job via Gotenberg, upload to R2, and update `pdf_object_key`/`pdf_generated_at` |
+| `GET` | `/jobs/{id}/pdf` | Return a presigned URL to the job's most recently generated PDF (404 if none generated yet) |
+
+**Layout — new design, not a replica of the paper Demo Sheet.** The paper form was optimized for handwriting under time pressure (dense grid, abbreviations); none of those constraints apply to a generated document, and line items carry no pricing (`item_name` + quantities only), so this PDF is scope/quantity backup documentation, not a priced claim form — there's no regulatory or contractual format insurers require here. The primary user is the field tech/company, not the adjuster, so the layout optimizes for readability:
+
+1. **Job header block** — insured name, property address, claim #, policy #, insurance company, adjuster name/phone, date of loss
+2. **One section per room** — room name heading + a clean item/quantity table
+3. **Job-Level section** — non-room items (PPE, haul debris, etc.) in their own table at the end
+
+Organizing by room also mirrors how Xactimate/Symbility estimates are structured, which makes cross-referencing easier for the adjuster even though they're not the target user.
 
 ---
 
@@ -360,7 +383,6 @@ golang-migrate. Migrations live in `db/migrations/` as numbered SQL files (`0000
 
 These are intentionally excluded from this spec and should not influence MVP implementation decisions:
 
-- PDF generation / submission packets
 - Photo capture
 - Task sign-off
 - Role-based access control

@@ -54,7 +54,7 @@ export function SelectItemSheet({
     });
   }
 
-  async function handleDone() {
+  const handleDone = useCallback(async () => {
     try {
       await onConfirm([...localSelected]);
     } catch (err) {
@@ -63,7 +63,7 @@ export function SelectItemSheet({
       logger.error('SelectItemSheet onConfirm failed', err);
     }
     onClose();
-  }
+  }, [localSelected, onConfirm, onClose]);
 
   const selectedCount = items.filter((i) => localSelected.has(i.name)).length;
 
@@ -86,7 +86,7 @@ export function SelectItemSheet({
         </View>
       </BottomSheetFooter>
     ),
-    [bottom, onClose],
+    [bottom, handleDone],
   );
 
   return (
@@ -105,7 +105,7 @@ export function SelectItemSheet({
     >
       {/* Header */}
       <View className="flex-row items-center justify-between px-4 py-3 border-b border-border">
-        <Text className="text-h2 font-bold">
+        <Text className="text-subhead font-bold">
           {title} ({selectedCount})
         </Text>
         <TouchableOpacity

@@ -9,7 +9,7 @@ import {
   View,
 } from 'react-native';
 import { useCreateJob } from '../../../lib/hooks/useCreateJob';
-import { Button, Text } from '../../../components/ui';
+import { BackButton, Button, Text } from '../../../components/ui';
 import { useTheme } from '../../../lib/theme-context';
 
 type NewJobFormValues = {
@@ -35,7 +35,7 @@ function FormRow({
 }) {
   return (
     <View className={`flex-row items-center px-4 py-3 ${last ? '' : 'border-b border-border'}`}>
-      <Text className="text-base text-hint w-28">{label}</Text>
+      <Text className="text-body text-hint w-28">{label}</Text>
       <View className="flex-1">{children}</View>
     </View>
   );
@@ -95,7 +95,7 @@ export default function NewJobScreen() {
 
   return (
     <>
-      <Stack.Screen options={{ title: 'New Job', headerRight: undefined }} />
+      <Stack.Screen options={{ title: 'New Job', headerLeft: () => <BackButton to="/" label="Jobs" />, headerRight: undefined }} />
       <KeyboardAvoidingView
         className="flex-1 bg-background"
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
@@ -105,7 +105,7 @@ export default function NewJobScreen() {
           contentContainerStyle={{ padding: 16, paddingBottom: 16 }}
           keyboardShouldPersistTaps="handled"
         >
-          <Text className="text-xs font-semibold text-hint uppercase tracking-widest mt-4 mb-2">
+          <Text className="text-micro font-semibold text-hint uppercase tracking-widest mt-4 mb-2">
             Insured
           </Text>
           <View className="rounded-2xl border border-border bg-card overflow-hidden">
@@ -195,7 +195,7 @@ export default function NewJobScreen() {
             />
           </View>
 
-          <Text className="text-xs font-semibold text-hint uppercase tracking-widest mt-6 mb-2">
+          <Text className="text-micro font-semibold text-hint uppercase tracking-widest mt-6 mb-2">
             Insurance
           </Text>
           <View className="rounded-2xl border border-border bg-card overflow-hidden">
