@@ -1,14 +1,19 @@
+import { File, Paths } from 'expo-file-system';
 import { Stack, useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
+import * as Sharing from 'expo-sharing';
 import { useCallback, useEffect, useLayoutEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, View } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, ScrollView, View } from 'react-native';
 import { Button, FieldRow, Separator, StatusPill, Text } from '../../../../components/ui';
 import { STATUS_CONFIG, type Status } from '../../../../components/ui/status-pill';
 import { SelectItemSheet } from '../../../../components/SelectItemSheet';
+import { useApiClient } from '../../../../lib/api';
 import { JOB_ITEMS } from '../../../../lib/catalogItems';
+import { useGenerateJobPdf, type JobPdf } from '../../../../lib/hooks/useGenerateJobPdf';
 import { useJobDetail } from '../../../../lib/hooks/useJobDetail';
 import { useJobLineItemSummary } from '../../../../lib/hooks/useJobLineItemSummary';
 import { useRoomView } from '../../../../lib/hooks/useRoomView';
 import { useUpdateJob } from '../../../../lib/hooks/useUpdateJob';
+import { logger } from '../../../../lib/logger';
 
 const headerActionStyle = {
   alignItems: 'center' as const,
@@ -39,6 +44,9 @@ export default function JobDetailScreen() {
   const { itemSelectedByRoom, jobLevelItems, isLoading: summaryLoading } = useJobLineItemSummary(id);
   const { selectedItemNames: selectedJobItemNames, confirmSelection: confirmJobItemSelection } = useRoomView(id, 'job');
   const updateJob = useUpdateJob(id);
+  const api = useApiClient();
+  const generatePdf = useGenerateJobPdf(id);
+  const [isSharingPdf, setIsSharingPdf] = useState(false);
 
   const [statusOpen, setStatusOpen] = useState(false);
   const [jobItemsSheetVisible, setJobItemsSheetVisible] = useState(false);
@@ -149,8 +157,26 @@ export default function JobDetailScreen() {
     });
   }, [navigation, isEditing, isSaving, handleCancel, handleSave]);
 
+  async function handleSharePdf() {
+    setIsSharingPdf(true);
+    try {
+      // Presigned URLs expire, so always fetch a fresh one rather than caching
+      const { url } = await api.get<JobPdf>(`/jobs/${id}/pdf`);
+      const file = new File(Paths.cache, `demo-sheet-${id}.pdf`);
+      if (file.exists) file.delete();
+      await File.downloadFileAsync(url, file);
+      await Sharing.shareAsync(file.uri, { mimeType: 'application/pdf', UTI: 'com.adobe.pdf' });
+    } catch (err) {
+      logger.error('failed to share pdf', err);
+      Alert.alert('Error', err instanceof Error ? err.message : 'Failed to share PDF.');
+    } finally {
+      setIsSharingPdf(false);
+    }
+  }
+
   const displayStatus = pendingStatus ?? job?.status ?? 'active';
   const roomCount = job?.rooms.length ?? 0;
+  const hasPdf = !!job?.pdf_generated_at;
 
   return (
     <View className="flex-1 bg-background">
@@ -384,6 +410,39 @@ export default function JobDetailScreen() {
                   readOnly={!isEditing}
                   last
                 />
+              </View>
+            </View>
+
+            {/* EXPORT */}
+            <View className="px-4 pt-4">
+              <Text className="text-xs font-semibold text-hint uppercase tracking-widest mb-2">
+                Export
+              </Text>
+              <View className="bg-card rounded-2xl border border-border overflow-hidden px-4 py-3">
+                {hasPdf && (
+                  <Text className="text-sm text-muted-foreground mb-3">
+                    Last generated {new Date(job.pdf_generated_at!).toLocaleString()}
+                  </Text>
+                )}
+                <View className="flex-row gap-3">
+                  <Button
+                    variant={hasPdf ? 'outline' : 'default'}
+                    size="sm"
+                    loading={generatePdf.isPending}
+                    onPress={() => generatePdf.mutate()}
+                  >
+                    {hasPdf ? 'Regenerate' : 'Generate PDF'}
+                  </Button>
+                  {hasPdf && (
+                    <Button
+                      size="sm"
+                      loading={isSharingPdf}
+                      onPress={handleSharePdf}
+                    >
+                      View / Share PDF
+                    </Button>
+                  )}
+                </View>
               </View>
             </View>
           </ScrollView>
