@@ -107,7 +107,7 @@ reclaim/
 │   ├── components/ui/        # Design system components
 │   ├── lib/
 │   │   ├── api.ts            # Typed HTTP client (Clerk JWT injected)
-│   │   ├── catalogItems.ts   # 83 hardcoded demolition catalog items
+│   │   ├── catalogItems.ts   # 84 hardcoded demolition catalog items
 │   │   ├── hooks/            # TanStack Query hooks for all server state
 │   │   └── store.ts          # Zustand: ephemeral UI state only
 │   ├── designs/              # Reference PNGs for every screen
@@ -160,7 +160,7 @@ DELETE /api/v1/line-items/:id
 - `tenants` — Clerk `org_id`-backed; upserted on each authenticated request
 - `users` — Clerk `user_id`-backed; upserted on each authenticated request; scoped to a tenant
 - `jobs` — `insured_first_name`, `insured_last_name`, address, loss date, status (`active` / `completed` / `archived`); rooms stored as JSONB array `[{id, name}, ...]`
-- `line_items` — item name; quantities as JSONB map `{"<room-id>": "<quantity>"}`. Job-level items use the sentinel key `"job"`.
+- `line_items` — item name; `item_data` as JSONB map `{"<room-id>": {"count": "<qty>", "booleans": {"<name>": bool}, "selections": {"<group>": "<choice>"}}}`. Job-level items use the sentinel key `"job"`. The API treats `item_data` as opaque JSON — its shape is defined by the mobile client (see `mobile/lib/hooks/useRoomView.ts`).
 
 To add a new query: write SQL in `db/queries/`, run `sqlc generate`, use the generated function in `internal/store/`.
 
@@ -207,7 +207,7 @@ app/
 
 **API client:** `useApiClient()` hook in `lib/api.ts` injects Clerk JWT into every fetch call. All API calls use typed generics `get<T>()`, `post<T>()`, `patch<T>()`, `del()`. A 401 response throws `AuthError`, which triggers app-wide sign-out in the root `_layout.tsx`.
 
-**Catalog:** 83 hardcoded demolition items in `lib/catalogItems.ts`. Items 1–77 are room-scoped; 78–83 are job-level. No backend catalog management in MVP.
+**Catalog:** 84 hardcoded demolition items in `lib/catalogItems.ts`, transcribed from the paper demo sheet (`docs/images/demo_sheet.png`). Each item defines its unit (SF/LF/HR), boolean flags (every item has After Hours), and pick-one selection groups. Room-scoped vs job-level via `isJobLevel`. No backend catalog management in MVP.
 
 See `mobile/CLAUDE.md` for mobile-specific architecture detail (provider/auth gating, design system, screenshot tooling).
 

@@ -22,7 +22,7 @@ func (q *Queries) DeleteLineItem(ctx context.Context, id pgtype.UUID) error {
 }
 
 const getLineItem = `-- name: GetLineItem :one
-SELECT li.id, li.job_id, li.item_name, li.quantities, li.created_at, li.updated_at
+SELECT li.id, li.job_id, li.item_name, li.created_at, li.updated_at, li.item_data
 FROM line_items li
 JOIN jobs j ON j.id = li.job_id
 WHERE li.id = $1
@@ -41,41 +41,41 @@ func (q *Queries) GetLineItem(ctx context.Context, arg *GetLineItemParams) (*Lin
 		&i.ID,
 		&i.JobID,
 		&i.ItemName,
-		&i.Quantities,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.ItemData,
 	)
 	return &i, err
 }
 
 const insertLineItem = `-- name: InsertLineItem :one
-INSERT INTO line_items (job_id, item_name, quantities)
+INSERT INTO line_items (job_id, item_name, item_data)
 VALUES ($1, $2, $3)
-RETURNING id, job_id, item_name, quantities, created_at, updated_at
+RETURNING id, job_id, item_name, created_at, updated_at, item_data
 `
 
 type InsertLineItemParams struct {
-	JobID      pgtype.UUID     `json:"job_id"`
-	ItemName   string          `json:"item_name"`
-	Quantities json.RawMessage `json:"quantities"`
+	JobID    pgtype.UUID     `json:"job_id"`
+	ItemName string          `json:"item_name"`
+	ItemData json.RawMessage `json:"item_data"`
 }
 
 func (q *Queries) InsertLineItem(ctx context.Context, arg *InsertLineItemParams) (*LineItem, error) {
-	row := q.db.QueryRow(ctx, insertLineItem, arg.JobID, arg.ItemName, arg.Quantities)
+	row := q.db.QueryRow(ctx, insertLineItem, arg.JobID, arg.ItemName, arg.ItemData)
 	var i LineItem
 	err := row.Scan(
 		&i.ID,
 		&i.JobID,
 		&i.ItemName,
-		&i.Quantities,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.ItemData,
 	)
 	return &i, err
 }
 
 const listLineItemsByJob = `-- name: ListLineItemsByJob :many
-SELECT li.id, li.job_id, li.item_name, li.quantities, li.created_at, li.updated_at
+SELECT li.id, li.job_id, li.item_name, li.created_at, li.updated_at, li.item_data
 FROM line_items li
 JOIN jobs j ON j.id = li.job_id
 WHERE li.job_id = $1
@@ -101,9 +101,9 @@ func (q *Queries) ListLineItemsByJob(ctx context.Context, arg *ListLineItemsByJo
 			&i.ID,
 			&i.JobID,
 			&i.ItemName,
-			&i.Quantities,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.ItemData,
 		); err != nil {
 			return nil, err
 		}
@@ -115,30 +115,30 @@ func (q *Queries) ListLineItemsByJob(ctx context.Context, arg *ListLineItemsByJo
 	return items, nil
 }
 
-const updateLineItemQuantities = `-- name: UpdateLineItemQuantities :one
+const updateLineItemValues = `-- name: UpdateLineItemValues :one
 UPDATE line_items
 SET
-  quantities = quantities || $2::jsonb,
+  item_data = item_data || $2::jsonb,
   updated_at = NOW()
 WHERE id = $1
-RETURNING id, job_id, item_name, quantities, created_at, updated_at
+RETURNING id, job_id, item_name, created_at, updated_at, item_data
 `
 
-type UpdateLineItemQuantitiesParams struct {
+type UpdateLineItemValuesParams struct {
 	ID      pgtype.UUID     `json:"id"`
 	Column2 json.RawMessage `json:"column_2"`
 }
 
-func (q *Queries) UpdateLineItemQuantities(ctx context.Context, arg *UpdateLineItemQuantitiesParams) (*LineItem, error) {
-	row := q.db.QueryRow(ctx, updateLineItemQuantities, arg.ID, arg.Column2)
+func (q *Queries) UpdateLineItemValues(ctx context.Context, arg *UpdateLineItemValuesParams) (*LineItem, error) {
+	row := q.db.QueryRow(ctx, updateLineItemValues, arg.ID, arg.Column2)
 	var i LineItem
 	err := row.Scan(
 		&i.ID,
 		&i.JobID,
 		&i.ItemName,
-		&i.Quantities,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.ItemData,
 	)
 	return &i, err
 }

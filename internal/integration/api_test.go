@@ -162,7 +162,7 @@ func buildApp(queries *store.Queries) *echo.Echo {
 	liH := handler.NewLineItemHandler(service.NewLineItemService(queries))
 	api.GET("/jobs/:id/line-items", liH.List)
 	api.POST("/jobs/:id/line-items", liH.Create)
-	api.PATCH("/line-items/:id", liH.UpdateQuantities)
+	api.PATCH("/line-items/:id", liH.UpdateValues)
 	api.DELETE("/line-items/:id", liH.Delete)
 
 	return e
@@ -496,8 +496,10 @@ func TestAPI(t *testing.T) {
 		require.NotEmpty(t, jobID)
 
 		resp := doRequest(t, http.MethodPost, "/api/v1/jobs/"+jobID+"/line-items", map[string]interface{}{
-			"item_name":  "Tear Out Drywall - SF",
-			"quantities": map[string]string{"room-1": "24 SF"},
+			"item_name": "Tear Out Drywall - SF",
+			"item_data": map[string]interface{}{
+				"room-1": map[string]interface{}{"count": "24 SF", "booleans": map[string]interface{}{}, "selections": map[string]interface{}{}},
+			},
 		})
 		defer resp.Body.Close()
 		require.Equal(t, http.StatusCreated, resp.StatusCode)
@@ -518,8 +520,10 @@ func TestAPI(t *testing.T) {
 		require.NotEmpty(t, jobID)
 
 		resp := doRequest(t, http.MethodPost, "/api/v1/jobs/"+jobID+"/line-items", map[string]interface{}{
-			"item_name":  "Baseboard - LF",
-			"quantities": map[string]string{"room-1": "12 LF"},
+			"item_name": "Baseboard - LF",
+			"item_data": map[string]interface{}{
+				"room-1": map[string]interface{}{"count": "12 LF", "booleans": map[string]interface{}{}, "selections": map[string]interface{}{}},
+			},
 		})
 		defer resp.Body.Close()
 		require.Equal(t, http.StatusCreated, resp.StatusCode)
@@ -537,11 +541,15 @@ func TestAPI(t *testing.T) {
 		assert.Len(t, items, 2)
 	})
 
-	t.Run("PATCH /line-items/:id merges quantities", func(t *testing.T) {
+	t.Run("PATCH /line-items/:id merges item_data", func(t *testing.T) {
 		require.NotEmpty(t, lineItemID)
 
-		resp := doRequest(t, http.MethodPatch, "/api/v1/line-items/"+lineItemID, map[string]string{
-			"room-2": "36 SF",
+		resp := doRequest(t, http.MethodPatch, "/api/v1/line-items/"+lineItemID, map[string]interface{}{
+			"room-2": map[string]interface{}{
+				"count":      "36 SF",
+				"booleans":   map[string]interface{}{"After Hours": true},
+				"selections": map[string]interface{}{"Detach/Reset": "Detach"},
+			},
 		})
 		defer resp.Body.Close()
 		assert.Equal(t, http.StatusOK, resp.StatusCode)
@@ -549,10 +557,18 @@ func TestAPI(t *testing.T) {
 		var item map[string]interface{}
 		readJSON(t, resp, &item)
 
-		quantities, ok := item["quantities"].(map[string]interface{})
-		require.True(t, ok, "quantities should be a JSON object")
-		assert.Equal(t, "24 SF", quantities["room-1"])
-		assert.Equal(t, "36 SF", quantities["room-2"])
+		itemData, ok := item["item_data"].(map[string]interface{})
+		require.True(t, ok, "item_data should be a JSON object")
+
+		room1, ok := itemData["room-1"].(map[string]interface{})
+		require.True(t, ok, "room-1 value should be a JSON object")
+		assert.Equal(t, "24 SF", room1["count"])
+
+		room2, ok := itemData["room-2"].(map[string]interface{})
+		require.True(t, ok, "room-2 value should be a JSON object")
+		assert.Equal(t, "36 SF", room2["count"])
+		assert.Equal(t, map[string]interface{}{"After Hours": true}, room2["booleans"])
+		assert.Equal(t, map[string]interface{}{"Detach/Reset": "Detach"}, room2["selections"])
 	})
 
 	t.Run("DELETE /line-items/:id removes a line item", func(t *testing.T) {
@@ -612,7 +628,7 @@ func TestAPI(t *testing.T) {
 
 		resp := doRequest(t, http.MethodPost, "/api/v1/jobs/"+jobID+"/line-items", map[string]interface{}{
 			"item_name":  "",
-			"quantities": map[string]string{},
+			"item_data": map[string]interface{}{},
 		})
 		defer resp.Body.Close()
 		assert.Equal(t, http.StatusBadRequest, resp.StatusCode)

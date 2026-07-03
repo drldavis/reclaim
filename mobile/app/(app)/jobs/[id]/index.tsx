@@ -10,7 +10,7 @@ import {
   BackButton,
   Button,
   FieldRow,
-  QuantityInput,
+  ListItem,
   Separator,
   StatusPill,
   Text,
@@ -20,11 +20,15 @@ import {
   type Status,
 } from "../../../../components/ui/status-pill";
 import { SelectItemSheet } from "../../../../components/SelectItemSheet";
-import { SwipeableJobRow } from "../../../../components/SwipeableJobRow";
-import { JOB_ITEMS } from "../../../../lib/catalogItems";
+import { LineItemSheet } from "../../../../components/LineItemSheet";
+import {
+  JOB_ITEMS,
+  findCatalogItem,
+  unitForValue,
+} from "../../../../lib/catalogItems";
 import { useJobDetail } from "../../../../lib/hooks/useJobDetail";
 import { useJobLineItemSummary } from "../../../../lib/hooks/useJobLineItemSummary";
-import { useRoomView } from "../../../../lib/hooks/useRoomView";
+import { useRoomView, type RoomViewItem } from "../../../../lib/hooks/useRoomView";
 import { useUpdateJob } from "../../../../lib/hooks/useUpdateJob";
 
 const headerActionStyle = {
@@ -59,9 +63,7 @@ export default function JobDetailScreen() {
   const {
     selectedItemNames: selectedJobItemNames,
     items: jobLevelItems,
-    updateQuantity: updateJobItemQuantity,
-    saveQuantity: saveJobItemQuantity,
-    isSavingById: jobItemSavingById,
+    saveValue: saveJobItemValue,
     addItem: addJobItem,
     removeItem: removeJobItem,
   } = useRoomView(id, "job");
@@ -69,6 +71,7 @@ export default function JobDetailScreen() {
 
   const [statusOpen, setStatusOpen] = useState(false);
   const [jobItemsSheetVisible, setJobItemsSheetVisible] = useState(false);
+  const [jobItemSheetItem, setJobItemSheetItem] = useState<RoomViewItem | null>(null);
   const [pendingStatus, setPendingStatus] = useState<Status | null>(null);
   const [isEditing, setIsEditing] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
@@ -341,24 +344,24 @@ export default function JobDetailScreen() {
               </Text>
               <View className="bg-card rounded-2xl border border-border overflow-hidden">
                 {jobLevelItems.map((item, index) => {
-                  const isSaving = jobItemSavingById[item.lineItemId] ?? false;
+                  const catalogItem = findCatalogItem(item.itemName);
+                  const unit = catalogItem
+                    ? unitForValue(catalogItem, item.value.selections)
+                    : null;
                   return (
                     <View key={item.lineItemId}>
                       {index > 0 && <Separator />}
-                      <SwipeableJobRow
+                      <ListItem
                         title={item.itemName}
+                        onPress={() => setJobItemSheetItem(item)}
                         trailing={
-                          <View className="flex-row items-center gap-1">
-                            {isSaving && <ActivityIndicator size="small" />}
-                            <QuantityInput
-                              value={item.quantity}
-                              onChangeText={(val) => updateJobItemQuantity(item.lineItemId, val)}
-                              onBlur={() => saveJobItemQuantity(item.lineItemId)}
-                              isDirty={item.isDirty}
-                            />
-                          </View>
+                          <Text className="text-footnote text-muted-foreground">
+                            {item.value.count
+                              ? `${item.value.count}${unit ? ` ${unit}` : ""}`
+                              : "—"}
+                          </Text>
                         }
-                        onDeletePress={() => removeJobItem(item.lineItemId)}
+                        className="bg-card"
                       />
                     </View>
                   );
@@ -479,6 +482,17 @@ export default function JobDetailScreen() {
               await Promise.all(names.map((name) => addJobItem(name)));
             }}
             onClose={() => setJobItemsSheetVisible(false)}
+          />
+
+          <LineItemSheet
+            visible={jobItemSheetItem !== null}
+            item={jobItemSheetItem}
+            catalogItem={
+              jobItemSheetItem ? findCatalogItem(jobItemSheetItem.itemName) : null
+            }
+            onSave={saveJobItemValue}
+            onDelete={removeJobItem}
+            onClose={() => setJobItemSheetItem(null)}
           />
         </>
       )}

@@ -143,7 +143,7 @@ func main() {
 	lineItemHandler := handler.NewLineItemHandler(service.NewLineItemService(queries))
 	api.GET("/jobs/:id/line-items", lineItemHandler.List)
 	api.POST("/jobs/:id/line-items", lineItemHandler.Create)
-	api.PATCH("/line-items/:id", lineItemHandler.UpdateQuantities)
+	api.PATCH("/line-items/:id", lineItemHandler.UpdateValues)
 	api.DELETE("/line-items/:id", lineItemHandler.Delete)
 
 	port := os.Getenv("PORT")

@@ -40,7 +40,7 @@ func (s *LineItemService) ListLineItems(ctx context.Context, jobID, tenantID str
 	return items, nil
 }
 
-func (s *LineItemService) CreateLineItem(ctx context.Context, jobID, tenantID, itemName string, initialQuantities json.RawMessage) (*store.LineItem, error) {
+func (s *LineItemService) CreateLineItem(ctx context.Context, jobID, tenantID, itemName string, initialValues json.RawMessage) (*store.LineItem, error) {
 	if itemName == "" {
 		return nil, fmt.Errorf("%w: item_name is required", ErrValidation)
 	}
@@ -62,15 +62,15 @@ func (s *LineItemService) CreateLineItem(ctx context.Context, jobID, tenantID, i
 		return nil, fmt.Errorf("verify job %s: %w", jobID, err)
 	}
 
-	quantities := initialQuantities
-	if quantities == nil {
-		quantities = json.RawMessage("{}")
+	values := initialValues
+	if values == nil {
+		values = json.RawMessage("{}")
 	}
 
 	item, err := s.q.InsertLineItem(ctx, &store.InsertLineItemParams{
-		JobID:      jid,
-		ItemName:   itemName,
-		Quantities: []byte(quantities),
+		JobID:    jid,
+		ItemName: itemName,
+		ItemData: []byte(values),
 	})
 	if err != nil {
 		return nil, fmt.Errorf("insert line item for job %s: %w", jobID, err)
@@ -78,7 +78,7 @@ func (s *LineItemService) CreateLineItem(ctx context.Context, jobID, tenantID, i
 	return item, nil
 }
 
-func (s *LineItemService) UpdateLineItemQuantities(ctx context.Context, lineItemID, tenantID string, patch json.RawMessage) (*store.LineItem, error) {
+func (s *LineItemService) UpdateLineItemValues(ctx context.Context, lineItemID, tenantID string, patch json.RawMessage) (*store.LineItem, error) {
 	lid, err := parseUUID(lineItemID)
 	if err != nil {
 		return nil, fmt.Errorf("%w: invalid lineItemID", ErrNotFound)
@@ -95,12 +95,12 @@ func (s *LineItemService) UpdateLineItemQuantities(ctx context.Context, lineItem
 		return nil, fmt.Errorf("verify line item %s: %w", lineItemID, err)
 	}
 
-	item, err := s.q.UpdateLineItemQuantities(ctx, &store.UpdateLineItemQuantitiesParams{
+	item, err := s.q.UpdateLineItemValues(ctx, &store.UpdateLineItemValuesParams{
 		ID:      lid,
 		Column2: []byte(patch),
 	})
 	if err != nil {
-		return nil, fmt.Errorf("update line item %s quantities: %w", lineItemID, err)
+		return nil, fmt.Errorf("update line item %s values: %w", lineItemID, err)
 	}
 	return item, nil
 }

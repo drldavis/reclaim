@@ -20,4 +20,4 @@ Use the following credentials if you ever need to login to the dev app:
 
 email: claude_clerk_test@test.com
 
-password: test
+password: REMOVED_TEST_PASSWORD

@@ -63,7 +63,7 @@ export default function AddRoomScreen() {
           const key = cat?.isJobLevel ? 'job' : newRoom.id;
           return api.post(`/jobs/${jobId}/line-items`, {
             item_name: item.name,
-            quantities: { [key]: item.quantity },
+            item_data: { [key]: { count: item.quantity, booleans: {}, selections: {} } },
           });
         }),
       );
