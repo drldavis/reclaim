@@ -10,8 +10,10 @@ import (
 	"time"
 
 	"github.com/clerk/clerk-sdk-go/v2"
+	"github.com/drldavis/reclaim/internal/gotenberg"
 	"github.com/drldavis/reclaim/internal/handler"
 	"github.com/drldavis/reclaim/internal/middleware"
+	"github.com/drldavis/reclaim/internal/objectstore"
 	"github.com/drldavis/reclaim/internal/service"
 	"github.com/drldavis/reclaim/internal/store"
 	"github.com/golang-migrate/migrate/v4"
@@ -145,6 +147,17 @@ func main() {
 	api.POST("/jobs/:id/line-items", lineItemHandler.Create)
 	api.PATCH("/line-items/:id", lineItemHandler.UpdateValues)
 	api.DELETE("/line-items/:id", lineItemHandler.Delete)
+
+	gotenbergClient := gotenberg.NewClient(os.Getenv("GOTENBERG_URL"))
+	r2Client := objectstore.NewClient(objectstore.Config{
+		Endpoint:        "https://" + os.Getenv("R2_ACCOUNT_ID") + ".r2.cloudflarestorage.com",
+		AccessKeyID:     os.Getenv("R2_ACCESS_KEY_ID"),
+		SecretAccessKey: os.Getenv("R2_SECRET_ACCESS_KEY"),
+		Bucket:          os.Getenv("R2_BUCKET_NAME"),
+	})
+	pdfHandler := handler.NewPDFHandler(service.NewPDFService(queries, gotenbergClient, r2Client))
+	api.POST("/jobs/:id/pdf", pdfHandler.Generate)
+	api.GET("/jobs/:id/pdf", pdfHandler.GetURL)
 
 	port := os.Getenv("PORT")
 	if port == "" {

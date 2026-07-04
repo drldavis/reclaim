@@ -18,8 +18,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/aws/aws-sdk-go-v2/aws"
+	awscreds "github.com/aws/aws-sdk-go-v2/credentials"
+	"github.com/aws/aws-sdk-go-v2/service/s3"
+	"github.com/drldavis/reclaim/internal/gotenberg"
 	"github.com/drldavis/reclaim/internal/handler"
 	"github.com/drldavis/reclaim/internal/middleware"
+	"github.com/drldavis/reclaim/internal/objectstore"
 	"github.com/drldavis/reclaim/internal/service"
 	"github.com/drldavis/reclaim/internal/store"
 	"github.com/golang-migrate/migrate/v4"
@@ -32,6 +37,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/testcontainers/testcontainers-go"
+	"github.com/testcontainers/testcontainers-go/modules/minio"
 	"github.com/testcontainers/testcontainers-go/modules/postgres"
 	"github.com/testcontainers/testcontainers-go/wait"
 )
@@ -125,8 +131,63 @@ func TestMain(m *testing.M) {
 	tenantID = pgUUIDToString(tenant.ID)
 	userID = pgUUIDToString(user.ID)
 
+	// Start Gotenberg container (real HTML→PDF rendering)
+	gotenbergC, err := testcontainers.GenericContainer(ctx, testcontainers.GenericContainerRequest{
+		ContainerRequest: testcontainers.ContainerRequest{
+			Image:        "gotenberg/gotenberg:8",
+			ExposedPorts: []string{"3000/tcp"},
+			WaitingFor:   wait.ForHTTP("/health").WithPort("3000/tcp").WithStartupTimeout(60 * time.Second),
+		},
+		Started: true,
+	})
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "failed to start gotenberg container: %v\n", err)
+		os.Exit(1)
+	}
+	defer gotenbergC.Terminate(ctx)
+	gotenbergEndpoint, err := gotenbergC.PortEndpoint(ctx, "3000/tcp", "http")
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "failed to get gotenberg endpoint: %v\n", err)
+		os.Exit(1)
+	}
+
+	// Start MinIO container (S3-compatible stand-in for R2)
+	minioC, err := minio.Run(ctx, "minio/minio:latest")
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "failed to start minio container: %v\n", err)
+		os.Exit(1)
+	}
+	defer minioC.Terminate(ctx)
+	minioHost, err := minioC.ConnectionString(ctx)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "failed to get minio endpoint: %v\n", err)
+		os.Exit(1)
+	}
+	minioEndpoint := "http://" + minioHost
+
+	const testBucket = "reclaim-test"
+	s3c := s3.New(s3.Options{
+		BaseEndpoint: aws.String(minioEndpoint),
+		Region:       "auto",
+		Credentials:  awscreds.NewStaticCredentialsProvider(minioC.Username, minioC.Password, ""),
+		UsePathStyle: true,
+	})
+	if _, err := s3c.CreateBucket(ctx, &s3.CreateBucketInput{Bucket: aws.String(testBucket)}); err != nil {
+		fmt.Fprintf(os.Stderr, "failed to create minio bucket: %v\n", err)
+		os.Exit(1)
+	}
+
+	renderer := gotenberg.NewClient(gotenbergEndpoint)
+	objects := objectstore.NewClient(objectstore.Config{
+		Endpoint:        minioEndpoint,
+		AccessKeyID:     minioC.Username,
+		SecretAccessKey: minioC.Password,
+		Bucket:          testBucket,
+		UsePathStyle:    true,
+	})
+
 	// Build Echo app and start test server
-	app := buildApp(queries)
+	app := buildApp(queries, renderer, objects)
 	ts := httptest.NewServer(app)
 	defer ts.Close()
 	baseURL = ts.URL
@@ -139,7 +200,7 @@ func migrationsDir() string {
 	return filepath.Join(filepath.Dir(filename), "..", "..", "db", "migrations")
 }
 
-func buildApp(queries *store.Queries) *echo.Echo {
+func buildApp(queries *store.Queries, renderer service.PDFRenderer, objects service.ObjectStore) *echo.Echo {
 	e := echo.New()
 	e.HideBanner = true
 
@@ -164,6 +225,10 @@ func buildApp(queries *store.Queries) *echo.Echo {
 	api.POST("/jobs/:id/line-items", liH.Create)
 	api.PATCH("/line-items/:id", liH.UpdateValues)
 	api.DELETE("/line-items/:id", liH.Delete)
+
+	pdfH := handler.NewPDFHandler(service.NewPDFService(queries, renderer, objects))
+	api.POST("/jobs/:id/pdf", pdfH.Generate)
+	api.GET("/jobs/:id/pdf", pdfH.GetURL)
 
 	return e
 }
@@ -589,6 +654,72 @@ func TestAPI(t *testing.T) {
 		var items []map[string]interface{}
 		readJSON(t, resp, &items)
 		assert.Len(t, items, 1)
+	})
+
+	// ---- PDF ----
+
+	t.Run("GET /jobs/:id/pdf returns 404 when none generated", func(t *testing.T) {
+		require.NotEmpty(t, jobID)
+
+		resp := doRequest(t, http.MethodGet, "/api/v1/jobs/"+jobID+"/pdf", nil)
+		defer resp.Body.Close()
+		assert.Equal(t, http.StatusNotFound, resp.StatusCode)
+	})
+
+	t.Run("POST /jobs/:id/pdf generates and stores a PDF", func(t *testing.T) {
+		require.NotEmpty(t, jobID)
+
+		resp := doRequest(t, http.MethodPost, "/api/v1/jobs/"+jobID+"/pdf", nil)
+		defer resp.Body.Close()
+		require.Equal(t, http.StatusOK, resp.StatusCode)
+
+		var result map[string]interface{}
+		readJSON(t, resp, &result)
+		url, ok := result["url"].(string)
+		require.True(t, ok, "url should be a string")
+		require.NotEmpty(t, url)
+		assert.NotEmpty(t, result["generated_at"])
+
+		// Download from the presigned URL and check the PDF magic bytes
+		dl, err := http.Get(url)
+		require.NoError(t, err)
+		defer dl.Body.Close()
+		require.Equal(t, http.StatusOK, dl.StatusCode)
+		pdf, err := io.ReadAll(dl.Body)
+		require.NoError(t, err)
+		require.Greater(t, len(pdf), 4)
+		assert.Equal(t, "%PDF", string(pdf[:4]))
+	})
+
+	t.Run("GET /jobs/:id/pdf returns a URL after generation", func(t *testing.T) {
+		require.NotEmpty(t, jobID)
+
+		resp := doRequest(t, http.MethodGet, "/api/v1/jobs/"+jobID+"/pdf", nil)
+		defer resp.Body.Close()
+		assert.Equal(t, http.StatusOK, resp.StatusCode)
+
+		var result map[string]interface{}
+		readJSON(t, resp, &result)
+		assert.NotEmpty(t, result["url"])
+		assert.NotEmpty(t, result["generated_at"])
+	})
+
+	t.Run("GET /jobs/:id reflects pdf_generated_at", func(t *testing.T) {
+		require.NotEmpty(t, jobID)
+
+		resp := doRequest(t, http.MethodGet, "/api/v1/jobs/"+jobID, nil)
+		defer resp.Body.Close()
+		assert.Equal(t, http.StatusOK, resp.StatusCode)
+
+		var job map[string]interface{}
+		readJSON(t, resp, &job)
+		assert.NotEmpty(t, job["pdf_generated_at"])
+	})
+
+	t.Run("POST /jobs/:id/pdf returns 404 for non-existent job", func(t *testing.T) {
+		resp := doRequest(t, http.MethodPost, "/api/v1/jobs/00000000-0000-0000-0000-000000000000/pdf", nil)
+		defer resp.Body.Close()
+		assert.Equal(t, http.StatusNotFound, resp.StatusCode)
 	})
 
 	// ---- Delete Job ----

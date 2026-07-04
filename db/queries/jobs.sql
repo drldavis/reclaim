@@ -59,6 +59,16 @@ WHERE id = $1
   AND tenant_id = $2
 RETURNING *;
 
+-- name: UpdateJobPDF :one
+UPDATE jobs
+SET
+  pdf_object_key   = $3,
+  pdf_generated_at = $4,
+  updated_at       = NOW()
+WHERE id = $1
+  AND tenant_id = $2
+RETURNING *;
+
 -- name: ArchiveJob :exec
 UPDATE jobs
 SET status = 'archived', updated_at = NOW()

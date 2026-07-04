@@ -30,6 +30,8 @@ type Job struct {
 	UpdatedAt        pgtype.Timestamptz `json:"updated_at"`
 	InsuredFirstName pgtype.Text        `json:"insured_first_name"`
 	InsuredLastName  pgtype.Text        `json:"insured_last_name"`
+	PdfObjectKey     pgtype.Text        `json:"pdf_object_key"`
+	PdfGeneratedAt   pgtype.Timestamptz `json:"pdf_generated_at"`
 }
 
 type LineItem struct {

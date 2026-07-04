@@ -23,7 +23,6 @@ services:
       - "3000:3000"
     command:
       - "gotenberg"
-      - "--chromium-disable-routes"
       - "--api-timeout=60s"
     networks:
       - reclaim
