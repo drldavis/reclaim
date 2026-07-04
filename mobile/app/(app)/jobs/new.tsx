@@ -9,7 +9,7 @@ import {
   View,
 } from 'react-native';
 import { useCreateJob } from '../../../lib/hooks/useCreateJob';
-import { BackButton, Button, Text } from '../../../components/ui';
+import { BackButton, Button, ListCard, Text } from '../../../components/ui';
 import { useTheme } from '../../../lib/theme-context';
 
 type NewJobFormValues = {
@@ -108,7 +108,7 @@ export default function NewJobScreen() {
           <Text className="text-micro font-semibold text-hint uppercase tracking-widest mt-4 mb-2">
             Insured
           </Text>
-          <View className="rounded-2xl border border-border bg-card overflow-hidden">
+          <ListCard>
             <Controller
               control={control}
               name="insuredFirstName"
@@ -193,12 +193,12 @@ export default function NewJobScreen() {
                 </FormRow>
               )}
             />
-          </View>
+          </ListCard>
 
           <Text className="text-micro font-semibold text-hint uppercase tracking-widest mt-6 mb-2">
             Insurance
           </Text>
-          <View className="rounded-2xl border border-border bg-card overflow-hidden">
+          <ListCard>
             <Controller
               control={control}
               name="insuranceCompany"
@@ -266,7 +266,7 @@ export default function NewJobScreen() {
                 </FormRow>
               )}
             />
-          </View>
+          </ListCard>
         </ScrollView>
 
         <View className="px-4 pb-8 gap-3">

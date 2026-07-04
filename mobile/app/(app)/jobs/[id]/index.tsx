@@ -7,11 +7,19 @@ import {
 } from "expo-router";
 import * as Sharing from "expo-sharing";
 import { useCallback, useEffect, useLayoutEffect, useState } from "react";
-import { ActivityIndicator, Alert, Keyboard, Pressable, ScrollView, View } from "react-native";
+import {
+  ActivityIndicator,
+  Alert,
+  Keyboard,
+  Pressable,
+  ScrollView,
+  View,
+} from "react-native";
 import {
   BackButton,
   Button,
   FieldRow,
+  ListCard,
   ListItem,
   Separator,
   StatusPill,
@@ -29,10 +37,16 @@ import {
   findCatalogItem,
   unitForValue,
 } from "../../../../lib/catalogItems";
-import { useGenerateJobPdf, type JobPdf } from "../../../../lib/hooks/useGenerateJobPdf";
+import {
+  useGenerateJobPdf,
+  type JobPdf,
+} from "../../../../lib/hooks/useGenerateJobPdf";
 import { useJobDetail } from "../../../../lib/hooks/useJobDetail";
 import { useJobLineItemSummary } from "../../../../lib/hooks/useJobLineItemSummary";
-import { useRoomView, type RoomViewItem } from "../../../../lib/hooks/useRoomView";
+import {
+  useRoomView,
+  type RoomViewItem,
+} from "../../../../lib/hooks/useRoomView";
 import { useUpdateJob } from "../../../../lib/hooks/useUpdateJob";
 import { logger } from "../../../../lib/logger";
 
@@ -61,10 +75,8 @@ export default function JobDetailScreen() {
   const router = useRouter();
   const navigation = useNavigation();
   const { job, isLoading: jobLoading, error } = useJobDetail(id);
-  const {
-    itemSelectedByRoom,
-    isLoading: summaryLoading,
-  } = useJobLineItemSummary(id);
+  const { itemSelectedByRoom, isLoading: summaryLoading } =
+    useJobLineItemSummary(id);
   const {
     selectedItemNames: selectedJobItemNames,
     items: jobLevelItems,
@@ -79,7 +91,9 @@ export default function JobDetailScreen() {
 
   const [statusOpen, setStatusOpen] = useState(false);
   const [jobItemsSheetVisible, setJobItemsSheetVisible] = useState(false);
-  const [jobItemSheetItem, setJobItemSheetItem] = useState<RoomViewItem | null>(null);
+  const [jobItemSheetItem, setJobItemSheetItem] = useState<RoomViewItem | null>(
+    null,
+  );
   const [pendingStatus, setPendingStatus] = useState<Status | null>(null);
   const [isEditing, setIsEditing] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
@@ -172,7 +186,9 @@ export default function JobDetailScreen() {
         ? {
             headerLeft: () => (
               <Pressable onPress={handleCancel} style={headerActionStyle}>
-                <Text className="text-body text-primary text-center">Cancel</Text>
+                <Text className="text-body text-primary text-center">
+                  Cancel
+                </Text>
               </Pressable>
             ),
           }
@@ -212,10 +228,16 @@ export default function JobDetailScreen() {
       const file = new File(Paths.cache, `demo-sheet-${id}.pdf`);
       if (file.exists) file.delete();
       await File.downloadFileAsync(url, file);
-      await Sharing.shareAsync(file.uri, { mimeType: "application/pdf", UTI: "com.adobe.pdf" });
+      await Sharing.shareAsync(file.uri, {
+        mimeType: "application/pdf",
+        UTI: "com.adobe.pdf",
+      });
     } catch (err) {
       logger.error("failed to share pdf", err);
-      Alert.alert("Error", err instanceof Error ? err.message : "Failed to share PDF.");
+      Alert.alert(
+        "Error",
+        err instanceof Error ? err.message : "Failed to share PDF.",
+      );
     } finally {
       setIsSharingPdf(false);
     }
@@ -317,40 +339,42 @@ export default function JobDetailScreen() {
             keyboardDismissMode="on-drag"
           >
             <Pressable onPress={() => Keyboard.dismiss()}>
-            {/* ROOMS */}
-            <View className="px-4 pt-4">
-              <Text className="text-micro font-semibold text-hint uppercase tracking-widest mb-2">
-                Rooms
-              </Text>
-              <View className="bg-card rounded-2xl border border-border overflow-hidden">
-                {job.rooms.map((room, index) => {
-                  const count = itemSelectedByRoom[room.id] ?? 0;
-                  return (
-                    <View key={room.id}>
-                      {index > 0 && <Separator />}
-                      <Pressable
-                        className="flex-row items-center px-4 py-4"
-                        onPress={() =>
-                          router.push(`/jobs/${id}/rooms/${room.id}`)
-                        }
-                      >
-                        <View className="flex-1">
-                          <Text className="text-body font-semibold text-foreground">
-                            {room.name}
-                          </Text>
-                          <Text className="text-footnote text-muted-foreground mt-0.5">
-                            {count} item{count !== 1 ? "s" : ""}
-                          </Text>
+              {/* ROOMS */}
+              <View className="px-4 pt-4">
+                <Text className="text-micro font-semibold text-hint uppercase tracking-widest mb-2">
+                  Rooms
+                </Text>
+                {roomCount > 0 && (
+                  <ListCard>
+                    {job.rooms.map((room, index) => {
+                      const count = itemSelectedByRoom[room.id] ?? 0;
+                      return (
+                        <View key={room.id}>
+                          {index > 0 && <Separator />}
+                          <Pressable
+                            className="flex-row items-center px-4 py-4"
+                            onPress={() =>
+                              router.push(`/jobs/${id}/rooms/${room.id}`)
+                            }
+                          >
+                            <View className="flex-1">
+                              <Text className="text-body font-semibold text-foreground">
+                                {room.name}
+                              </Text>
+                              <Text className="text-footnote text-muted-foreground mt-0.5">
+                                {count} item{count !== 1 ? "s" : ""}
+                              </Text>
+                            </View>
+                            <Text className="text-muted-foreground text-title leading-none">
+                              ›
+                            </Text>
+                          </Pressable>
                         </View>
-                        <Text className="text-muted-foreground text-title leading-none">
-                          ›
-                        </Text>
-                      </Pressable>
-                    </View>
-                  );
-                })}
-                {roomCount > 0 && <Separator />}
-                <View className="px-4 py-3">
+                      );
+                    })}
+                  </ListCard>
+                )}
+                <View className="py-3">
                   <Button
                     variant="outline"
                     size="sm"
@@ -361,39 +385,40 @@ export default function JobDetailScreen() {
                   </Button>
                 </View>
               </View>
-            </View>
 
-            {/* JOB-LEVEL ITEMS */}
-            <View className="px-4 pt-4">
-              <Text className="text-micro font-semibold text-hint uppercase tracking-widest mb-2">
-                Job-Level Items
-              </Text>
-              <View className="bg-card rounded-2xl border border-border overflow-hidden">
-                {jobLevelItems.map((item, index) => {
-                  const catalogItem = findCatalogItem(item.itemName);
-                  const unit = catalogItem
-                    ? unitForValue(catalogItem, item.value.selections)
-                    : null;
-                  return (
-                    <View key={item.lineItemId}>
-                      {index > 0 && <Separator />}
-                      <ListItem
-                        title={item.itemName}
-                        onPress={() => setJobItemSheetItem(item)}
-                        trailing={
-                          <Text className="text-footnote text-muted-foreground">
-                            {item.value.count
-                              ? `${item.value.count}${unit ? ` ${unit}` : ""}`
-                              : "—"}
-                          </Text>
-                        }
-                        className="bg-card"
-                      />
-                    </View>
-                  );
-                })}
-                {jobLevelItems.length > 0 && <Separator />}
-                <View className="px-4 py-3">
+              {/* JOB-LEVEL ITEMS */}
+              <View className="px-4 pt-4">
+                <Text className="text-micro font-semibold text-hint uppercase tracking-widest mb-2">
+                  Job-Level Items
+                </Text>
+                {jobLevelItems.length > 0 && (
+                  <ListCard>
+                    {jobLevelItems.map((item, index) => {
+                      const catalogItem = findCatalogItem(item.itemName);
+                      const unit = catalogItem
+                        ? unitForValue(catalogItem, item.value.selections)
+                        : null;
+                      return (
+                        <View key={item.lineItemId}>
+                          {index > 0 && <Separator />}
+                          <ListItem
+                            title={item.itemName}
+                            onPress={() => setJobItemSheetItem(item)}
+                            trailing={
+                              <Text className="text-footnote text-muted-foreground">
+                                {item.value.count
+                                  ? `${item.value.count}${unit ? ` ${unit}` : ""}`
+                                  : "—"}
+                              </Text>
+                            }
+                            className="bg-card"
+                          />
+                        </View>
+                      );
+                    })}
+                  </ListCard>
+                )}
+                <View className="py-3">
                   <Button
                     variant="outline"
                     size="sm"
@@ -404,108 +429,109 @@ export default function JobDetailScreen() {
                   </Button>
                 </View>
               </View>
-            </View>
 
-            {/* JOB DETAILS */}
-            <View className="px-4 pt-4">
-              <Text className="text-micro font-semibold text-hint uppercase tracking-widest mb-2">
-                Job Details
-              </Text>
-              <View className="bg-card rounded-2xl border border-border overflow-hidden">
-                <FieldRow
-                  label="First Name"
-                  value={fieldValues.insured_first_name}
-                  placeholder="Jane"
-                  onChangeText={(v) =>
-                    handleFieldChange("insured_first_name", v)
-                  }
-                  readOnly={!isEditing}
-                />
-                <FieldRow
-                  label="Last Name"
-                  value={fieldValues.insured_last_name}
-                  placeholder="Smith"
-                  onChangeText={(v) =>
-                    handleFieldChange("insured_last_name", v)
-                  }
-                  readOnly={!isEditing}
-                />
-                <FieldRow
-                  label="Phone"
-                  value={fieldValues.insured_phone}
-                  placeholder="(555) 000-0000"
-                  keyboardType="phone-pad"
-                  onChangeText={(v) => handleFieldChange("insured_phone", v)}
-                  readOnly={!isEditing}
-                />
-                <FieldRow
-                  label="Address"
-                  value={fieldValues.property_address}
-                  placeholder="123 Main St, City, ST"
-                  onChangeText={(v) => handleFieldChange("property_address", v)}
-                  readOnly={!isEditing}
-                />
-                <FieldRow
-                  label="Date of Loss"
-                  value={fieldValues.date_of_loss}
-                  placeholder="MM/DD/YYYY"
-                  onChangeText={(v) => handleFieldChange("date_of_loss", v)}
-                  readOnly={!isEditing}
-                  last
-                />
+              {/* JOB DETAILS */}
+              <View className="px-4 pt-4">
+                <Text className="text-micro font-semibold text-hint uppercase tracking-widest mb-2">
+                  Job Details
+                </Text>
+                <ListCard>
+                  <FieldRow
+                    label="First Name"
+                    value={fieldValues.insured_first_name}
+                    placeholder="Jane"
+                    onChangeText={(v) =>
+                      handleFieldChange("insured_first_name", v)
+                    }
+                    readOnly={!isEditing}
+                  />
+                  <FieldRow
+                    label="Last Name"
+                    value={fieldValues.insured_last_name}
+                    placeholder="Smith"
+                    onChangeText={(v) =>
+                      handleFieldChange("insured_last_name", v)
+                    }
+                    readOnly={!isEditing}
+                  />
+                  <FieldRow
+                    label="Phone"
+                    value={fieldValues.insured_phone}
+                    placeholder="(555) 000-0000"
+                    keyboardType="phone-pad"
+                    onChangeText={(v) => handleFieldChange("insured_phone", v)}
+                    readOnly={!isEditing}
+                  />
+                  <FieldRow
+                    label="Address"
+                    value={fieldValues.property_address}
+                    placeholder="123 Main St, City, ST"
+                    onChangeText={(v) =>
+                      handleFieldChange("property_address", v)
+                    }
+                    readOnly={!isEditing}
+                  />
+                  <FieldRow
+                    label="Date of Loss"
+                    value={fieldValues.date_of_loss}
+                    placeholder="MM/DD/YYYY"
+                    onChangeText={(v) => handleFieldChange("date_of_loss", v)}
+                    readOnly={!isEditing}
+                    last
+                  />
+                </ListCard>
               </View>
-            </View>
 
-            {/* INSURANCE */}
-            <View className="px-4 pt-4">
-              <Text className="text-micro font-semibold text-hint uppercase tracking-widest mb-2">
-                Insurance
-              </Text>
-              <View className="bg-card rounded-2xl border border-border overflow-hidden">
-                <FieldRow
-                  label="Company"
-                  value={fieldValues.insurance_company}
-                  placeholder="Insurance Co."
-                  onChangeText={(v) =>
-                    handleFieldChange("insurance_company", v)
-                  }
-                  readOnly={!isEditing}
-                />
-                <FieldRow
-                  label="Claim #"
-                  value={fieldValues.claim_number}
-                  placeholder="CL-2025-XXXXX"
-                  onChangeText={(v) => handleFieldChange("claim_number", v)}
-                  readOnly={!isEditing}
-                />
-                <FieldRow
-                  label="Adjuster"
-                  value={fieldValues.adjuster_name}
-                  placeholder="Last, First"
-                  onChangeText={(v) => handleFieldChange("adjuster_name", v)}
-                  readOnly={!isEditing}
-                />
-                <FieldRow
-                  label="Adj. Phone"
-                  value={fieldValues.adjuster_phone}
-                  placeholder="(555) 000-0000"
-                  keyboardType="phone-pad"
-                  onChangeText={(v) => handleFieldChange("adjuster_phone", v)}
-                  readOnly={!isEditing}
-                  last
-                />
+              {/* INSURANCE */}
+              <View className="px-4 pt-4">
+                <Text className="text-micro font-semibold text-hint uppercase tracking-widest mb-2">
+                  Insurance
+                </Text>
+                <ListCard>
+                  <FieldRow
+                    label="Company"
+                    value={fieldValues.insurance_company}
+                    placeholder="Insurance Co."
+                    onChangeText={(v) =>
+                      handleFieldChange("insurance_company", v)
+                    }
+                    readOnly={!isEditing}
+                  />
+                  <FieldRow
+                    label="Claim #"
+                    value={fieldValues.claim_number}
+                    placeholder="CL-2025-XXXXX"
+                    onChangeText={(v) => handleFieldChange("claim_number", v)}
+                    readOnly={!isEditing}
+                  />
+                  <FieldRow
+                    label="Adjuster"
+                    value={fieldValues.adjuster_name}
+                    placeholder="Last, First"
+                    onChangeText={(v) => handleFieldChange("adjuster_name", v)}
+                    readOnly={!isEditing}
+                  />
+                  <FieldRow
+                    label="Adj. Phone"
+                    value={fieldValues.adjuster_phone}
+                    placeholder="(555) 000-0000"
+                    keyboardType="phone-pad"
+                    onChangeText={(v) => handleFieldChange("adjuster_phone", v)}
+                    readOnly={!isEditing}
+                    last
+                  />
+                </ListCard>
               </View>
-            </View>
 
-            {/* EXPORT */}
-            <View className="px-4 pt-4">
-              <Text className="text-micro font-semibold text-hint uppercase tracking-widest mb-2">
-                Export
-              </Text>
-              <View className="bg-card rounded-2xl border border-border overflow-hidden px-4 py-3">
+              {/* EXPORT */}
+              <View className="px-4 pt-4">
+                <Text className="text-micro font-semibold text-hint uppercase tracking-widest mb-2">
+                  Export
+                </Text>
                 {hasPdf && (
                   <Text className="text-footnote text-muted-foreground mb-3">
-                    Last generated {new Date(job.pdf_generated_at!).toLocaleString()}
+                    Last generated{" "}
+                    {new Date(job.pdf_generated_at!).toLocaleString()}
                   </Text>
                 )}
                 <View className="flex-row gap-3">
@@ -528,14 +554,15 @@ export default function JobDetailScreen() {
                   )}
                 </View>
               </View>
-            </View>
             </Pressable>
           </ScrollView>
 
           <SelectItemSheet
             visible={jobItemsSheetVisible}
             title="Job-Level Items"
-            items={JOB_ITEMS.filter(item => !selectedJobItemNames.includes(item.name))}
+            items={JOB_ITEMS.filter(
+              (item) => !selectedJobItemNames.includes(item.name),
+            )}
             selectedItems={[]}
             onConfirm={async (names) => {
               await Promise.all(names.map((name) => addJobItem(name)));
@@ -547,7 +574,9 @@ export default function JobDetailScreen() {
             visible={jobItemSheetItem !== null}
             item={jobItemSheetItem}
             catalogItem={
-              jobItemSheetItem ? findCatalogItem(jobItemSheetItem.itemName) : null
+              jobItemSheetItem
+                ? findCatalogItem(jobItemSheetItem.itemName)
+                : null
             }
             onSave={saveJobItemValue}
             onDelete={removeJobItem}

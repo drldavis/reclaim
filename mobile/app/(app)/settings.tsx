@@ -6,7 +6,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useMe } from '../../lib/hooks/useMe';
 import { logger } from '../../lib/logger';
 import { useTheme } from '../../lib/theme-context';
-import { BackButton, FieldRow, Text } from '../../components/ui';
+import { BackButton, FieldRow, ListCard, Text } from '../../components/ui';
 
 const version = Constants.expoConfig?.version ?? '1.0.0';
 const build = Constants.expoConfig?.ios?.buildNumber ?? '0';
@@ -87,11 +87,11 @@ export default function SettingsScreen() {
       showsVerticalScrollIndicator={false}
     >
       <SectionLabel>Account</SectionLabel>
-      <View className="bg-card rounded-2xl border border-border overflow-hidden">
+      <ListCard>
         <FieldRow label="Name" value={me?.name ?? ''} readOnly locked leading={<IconContainer name="person" />} />
         <FieldRow label="Email" value={me?.email ?? ''} readOnly locked leading={<IconContainer name="mail" />} />
         <FieldRow label="Company" value={me?.company ?? ''} readOnly locked last leading={<IconContainer name="business" />} />
-      </View>
+      </ListCard>
       <Text className={`text-micro mt-2 mb-6 ${error ? 'text-destructive' : 'text-hint'}`}>
         {error
           ? `Couldn't load your account details: ${error.message}`
@@ -99,7 +99,7 @@ export default function SettingsScreen() {
       </Text>
 
       <SectionLabel>Support</SectionLabel>
-      <View className="bg-card rounded-2xl border border-border overflow-hidden">
+      <ListCard>
         <ActionRow
           icon="bug"
           label="Report a Bug"
@@ -125,11 +125,11 @@ export default function SettingsScreen() {
           }}
         />
         <FieldRow label="About" value={versionString} readOnly last leading={<IconContainer name="information-circle" />} />
-      </View>
+      </ListCard>
 
-      <View className="bg-card rounded-2xl border border-border overflow-hidden mt-4">
+      <ListCard className="mt-4">
         <ActionRow icon="exit-outline" label="Sign Out" destructive onPress={handleSignOut} last />
-      </View>
+      </ListCard>
     </ScrollView>
     </>
   );

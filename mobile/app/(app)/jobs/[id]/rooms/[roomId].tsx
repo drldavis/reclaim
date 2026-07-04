@@ -15,6 +15,7 @@ import { FAB } from "../../../../../components/ui/fab";
 import {
   BackButton,
   EmptyState,
+  ListCard,
   ListItem,
   Separator,
   Text,
@@ -117,7 +118,7 @@ export default function RoomViewScreen() {
             <Text className="text-micro font-semibold text-hint uppercase tracking-widest mb-2">
               Line Items
             </Text>
-            <View className="bg-card rounded-2xl border border-border overflow-hidden">
+            <ListCard>
               {items.map((item, index) => {
                 const catalogItem = findCatalogItem(item.itemName);
                 const unit = catalogItem
@@ -141,7 +142,7 @@ export default function RoomViewScreen() {
                   </View>
                 );
               })}
-            </View>
+            </ListCard>
           </View>
         )}
       </ScrollView>

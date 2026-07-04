@@ -46,6 +46,7 @@ const twMerge = extendTailwindMerge({
         {
           border: [
             'border',
+            'border-muted',
             'primary',
             'primary-subtle-border',
             'destructive',

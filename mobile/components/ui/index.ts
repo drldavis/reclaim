@@ -8,6 +8,7 @@ export { Checkbox } from './checkbox';
 export { EmptyState } from './empty-state';
 export { FAB } from './fab';
 export { Input } from './input';
+export { ListCard } from './list-card';
 export { ListItem } from './list-item';
 export { QuantityInput } from './quantity-input';
 export { Radio } from './radio';

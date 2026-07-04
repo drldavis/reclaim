@@ -3,7 +3,7 @@ import { Stack, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useJobsList } from '../../lib/hooks/useJobsList';
 import { useTheme } from '../../lib/theme-context';
-import { Text, FAB, EmptyState, StatusPill } from '../../components/ui';
+import { Text, FAB, EmptyState, ListCard, StatusPill } from '../../components/ui';
 
 type Job = {
   id: string;
@@ -83,7 +83,7 @@ function Section({
       <Text className="text-micro font-semibold tracking-wider text-hint uppercase px-6 pb-2">
         {label}
       </Text>
-      <View className="mx-4 bg-card rounded-2xl overflow-hidden border border-border-muted">
+      <ListCard className="mx-4 border-border-muted">
         {jobs.map((job, index) => (
           <JobRow
             key={job.id}
@@ -92,7 +92,7 @@ function Section({
             isLast={index === jobs.length - 1}
           />
         ))}
-      </View>
+      </ListCard>
     </View>
   );
 }
