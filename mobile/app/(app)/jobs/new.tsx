@@ -1,5 +1,4 @@
 import { Stack, useRouter } from 'expo-router';
-import { useRef } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import {
   KeyboardAvoidingView,
@@ -11,6 +10,7 @@ import {
 } from 'react-native';
 import { useCreateJob } from '../../../lib/hooks/useCreateJob';
 import { BackButton, Button, ListCard, Text } from '../../../components/ui';
+import { useFieldFocus } from '../../../lib/useFieldFocus';
 import { useTheme } from '../../../lib/theme-context';
 
 type NewJobFormValues = {
@@ -46,7 +46,7 @@ export default function NewJobScreen() {
   const router = useRouter();
   const t = useTheme();
   const { mutateAsync: createJob, isPending } = useCreateJob();
-  const inputRefs = useRef<Partial<Record<keyof NewJobFormValues, TextInput | null>>>({});
+  const { registerRef, focusField } = useFieldFocus<keyof NewJobFormValues>();
 
   const {
     control,
@@ -89,10 +89,6 @@ export default function NewJobScreen() {
     }
   };
 
-  const focusField = (name: keyof NewJobFormValues) => {
-    inputRefs.current[name]?.focus();
-  };
-
   const inputStyle: TextInputProps['style'] = {
     flex: 1,
     color: t.foreground,
@@ -121,7 +117,7 @@ export default function NewJobScreen() {
               render={({ field: { value, onChange, onBlur } }) => (
                 <FormRow label="First Name">
                   <TextInput
-                    ref={(ref) => { inputRefs.current.insuredFirstName = ref; }}
+                    ref={registerRef('insuredFirstName')}
                     value={value}
                     onChangeText={onChange}
                     onBlur={onBlur}
@@ -141,7 +137,7 @@ export default function NewJobScreen() {
               render={({ field: { value, onChange, onBlur } }) => (
                 <FormRow label="Last Name">
                   <TextInput
-                    ref={(ref) => { inputRefs.current.insuredLastName = ref; }}
+                    ref={registerRef('insuredLastName')}
                     value={value}
                     onChangeText={onChange}
                     onBlur={onBlur}
@@ -161,7 +157,7 @@ export default function NewJobScreen() {
               render={({ field: { value, onChange, onBlur } }) => (
                 <FormRow label="Phone">
                   <TextInput
-                    ref={(ref) => { inputRefs.current.insuredPhone = ref; }}
+                    ref={registerRef('insuredPhone')}
                     value={value}
                     onChangeText={onChange}
                     onBlur={onBlur}
@@ -181,7 +177,7 @@ export default function NewJobScreen() {
               render={({ field: { value, onChange, onBlur } }) => (
                 <FormRow label="Address">
                   <TextInput
-                    ref={(ref) => { inputRefs.current.insuredAddress = ref; }}
+                    ref={registerRef('insuredAddress')}
                     value={value}
                     onChangeText={onChange}
                     onBlur={onBlur}
@@ -200,7 +196,7 @@ export default function NewJobScreen() {
               render={({ field: { value, onChange, onBlur } }) => (
                 <FormRow label="Date of Loss" last>
                   <TextInput
-                    ref={(ref) => { inputRefs.current.dateOfLoss = ref; }}
+                    ref={registerRef('dateOfLoss')}
                     value={value}
                     onChangeText={onChange}
                     onBlur={onBlur}
@@ -226,7 +222,7 @@ export default function NewJobScreen() {
               render={({ field: { value, onChange, onBlur } }) => (
                 <FormRow label="Company">
                   <TextInput
-                    ref={(ref) => { inputRefs.current.insuranceCompany = ref; }}
+                    ref={registerRef('insuranceCompany')}
                     value={value}
                     onChangeText={onChange}
                     onBlur={onBlur}
@@ -245,7 +241,7 @@ export default function NewJobScreen() {
               render={({ field: { value, onChange, onBlur } }) => (
                 <FormRow label="Claim #">
                   <TextInput
-                    ref={(ref) => { inputRefs.current.claimNumber = ref; }}
+                    ref={registerRef('claimNumber')}
                     value={value}
                     onChangeText={onChange}
                     onBlur={onBlur}
@@ -265,7 +261,7 @@ export default function NewJobScreen() {
               render={({ field: { value, onChange, onBlur } }) => (
                 <FormRow label="Adjuster">
                   <TextInput
-                    ref={(ref) => { inputRefs.current.adjusterName = ref; }}
+                    ref={registerRef('adjusterName')}
                     value={value}
                     onChangeText={onChange}
                     onBlur={onBlur}
@@ -285,7 +281,7 @@ export default function NewJobScreen() {
               render={({ field: { value, onChange, onBlur } }) => (
                 <FormRow label="Adj. Phone" last>
                   <TextInput
-                    ref={(ref) => { inputRefs.current.adjusterPhone = ref; }}
+                    ref={registerRef('adjusterPhone')}
                     value={value}
                     onChangeText={onChange}
                     onBlur={onBlur}

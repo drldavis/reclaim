@@ -1,12 +1,13 @@
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
-import { useEffect, useRef } from 'react';
+import { useEffect } from 'react';
 import { Controller, useForm } from 'react-hook-form';
-import { Alert, ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, TextInput, View } from 'react-native';
+import { Alert, ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from 'react-native';
 import { useQueryClient } from '@tanstack/react-query';
 import { useApiClient } from '../../../../lib/api';
 import { logger } from '../../../../lib/logger';
 import { useJobDetail } from '../../../../lib/hooks/useJobDetail';
 import { BackButton, DateInput, Input, Text } from '../../../../components/ui';
+import { useFieldFocus } from '../../../../lib/useFieldFocus';
 
 const headerActionStyle = {
   alignItems: 'center' as const,
@@ -36,7 +37,7 @@ export default function EditJobScreen() {
   const api = useApiClient();
   const queryClient = useQueryClient();
   const router = useRouter();
-  const inputRefs = useRef<Partial<Record<keyof EditJobFormValues, TextInput | null>>>({});
+  const { registerRef, focusField } = useFieldFocus<keyof EditJobFormValues>();
 
   const {
     control,
@@ -80,10 +81,6 @@ export default function EditJobScreen() {
     });
     void trigger();
   }, [job, reset, trigger]);
-
-  const focusField = (name: keyof EditJobFormValues) => {
-    inputRefs.current[name]?.focus();
-  };
 
   const onSubmit = async (values: EditJobFormValues) => {
     try {
@@ -147,7 +144,7 @@ export default function EditJobScreen() {
               name="insuredFirstName"
               render={({ field: { onChange, onBlur, value }, fieldState: { error } }) => (
                 <Input
-                  ref={(ref) => { inputRefs.current.insuredFirstName = ref; }}
+                  ref={registerRef('insuredFirstName')}
                   label="First Name"
                   onChangeText={onChange}
                   onBlur={onBlur}
@@ -163,7 +160,7 @@ export default function EditJobScreen() {
               name="insuredLastName"
               render={({ field: { onChange, onBlur, value }, fieldState: { error } }) => (
                 <Input
-                  ref={(ref) => { inputRefs.current.insuredLastName = ref; }}
+                  ref={registerRef('insuredLastName')}
                   label="Last Name"
                   onChangeText={onChange}
                   onBlur={onBlur}
@@ -179,7 +176,7 @@ export default function EditJobScreen() {
               name="insuredPhone"
               render={({ field: { onChange, onBlur, value }, fieldState: { error } }) => (
                 <Input
-                  ref={(ref) => { inputRefs.current.insuredPhone = ref; }}
+                  ref={registerRef('insuredPhone')}
                   label="Phone"
                   keyboardType="phone-pad"
                   onChangeText={onChange}
@@ -196,7 +193,7 @@ export default function EditJobScreen() {
               name="insuredEmail"
               render={({ field: { onChange, onBlur, value }, fieldState: { error } }) => (
                 <Input
-                  ref={(ref) => { inputRefs.current.insuredEmail = ref; }}
+                  ref={registerRef('insuredEmail')}
                   label="Email"
                   keyboardType="email-address"
                   autoCapitalize="none"
@@ -214,7 +211,7 @@ export default function EditJobScreen() {
               name="propertyAddress"
               render={({ field: { onChange, onBlur, value }, fieldState: { error } }) => (
                 <Input
-                  ref={(ref) => { inputRefs.current.propertyAddress = ref; }}
+                  ref={registerRef('propertyAddress')}
                   label="Property Address"
                   onChangeText={onChange}
                   onBlur={onBlur}
@@ -270,7 +267,7 @@ export default function EditJobScreen() {
               name="insuranceCompany"
               render={({ field: { onChange, onBlur, value }, fieldState: { error } }) => (
                 <Input
-                  ref={(ref) => { inputRefs.current.insuranceCompany = ref; }}
+                  ref={registerRef('insuranceCompany')}
                   label="Insurance Company"
                   onChangeText={onChange}
                   onBlur={onBlur}
@@ -286,7 +283,7 @@ export default function EditJobScreen() {
               name="policyNumber"
               render={({ field: { onChange, onBlur, value }, fieldState: { error } }) => (
                 <Input
-                  ref={(ref) => { inputRefs.current.policyNumber = ref; }}
+                  ref={registerRef('policyNumber')}
                   label="Policy Number"
                   onChangeText={onChange}
                   onBlur={onBlur}
@@ -302,7 +299,7 @@ export default function EditJobScreen() {
               name="claimNumber"
               render={({ field: { onChange, onBlur, value }, fieldState: { error } }) => (
                 <Input
-                  ref={(ref) => { inputRefs.current.claimNumber = ref; }}
+                  ref={registerRef('claimNumber')}
                   label="Claim Number"
                   onChangeText={onChange}
                   onBlur={onBlur}
@@ -325,7 +322,7 @@ export default function EditJobScreen() {
               name="adjusterName"
               render={({ field: { onChange, onBlur, value }, fieldState: { error } }) => (
                 <Input
-                  ref={(ref) => { inputRefs.current.adjusterName = ref; }}
+                  ref={registerRef('adjusterName')}
                   label="Adjuster Name"
                   onChangeText={onChange}
                   onBlur={onBlur}
@@ -341,7 +338,7 @@ export default function EditJobScreen() {
               name="adjusterPhone"
               render={({ field: { onChange, onBlur, value }, fieldState: { error } }) => (
                 <Input
-                  ref={(ref) => { inputRefs.current.adjusterPhone = ref; }}
+                  ref={registerRef('adjusterPhone')}
                   label="Adjuster Phone"
                   keyboardType="phone-pad"
                   onChangeText={onChange}
