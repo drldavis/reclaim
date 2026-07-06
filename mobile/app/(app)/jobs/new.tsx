@@ -1,4 +1,5 @@
 import { Stack, useRouter } from 'expo-router';
+import { useRef } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import {
   KeyboardAvoidingView,
@@ -41,10 +42,23 @@ function FormRow({
   );
 }
 
+const FIELD_ORDER: (keyof NewJobFormValues)[] = [
+  'insuredFirstName',
+  'insuredLastName',
+  'insuredPhone',
+  'insuredAddress',
+  'dateOfLoss',
+  'insuranceCompany',
+  'claimNumber',
+  'adjusterName',
+  'adjusterPhone',
+];
+
 export default function NewJobScreen() {
   const router = useRouter();
   const t = useTheme();
   const { mutateAsync: createJob, isPending } = useCreateJob();
+  const inputRefs = useRef<Partial<Record<keyof NewJobFormValues, TextInput | null>>>({});
 
   const {
     control,
@@ -87,6 +101,15 @@ export default function NewJobScreen() {
     }
   };
 
+  const focusNextField = (name: keyof NewJobFormValues) => {
+    const nextName = FIELD_ORDER[FIELD_ORDER.indexOf(name) + 1];
+    if (nextName) {
+      inputRefs.current[nextName]?.focus();
+    } else {
+      handleSubmit(onSubmit)();
+    }
+  };
+
   const inputStyle: TextInputProps['style'] = {
     flex: 1,
     color: t.foreground,
@@ -115,6 +138,7 @@ export default function NewJobScreen() {
               render={({ field: { value, onChange, onBlur } }) => (
                 <FormRow label="First Name">
                   <TextInput
+                    ref={(ref) => { inputRefs.current.insuredFirstName = ref; }}
                     value={value}
                     onChangeText={onChange}
                     onBlur={onBlur}
@@ -122,6 +146,8 @@ export default function NewJobScreen() {
                     placeholderTextColor={t.foregroundHint}
                     style={inputStyle}
                     autoCapitalize="words"
+                    returnKeyType="next"
+                    onSubmitEditing={() => focusNextField('insuredFirstName')}
                   />
                 </FormRow>
               )}
@@ -132,6 +158,7 @@ export default function NewJobScreen() {
               render={({ field: { value, onChange, onBlur } }) => (
                 <FormRow label="Last Name">
                   <TextInput
+                    ref={(ref) => { inputRefs.current.insuredLastName = ref; }}
                     value={value}
                     onChangeText={onChange}
                     onBlur={onBlur}
@@ -139,6 +166,8 @@ export default function NewJobScreen() {
                     placeholderTextColor={t.foregroundHint}
                     style={inputStyle}
                     autoCapitalize="words"
+                    returnKeyType="next"
+                    onSubmitEditing={() => focusNextField('insuredLastName')}
                   />
                 </FormRow>
               )}
@@ -149,6 +178,7 @@ export default function NewJobScreen() {
               render={({ field: { value, onChange, onBlur } }) => (
                 <FormRow label="Phone">
                   <TextInput
+                    ref={(ref) => { inputRefs.current.insuredPhone = ref; }}
                     value={value}
                     onChangeText={onChange}
                     onBlur={onBlur}
@@ -156,6 +186,8 @@ export default function NewJobScreen() {
                     placeholderTextColor={t.foregroundHint}
                     style={inputStyle}
                     keyboardType="phone-pad"
+                    returnKeyType="next"
+                    onSubmitEditing={() => focusNextField('insuredPhone')}
                   />
                 </FormRow>
               )}
@@ -166,12 +198,15 @@ export default function NewJobScreen() {
               render={({ field: { value, onChange, onBlur } }) => (
                 <FormRow label="Address">
                   <TextInput
+                    ref={(ref) => { inputRefs.current.insuredAddress = ref; }}
                     value={value}
                     onChangeText={onChange}
                     onBlur={onBlur}
                     placeholder="123 Main St, City, ST"
                     placeholderTextColor={t.foregroundHint}
                     style={inputStyle}
+                    returnKeyType="next"
+                    onSubmitEditing={() => focusNextField('insuredAddress')}
                   />
                 </FormRow>
               )}
@@ -182,6 +217,7 @@ export default function NewJobScreen() {
               render={({ field: { value, onChange, onBlur } }) => (
                 <FormRow label="Date of Loss" last>
                   <TextInput
+                    ref={(ref) => { inputRefs.current.dateOfLoss = ref; }}
                     value={value}
                     onChangeText={onChange}
                     onBlur={onBlur}
@@ -189,6 +225,8 @@ export default function NewJobScreen() {
                     placeholderTextColor={t.foregroundHint}
                     style={inputStyle}
                     keyboardType="numbers-and-punctuation"
+                    returnKeyType="next"
+                    onSubmitEditing={() => focusNextField('dateOfLoss')}
                   />
                 </FormRow>
               )}
@@ -205,12 +243,15 @@ export default function NewJobScreen() {
               render={({ field: { value, onChange, onBlur } }) => (
                 <FormRow label="Company">
                   <TextInput
+                    ref={(ref) => { inputRefs.current.insuranceCompany = ref; }}
                     value={value}
                     onChangeText={onChange}
                     onBlur={onBlur}
                     placeholder="Insurance Co."
                     placeholderTextColor={t.foregroundHint}
                     style={inputStyle}
+                    returnKeyType="next"
+                    onSubmitEditing={() => focusNextField('insuranceCompany')}
                   />
                 </FormRow>
               )}
@@ -221,6 +262,7 @@ export default function NewJobScreen() {
               render={({ field: { value, onChange, onBlur } }) => (
                 <FormRow label="Claim #">
                   <TextInput
+                    ref={(ref) => { inputRefs.current.claimNumber = ref; }}
                     value={value}
                     onChangeText={onChange}
                     onBlur={onBlur}
@@ -228,6 +270,8 @@ export default function NewJobScreen() {
                     placeholderTextColor={t.foregroundHint}
                     style={inputStyle}
                     autoCapitalize="characters"
+                    returnKeyType="next"
+                    onSubmitEditing={() => focusNextField('claimNumber')}
                   />
                 </FormRow>
               )}
@@ -238,6 +282,7 @@ export default function NewJobScreen() {
               render={({ field: { value, onChange, onBlur } }) => (
                 <FormRow label="Adjuster">
                   <TextInput
+                    ref={(ref) => { inputRefs.current.adjusterName = ref; }}
                     value={value}
                     onChangeText={onChange}
                     onBlur={onBlur}
@@ -245,6 +290,8 @@ export default function NewJobScreen() {
                     placeholderTextColor={t.foregroundHint}
                     style={inputStyle}
                     autoCapitalize="words"
+                    returnKeyType="next"
+                    onSubmitEditing={() => focusNextField('adjusterName')}
                   />
                 </FormRow>
               )}
@@ -255,6 +302,7 @@ export default function NewJobScreen() {
               render={({ field: { value, onChange, onBlur } }) => (
                 <FormRow label="Adj. Phone" last>
                   <TextInput
+                    ref={(ref) => { inputRefs.current.adjusterPhone = ref; }}
                     value={value}
                     onChangeText={onChange}
                     onBlur={onBlur}
@@ -262,6 +310,8 @@ export default function NewJobScreen() {
                     placeholderTextColor={t.foregroundHint}
                     style={inputStyle}
                     keyboardType="phone-pad"
+                    returnKeyType="done"
+                    onSubmitEditing={() => focusNextField('adjusterPhone')}
                   />
                 </FormRow>
               )}
