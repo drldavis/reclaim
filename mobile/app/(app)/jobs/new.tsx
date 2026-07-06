@@ -10,6 +10,7 @@ import {
 } from 'react-native';
 import { useCreateJob } from '../../../lib/hooks/useCreateJob';
 import { BackButton, Button, ListCard, Text } from '../../../components/ui';
+import { useFieldFocus } from '../../../lib/useFieldFocus';
 import { useTheme } from '../../../lib/theme-context';
 
 type NewJobFormValues = {
@@ -45,6 +46,7 @@ export default function NewJobScreen() {
   const router = useRouter();
   const t = useTheme();
   const { mutateAsync: createJob, isPending } = useCreateJob();
+  const { registerRef, focusField } = useFieldFocus<keyof NewJobFormValues>();
 
   const {
     control,
@@ -115,6 +117,7 @@ export default function NewJobScreen() {
               render={({ field: { value, onChange, onBlur } }) => (
                 <FormRow label="First Name">
                   <TextInput
+                    ref={registerRef('insuredFirstName')}
                     value={value}
                     onChangeText={onChange}
                     onBlur={onBlur}
@@ -122,6 +125,8 @@ export default function NewJobScreen() {
                     placeholderTextColor={t.foregroundHint}
                     style={inputStyle}
                     autoCapitalize="words"
+                    returnKeyType="next"
+                    onSubmitEditing={() => focusField('insuredLastName')}
                   />
                 </FormRow>
               )}
@@ -132,6 +137,7 @@ export default function NewJobScreen() {
               render={({ field: { value, onChange, onBlur } }) => (
                 <FormRow label="Last Name">
                   <TextInput
+                    ref={registerRef('insuredLastName')}
                     value={value}
                     onChangeText={onChange}
                     onBlur={onBlur}
@@ -139,6 +145,8 @@ export default function NewJobScreen() {
                     placeholderTextColor={t.foregroundHint}
                     style={inputStyle}
                     autoCapitalize="words"
+                    returnKeyType="next"
+                    onSubmitEditing={() => focusField('insuredPhone')}
                   />
                 </FormRow>
               )}
@@ -149,6 +157,7 @@ export default function NewJobScreen() {
               render={({ field: { value, onChange, onBlur } }) => (
                 <FormRow label="Phone">
                   <TextInput
+                    ref={registerRef('insuredPhone')}
                     value={value}
                     onChangeText={onChange}
                     onBlur={onBlur}
@@ -156,6 +165,8 @@ export default function NewJobScreen() {
                     placeholderTextColor={t.foregroundHint}
                     style={inputStyle}
                     keyboardType="phone-pad"
+                    returnKeyType="next"
+                    onSubmitEditing={() => focusField('insuredAddress')}
                   />
                 </FormRow>
               )}
@@ -166,12 +177,15 @@ export default function NewJobScreen() {
               render={({ field: { value, onChange, onBlur } }) => (
                 <FormRow label="Address">
                   <TextInput
+                    ref={registerRef('insuredAddress')}
                     value={value}
                     onChangeText={onChange}
                     onBlur={onBlur}
                     placeholder="123 Main St, City, ST"
                     placeholderTextColor={t.foregroundHint}
                     style={inputStyle}
+                    returnKeyType="next"
+                    onSubmitEditing={() => focusField('dateOfLoss')}
                   />
                 </FormRow>
               )}
@@ -182,6 +196,7 @@ export default function NewJobScreen() {
               render={({ field: { value, onChange, onBlur } }) => (
                 <FormRow label="Date of Loss" last>
                   <TextInput
+                    ref={registerRef('dateOfLoss')}
                     value={value}
                     onChangeText={onChange}
                     onBlur={onBlur}
@@ -189,6 +204,8 @@ export default function NewJobScreen() {
                     placeholderTextColor={t.foregroundHint}
                     style={inputStyle}
                     keyboardType="numbers-and-punctuation"
+                    returnKeyType="next"
+                    onSubmitEditing={() => focusField('insuranceCompany')}
                   />
                 </FormRow>
               )}
@@ -205,12 +222,15 @@ export default function NewJobScreen() {
               render={({ field: { value, onChange, onBlur } }) => (
                 <FormRow label="Company">
                   <TextInput
+                    ref={registerRef('insuranceCompany')}
                     value={value}
                     onChangeText={onChange}
                     onBlur={onBlur}
                     placeholder="Insurance Co."
                     placeholderTextColor={t.foregroundHint}
                     style={inputStyle}
+                    returnKeyType="next"
+                    onSubmitEditing={() => focusField('claimNumber')}
                   />
                 </FormRow>
               )}
@@ -221,6 +241,7 @@ export default function NewJobScreen() {
               render={({ field: { value, onChange, onBlur } }) => (
                 <FormRow label="Claim #">
                   <TextInput
+                    ref={registerRef('claimNumber')}
                     value={value}
                     onChangeText={onChange}
                     onBlur={onBlur}
@@ -228,6 +249,8 @@ export default function NewJobScreen() {
                     placeholderTextColor={t.foregroundHint}
                     style={inputStyle}
                     autoCapitalize="characters"
+                    returnKeyType="next"
+                    onSubmitEditing={() => focusField('adjusterName')}
                   />
                 </FormRow>
               )}
@@ -238,6 +261,7 @@ export default function NewJobScreen() {
               render={({ field: { value, onChange, onBlur } }) => (
                 <FormRow label="Adjuster">
                   <TextInput
+                    ref={registerRef('adjusterName')}
                     value={value}
                     onChangeText={onChange}
                     onBlur={onBlur}
@@ -245,6 +269,8 @@ export default function NewJobScreen() {
                     placeholderTextColor={t.foregroundHint}
                     style={inputStyle}
                     autoCapitalize="words"
+                    returnKeyType="next"
+                    onSubmitEditing={() => focusField('adjusterPhone')}
                   />
                 </FormRow>
               )}
@@ -255,6 +281,7 @@ export default function NewJobScreen() {
               render={({ field: { value, onChange, onBlur } }) => (
                 <FormRow label="Adj. Phone" last>
                   <TextInput
+                    ref={registerRef('adjusterPhone')}
                     value={value}
                     onChangeText={onChange}
                     onBlur={onBlur}
@@ -262,6 +289,8 @@ export default function NewJobScreen() {
                     placeholderTextColor={t.foregroundHint}
                     style={inputStyle}
                     keyboardType="phone-pad"
+                    returnKeyType="done"
+                    onSubmitEditing={() => handleSubmit(onSubmit)()}
                   />
                 </FormRow>
               )}

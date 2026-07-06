@@ -7,6 +7,7 @@ import { useApiClient } from '../../../../lib/api';
 import { logger } from '../../../../lib/logger';
 import { useJobDetail } from '../../../../lib/hooks/useJobDetail';
 import { BackButton, DateInput, Input, Text } from '../../../../components/ui';
+import { useFieldFocus } from '../../../../lib/useFieldFocus';
 
 const headerActionStyle = {
   alignItems: 'center' as const,
@@ -36,6 +37,7 @@ export default function EditJobScreen() {
   const api = useApiClient();
   const queryClient = useQueryClient();
   const router = useRouter();
+  const { registerRef, focusField } = useFieldFocus<keyof EditJobFormValues>();
 
   const {
     control,
@@ -142,11 +144,14 @@ export default function EditJobScreen() {
               name="insuredFirstName"
               render={({ field: { onChange, onBlur, value }, fieldState: { error } }) => (
                 <Input
+                  ref={registerRef('insuredFirstName')}
                   label="First Name"
                   onChangeText={onChange}
                   onBlur={onBlur}
                   value={value}
                   error={error?.message}
+                  returnKeyType="next"
+                  onSubmitEditing={() => focusField('insuredLastName')}
                 />
               )}
             />
@@ -155,11 +160,14 @@ export default function EditJobScreen() {
               name="insuredLastName"
               render={({ field: { onChange, onBlur, value }, fieldState: { error } }) => (
                 <Input
+                  ref={registerRef('insuredLastName')}
                   label="Last Name"
                   onChangeText={onChange}
                   onBlur={onBlur}
                   value={value}
                   error={error?.message}
+                  returnKeyType="next"
+                  onSubmitEditing={() => focusField('insuredPhone')}
                 />
               )}
             />
@@ -168,12 +176,15 @@ export default function EditJobScreen() {
               name="insuredPhone"
               render={({ field: { onChange, onBlur, value }, fieldState: { error } }) => (
                 <Input
+                  ref={registerRef('insuredPhone')}
                   label="Phone"
                   keyboardType="phone-pad"
                   onChangeText={onChange}
                   onBlur={onBlur}
                   value={value}
                   error={error?.message}
+                  returnKeyType="next"
+                  onSubmitEditing={() => focusField('insuredEmail')}
                 />
               )}
             />
@@ -182,6 +193,7 @@ export default function EditJobScreen() {
               name="insuredEmail"
               render={({ field: { onChange, onBlur, value }, fieldState: { error } }) => (
                 <Input
+                  ref={registerRef('insuredEmail')}
                   label="Email"
                   keyboardType="email-address"
                   autoCapitalize="none"
@@ -189,6 +201,8 @@ export default function EditJobScreen() {
                   onBlur={onBlur}
                   value={value}
                   error={error?.message}
+                  returnKeyType="next"
+                  onSubmitEditing={() => focusField('propertyAddress')}
                 />
               )}
             />
@@ -197,11 +211,14 @@ export default function EditJobScreen() {
               name="propertyAddress"
               render={({ field: { onChange, onBlur, value }, fieldState: { error } }) => (
                 <Input
+                  ref={registerRef('propertyAddress')}
                   label="Property Address"
                   onChangeText={onChange}
                   onBlur={onBlur}
                   value={value}
                   error={error?.message}
+                  returnKeyType="next"
+                  onSubmitEditing={() => focusField('insuranceCompany')}
                 />
               )}
             />
@@ -250,11 +267,14 @@ export default function EditJobScreen() {
               name="insuranceCompany"
               render={({ field: { onChange, onBlur, value }, fieldState: { error } }) => (
                 <Input
+                  ref={registerRef('insuranceCompany')}
                   label="Insurance Company"
                   onChangeText={onChange}
                   onBlur={onBlur}
                   value={value}
                   error={error?.message}
+                  returnKeyType="next"
+                  onSubmitEditing={() => focusField('policyNumber')}
                 />
               )}
             />
@@ -263,11 +283,14 @@ export default function EditJobScreen() {
               name="policyNumber"
               render={({ field: { onChange, onBlur, value }, fieldState: { error } }) => (
                 <Input
+                  ref={registerRef('policyNumber')}
                   label="Policy Number"
                   onChangeText={onChange}
                   onBlur={onBlur}
                   value={value}
                   error={error?.message}
+                  returnKeyType="next"
+                  onSubmitEditing={() => focusField('claimNumber')}
                 />
               )}
             />
@@ -276,11 +299,14 @@ export default function EditJobScreen() {
               name="claimNumber"
               render={({ field: { onChange, onBlur, value }, fieldState: { error } }) => (
                 <Input
+                  ref={registerRef('claimNumber')}
                   label="Claim Number"
                   onChangeText={onChange}
                   onBlur={onBlur}
                   value={value}
                   error={error?.message}
+                  returnKeyType="next"
+                  onSubmitEditing={() => focusField('adjusterName')}
                 />
               )}
             />
@@ -296,11 +322,14 @@ export default function EditJobScreen() {
               name="adjusterName"
               render={({ field: { onChange, onBlur, value }, fieldState: { error } }) => (
                 <Input
+                  ref={registerRef('adjusterName')}
                   label="Adjuster Name"
                   onChangeText={onChange}
                   onBlur={onBlur}
                   value={value}
                   error={error?.message}
+                  returnKeyType="next"
+                  onSubmitEditing={() => focusField('adjusterPhone')}
                 />
               )}
             />
@@ -309,12 +338,15 @@ export default function EditJobScreen() {
               name="adjusterPhone"
               render={({ field: { onChange, onBlur, value }, fieldState: { error } }) => (
                 <Input
+                  ref={registerRef('adjusterPhone')}
                   label="Adjuster Phone"
                   keyboardType="phone-pad"
                   onChangeText={onChange}
                   onBlur={onBlur}
                   value={value}
                   error={error?.message}
+                  returnKeyType="done"
+                  onSubmitEditing={() => handleSubmit(onSubmit)()}
                 />
               )}
             />
