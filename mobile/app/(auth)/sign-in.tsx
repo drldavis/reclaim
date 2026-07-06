@@ -1,15 +1,15 @@
 import { useSignIn } from "@clerk/clerk-expo";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { useRef, useState } from "react";
+import { useState } from "react";
 import {
   View,
   KeyboardAvoidingView,
   Keyboard,
   Platform,
   Pressable,
-  TextInput,
 } from "react-native";
 import { Button, Input, Text } from "../../components/ui";
+import { useFieldFocus } from "../../lib/useFieldFocus";
 
 export default function SignInScreen() {
   const { signIn, setActive, isLoaded } = useSignIn();
@@ -21,7 +21,7 @@ export default function SignInScreen() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(params.error ?? null);
 
-  const passwordRef = useRef<TextInput>(null);
+  const { registerRef, focusField } = useFieldFocus<"email" | "password">();
 
   async function handleSignIn() {
     if (!isLoaded) return;
@@ -64,20 +64,21 @@ export default function SignInScreen() {
 
           <View className="gap-3">
             <Input
+              ref={registerRef("email")}
               placeholder="jtech@company.com"
               autoCapitalize="none"
               keyboardType="email-address"
               value={email}
               onChangeText={setEmail}
               returnKeyType="next"
-              onSubmitEditing={() => passwordRef.current?.focus()}
+              onSubmitEditing={() => focusField("password")}
             />
             <Input
+              ref={registerRef("password")}
               placeholder="Password"
               secureTextEntry
               value={password}
               onChangeText={setPassword}
-              ref={passwordRef}
               returnKeyType="done"
               onSubmitEditing={handleSignIn}
             />
