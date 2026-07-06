@@ -3,7 +3,9 @@ package main
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"log/slog"
+	"net/http"
 	"os"
 	"os/signal"
 	"syscall"
@@ -24,6 +26,7 @@ import (
 	"github.com/labstack/echo/v4"
 	echomiddleware "github.com/labstack/echo/v4/middleware"
 	_ "github.com/lib/pq"
+	"github.com/lmittmann/tint"
 )
 
 func runMigrations(databaseURL string) {
@@ -71,11 +74,19 @@ func main() {
 	// Initialize Clerk SDK
 	clerk.SetKey(os.Getenv("CLERK_SECRET_KEY"))
 
-	// Set up structured logging
-	logger := slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{
-		Level: slog.LevelInfo,
-	}))
-	slog.SetDefault(logger)
+	// Structured logging: pretty colored output in dev, JSON in prod
+	var logHandler slog.Handler
+	if os.Getenv("APP_ENV") != "production" {
+		logHandler = tint.NewHandler(os.Stdout, &tint.Options{
+			Level:      slog.LevelInfo,
+			TimeFormat: "15:04:05",
+		})
+	} else {
+		logHandler = slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{
+			Level: slog.LevelInfo,
+		})
+	}
+	slog.SetDefault(slog.New(logHandler))
 
 	// Auto-migrate in dev; prod migrations run via CI (task 8)
 	if os.Getenv("APP_ENV") != "production" {
@@ -97,6 +108,7 @@ func main() {
 	e.HideBanner = true
 
 	// Global middleware
+	e.Use(echomiddleware.RequestID())
 	e.Use(echomiddleware.RequestLoggerWithConfig(echomiddleware.RequestLoggerConfig{
 		LogStatus:    true,
 		LogMethod:    true,
@@ -107,17 +119,18 @@ func main() {
 		HandleError:  true,
 		LogValuesFunc: func(c echo.Context, v echomiddleware.RequestLoggerValues) error {
 			level := slog.LevelInfo
-			if v.Error != nil {
-				level = slog.LevelError
-			}
-			slog.LogAttrs(c.Request().Context(), level, "request",
+			attrs := []slog.Attr{
 				slog.String("method", v.Method),
 				slog.String("uri", v.URI),
 				slog.Int("status", v.Status),
 				slog.Duration("latency", v.Latency),
 				slog.String("request_id", v.RequestID),
-				slog.Any("error", v.Error),
-			)
+			}
+			if v.Error != nil {
+				level = slog.LevelError
+				attrs = append(attrs, slog.Any("error", v.Error))
+			}
+			slog.LogAttrs(c.Request().Context(), level, "request", attrs...)
 			return nil
 		},
 	}))
@@ -167,8 +180,9 @@ func main() {
 	// Start server in a goroutine
 	go func() {
 		slog.Info("starting server", "port", port)
-		if err := e.Start(":" + port); err != nil {
-			slog.Info("server stopped", "reason", err)
+		if err := e.Start(":" + port); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			slog.Error("server failed to start", "error", err)
+			os.Exit(1)
 		}
 	}()
 

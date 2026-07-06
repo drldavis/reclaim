@@ -10,7 +10,7 @@ docker-down:
 	docker compose --env-file .env.local down
 
 dev:
-	go run ./cmd/api
+	go run ./cmd/api | tee /tmp/reclaim-api.log
 
 migrate-up:
 	migrate -path db/migrations -database "$(DATABASE_URL)" up

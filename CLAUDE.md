@@ -2,6 +2,20 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
+## Working Conventions
+
+- When planning a task, let me know if there is anything you need me to do before you can start. For example, if you need me to install a tool, set up an environment, or provide more information, just ask.
+- Don't tell me to do something unless you can't reasonably do it yourself. For example, don't say "add this code snippet", just do it yourself unless you need to check with me first.
+- Do not create inline components without checking with me first unless they are very small and self-contained. For example, if you want to create a new button component, check with me first to make sure it fits with the overall design system and doesn't duplicate existing components.
+
+## Logging in for testing
+
+Use the following credentials if you ever need to login to the dev app:
+
+email: claude_clerk_test@test.com
+
+password: REMOVED_TEST_PASSWORD
+
 ## Planning Docs
 
 | Question                                 | Where to look                              |
@@ -37,6 +51,8 @@ dockerd --host=unix:///var/run/docker.sock &>/tmp/dockerd.log &
 docker pull mirror.gcr.io/library/postgres:17-alpine
 docker tag mirror.gcr.io/library/postgres:17-alpine postgres:17-alpine
 ```
+
+If Dallin is running the backend himself, the API logs are written to `/tmp/reclaim-api.log`.
 
 ### Mobile (React Native/Expo)
 
