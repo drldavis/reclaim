@@ -42,18 +42,6 @@ function FormRow({
   );
 }
 
-const FIELD_ORDER: (keyof NewJobFormValues)[] = [
-  'insuredFirstName',
-  'insuredLastName',
-  'insuredPhone',
-  'insuredAddress',
-  'dateOfLoss',
-  'insuranceCompany',
-  'claimNumber',
-  'adjusterName',
-  'adjusterPhone',
-];
-
 export default function NewJobScreen() {
   const router = useRouter();
   const t = useTheme();
@@ -101,13 +89,8 @@ export default function NewJobScreen() {
     }
   };
 
-  const focusNextField = (name: keyof NewJobFormValues) => {
-    const nextName = FIELD_ORDER[FIELD_ORDER.indexOf(name) + 1];
-    if (nextName) {
-      inputRefs.current[nextName]?.focus();
-    } else {
-      handleSubmit(onSubmit)();
-    }
+  const focusField = (name: keyof NewJobFormValues) => {
+    inputRefs.current[name]?.focus();
   };
 
   const inputStyle: TextInputProps['style'] = {
@@ -147,7 +130,7 @@ export default function NewJobScreen() {
                     style={inputStyle}
                     autoCapitalize="words"
                     returnKeyType="next"
-                    onSubmitEditing={() => focusNextField('insuredFirstName')}
+                    onSubmitEditing={() => focusField('insuredLastName')}
                   />
                 </FormRow>
               )}
@@ -167,7 +150,7 @@ export default function NewJobScreen() {
                     style={inputStyle}
                     autoCapitalize="words"
                     returnKeyType="next"
-                    onSubmitEditing={() => focusNextField('insuredLastName')}
+                    onSubmitEditing={() => focusField('insuredPhone')}
                   />
                 </FormRow>
               )}
@@ -187,7 +170,7 @@ export default function NewJobScreen() {
                     style={inputStyle}
                     keyboardType="phone-pad"
                     returnKeyType="next"
-                    onSubmitEditing={() => focusNextField('insuredPhone')}
+                    onSubmitEditing={() => focusField('insuredAddress')}
                   />
                 </FormRow>
               )}
@@ -206,7 +189,7 @@ export default function NewJobScreen() {
                     placeholderTextColor={t.foregroundHint}
                     style={inputStyle}
                     returnKeyType="next"
-                    onSubmitEditing={() => focusNextField('insuredAddress')}
+                    onSubmitEditing={() => focusField('dateOfLoss')}
                   />
                 </FormRow>
               )}
@@ -226,7 +209,7 @@ export default function NewJobScreen() {
                     style={inputStyle}
                     keyboardType="numbers-and-punctuation"
                     returnKeyType="next"
-                    onSubmitEditing={() => focusNextField('dateOfLoss')}
+                    onSubmitEditing={() => focusField('insuranceCompany')}
                   />
                 </FormRow>
               )}
@@ -251,7 +234,7 @@ export default function NewJobScreen() {
                     placeholderTextColor={t.foregroundHint}
                     style={inputStyle}
                     returnKeyType="next"
-                    onSubmitEditing={() => focusNextField('insuranceCompany')}
+                    onSubmitEditing={() => focusField('claimNumber')}
                   />
                 </FormRow>
               )}
@@ -271,7 +254,7 @@ export default function NewJobScreen() {
                     style={inputStyle}
                     autoCapitalize="characters"
                     returnKeyType="next"
-                    onSubmitEditing={() => focusNextField('claimNumber')}
+                    onSubmitEditing={() => focusField('adjusterName')}
                   />
                 </FormRow>
               )}
@@ -291,7 +274,7 @@ export default function NewJobScreen() {
                     style={inputStyle}
                     autoCapitalize="words"
                     returnKeyType="next"
-                    onSubmitEditing={() => focusNextField('adjusterName')}
+                    onSubmitEditing={() => focusField('adjusterPhone')}
                   />
                 </FormRow>
               )}
@@ -311,7 +294,7 @@ export default function NewJobScreen() {
                     style={inputStyle}
                     keyboardType="phone-pad"
                     returnKeyType="done"
-                    onSubmitEditing={() => focusNextField('adjusterPhone')}
+                    onSubmitEditing={() => handleSubmit(onSubmit)()}
                   />
                 </FormRow>
               )}
