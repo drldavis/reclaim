@@ -724,12 +724,43 @@ func TestAPI(t *testing.T) {
 
 	// ---- Delete Job ----
 
-	t.Run("DELETE /jobs/:id archives a job", func(t *testing.T) {
+	t.Run("DELETE /jobs/:id permanently deletes the job and its line items", func(t *testing.T) {
 		require.NotEmpty(t, jobID2)
+
+		// Give the job a line item so the FK cascade is exercised
+		createResp := doRequest(t, http.MethodPost, "/api/v1/jobs/"+jobID2+"/line-items", map[string]interface{}{
+			"item_name": "Tear Out Carpet - SF",
+			"item_data": map[string]interface{}{
+				"room-1": map[string]interface{}{"count": "40 SF", "booleans": map[string]interface{}{}, "selections": map[string]interface{}{}},
+			},
+		})
+		defer createResp.Body.Close()
+		require.Equal(t, http.StatusCreated, createResp.StatusCode)
 
 		resp := doRequest(t, http.MethodDelete, "/api/v1/jobs/"+jobID2, nil)
 		defer resp.Body.Close()
 		assert.Equal(t, http.StatusNoContent, resp.StatusCode)
+
+		getResp := doRequest(t, http.MethodGet, "/api/v1/jobs/"+jobID2, nil)
+		defer getResp.Body.Close()
+		assert.Equal(t, http.StatusNotFound, getResp.StatusCode)
+
+		// The line-items list endpoint doesn't check job existence, so a
+		// deleted job yields 200 + empty — which is exactly the cascade proof.
+		itemsResp := doRequest(t, http.MethodGet, "/api/v1/jobs/"+jobID2+"/line-items", nil)
+		defer itemsResp.Body.Close()
+		assert.Equal(t, http.StatusOK, itemsResp.StatusCode)
+		var items []json.RawMessage
+		readJSON(t, itemsResp, &items)
+		assert.Len(t, items, 0)
+	})
+
+	t.Run("DELETE /jobs/:id returns 404 for an already-deleted job", func(t *testing.T) {
+		require.NotEmpty(t, jobID2)
+
+		resp := doRequest(t, http.MethodDelete, "/api/v1/jobs/"+jobID2, nil)
+		defer resp.Body.Close()
+		assert.Equal(t, http.StatusNotFound, resp.StatusCode)
 	})
 
 	// ---- Error Cases ----

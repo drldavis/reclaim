@@ -57,21 +57,23 @@ func (q *Queries) AppendRoom(ctx context.Context, arg *AppendRoomParams) (*Job, 
 	return &i, err
 }
 
-const archiveJob = `-- name: ArchiveJob :exec
-UPDATE jobs
-SET status = 'archived', updated_at = NOW()
+const deleteJob = `-- name: DeleteJob :execrows
+DELETE FROM jobs
 WHERE id = $1
   AND tenant_id = $2
 `
 
-type ArchiveJobParams struct {
+type DeleteJobParams struct {
 	ID       pgtype.UUID `json:"id"`
 	TenantID pgtype.UUID `json:"tenant_id"`
 }
 
-func (q *Queries) ArchiveJob(ctx context.Context, arg *ArchiveJobParams) error {
-	_, err := q.db.Exec(ctx, archiveJob, arg.ID, arg.TenantID)
-	return err
+func (q *Queries) DeleteJob(ctx context.Context, arg *DeleteJobParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteJob, arg.ID, arg.TenantID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const getJob = `-- name: GetJob :one

@@ -41,6 +41,7 @@ import {
   useGenerateJobPdf,
   type JobPdf,
 } from "../../../../lib/hooks/useGenerateJobPdf";
+import { useDeleteJob } from "../../../../lib/hooks/useDeleteJob";
 import { useJobDetail } from "../../../../lib/hooks/useJobDetail";
 import { useJobLineItemSummary } from "../../../../lib/hooks/useJobLineItemSummary";
 import {
@@ -75,8 +76,11 @@ export default function JobDetailScreen() {
   const router = useRouter();
   const navigation = useNavigation();
   const { job, isLoading: jobLoading, error } = useJobDetail(id);
-  const { itemSelectedByRoom, isLoading: summaryLoading } =
-    useJobLineItemSummary(id);
+  const {
+    itemSelectedByRoom,
+    totalLineItems,
+    isLoading: summaryLoading,
+  } = useJobLineItemSummary(id);
   const {
     selectedItemNames: selectedJobItemNames,
     items: jobLevelItems,
@@ -85,6 +89,7 @@ export default function JobDetailScreen() {
     removeItem: removeJobItem,
   } = useRoomView(id, "job");
   const updateJob = useUpdateJob(id);
+  const deleteJob = useDeleteJob(id);
   const api = useApiClient();
   const generatePdf = useGenerateJobPdf(id);
   const [isSharingPdf, setIsSharingPdf] = useState(false);
@@ -241,6 +246,39 @@ export default function JobDetailScreen() {
     } finally {
       setIsSharingPdf(false);
     }
+  }
+
+  function handleDeleteJob() {
+    if (!job) return;
+    const name =
+      [job.insured_first_name, job.insured_last_name]
+        .filter(Boolean)
+        .join(" ") || "(No name)";
+    const rooms = job.rooms.length;
+    const stakes =
+      rooms === 0 && totalLineItems === 0
+        ? ""
+        : ` ${rooms} room${rooms === 1 ? "" : "s"} and ${totalLineItems} line item${totalLineItems === 1 ? "" : "s"} will be deleted.`;
+    Alert.alert(
+      "Delete Job",
+      `Permanently delete "${name}"?${stakes} This cannot be undone.`,
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Delete",
+          style: "destructive",
+          onPress: async () => {
+            try {
+              await deleteJob.mutateAsync();
+              router.back();
+            } catch {
+              // Global mutation error handler surfaces the failure; swallow
+              // here so we stay on the screen instead of navigating back.
+            }
+          },
+        },
+      ],
+    );
   }
 
   const displayStatus = pendingStatus ?? job?.status ?? "active";
@@ -554,6 +592,23 @@ export default function JobDetailScreen() {
                   )}
                 </View>
               </View>
+
+              {/* DELETE — detached from EXPORT by a divider so the
+                  destructive action reads as its own zone */}
+              {!isEditing && (
+                <>
+                  <View className="h-px bg-border mt-12" />
+                  <View className="px-4 pt-8">
+                    <Button
+                      variant="destructive"
+                      loading={deleteJob.isPending}
+                      onPress={handleDeleteJob}
+                    >
+                      Delete Job
+                    </Button>
+                  </View>
+                </>
+              )}
             </Pressable>
           </ScrollView>
 

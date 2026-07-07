@@ -69,8 +69,7 @@ WHERE id = $1
   AND tenant_id = $2
 RETURNING *;
 
--- name: ArchiveJob :exec
-UPDATE jobs
-SET status = 'archived', updated_at = NOW()
+-- name: DeleteJob :execrows
+DELETE FROM jobs
 WHERE id = $1
   AND tenant_id = $2;

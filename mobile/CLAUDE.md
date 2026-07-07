@@ -48,7 +48,7 @@ The `QueryClient`'s `QueryCache`/`MutationCache` `onError` handlers specifically
 
 ### State management
 
-- **Server state**: TanStack Query exclusively, via hooks in `lib/hooks/`. Query keys follow `['jobs']`, `['job', id]`, `['job', id, 'line-items']` — invalidate the narrowest key that covers what changed.
+- **Server state**: TanStack Query exclusively, via hooks in `lib/hooks/`. Query keys follow `['jobs']`, `['jobs', id]`, `['jobs', id, 'line-items']` — invalidate the narrowest key that covers what changed.
 - **UI state**: local component state / `useRef` (e.g. the draft value in `LineItemSheet`). There is no global UI-state store — don't assume `lib/store.ts` exists.
 - **Forms**: React Hook Form on create/edit screens.
 - **Auth**: Clerk (`@clerk/clerk-expo`), token injected per-request — never read Clerk state directly in a hook when `useApiClient()` already handles it.

@@ -240,14 +240,12 @@ func (s *JobService) DeleteJob(ctx context.Context, jobID, tenantID string) erro
 	if err != nil {
 		return fmt.Errorf("%w: invalid tenantID", ErrNotFound)
 	}
-	if _, err := s.q.GetJob(ctx, &store.GetJobParams{ID: jid, TenantID: tid}); err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return fmt.Errorf("job %s: %w", jobID, ErrNotFound)
-		}
-		return fmt.Errorf("verify job %s: %w", jobID, err)
+	rows, err := s.q.DeleteJob(ctx, &store.DeleteJobParams{ID: jid, TenantID: tid})
+	if err != nil {
+		return fmt.Errorf("delete job %s: %w", jobID, err)
 	}
-	if err := s.q.ArchiveJob(ctx, &store.ArchiveJobParams{ID: jid, TenantID: tid}); err != nil {
-		return fmt.Errorf("archive job %s: %w", jobID, err)
+	if rows == 0 {
+		return fmt.Errorf("job %s: %w", jobID, ErrNotFound)
 	}
 	return nil
 }

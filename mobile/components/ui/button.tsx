@@ -44,8 +44,8 @@ export function Button({
       case 'outline':     return 'border border-primary bg-background';
       case 'ghost':       return 'border-0';
       case 'destructive': return effectivePressed
-        ? 'bg-destructive-active border border-destructive-active'
-        : 'bg-transparent border border-destructive-border';
+        ? 'bg-destructive-active'
+        : 'bg-destructive';
       default:            return '';
     }
   };
@@ -55,7 +55,7 @@ export function Button({
       case 'default':     return 'text-primary-foreground font-semibold';
       case 'outline':     return 'text-primary font-semibold';
       case 'ghost':       return 'text-muted-foreground';
-      case 'destructive': return effectivePressed ? 'text-destructive-foreground font-semibold' : 'text-destructive font-semibold';
+      case 'destructive': return 'text-destructive-foreground font-semibold';
       default:            return '';
     }
   };
@@ -65,7 +65,7 @@ export function Button({
       case 'default':     return t.primaryForeground;
       case 'outline':     return t.primary;
       case 'ghost':       return t.mutedForeground;
-      case 'destructive': return effectivePressed ? t.destructiveForeground : t.destructive;
+      case 'destructive': return t.destructiveForeground;
     }
   };
 

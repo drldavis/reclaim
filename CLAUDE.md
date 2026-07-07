@@ -217,7 +217,7 @@ app/
 
 **State management split:**
 
-- TanStack Query (`lib/hooks/`) — all server state; query keys are `['jobs']`, `['job', id]`, `['job', id, 'line-items']`
+- TanStack Query (`lib/hooks/`) — all server state; query keys are `['jobs']`, `['jobs', id]`, `['jobs', id, 'line-items']`
 - Local component state / `useRef` — ephemeral UI state
 - React Hook Form — form state in create/edit screens
 
