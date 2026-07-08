@@ -1,15 +1,24 @@
-import { useAuth } from '@clerk/clerk-expo';
-import Constants from 'expo-constants';
-import { Stack, useRouter } from 'expo-router';
-import { Alert, Linking, Platform, ScrollView, TouchableOpacity, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
-import { useMe } from '../../lib/hooks/useMe';
-import { logger } from '../../lib/logger';
-import { useTheme } from '../../lib/theme-context';
-import { BackButton, FieldRow, ListCard, Text } from '../../components/ui';
+import { useAuth } from "@clerk/clerk-expo";
+import Constants from "expo-constants";
+import { Stack, useRouter } from "expo-router";
+import {
+  Alert,
+  Linking,
+  Platform,
+  ScrollView,
+  TouchableOpacity,
+  View,
+} from "react-native";
+import { Ionicons } from "@expo/vector-icons";
+import { useMe } from "../../lib/hooks/useMe";
+import { logger } from "../../lib/logger";
+import { useTheme } from "../../lib/theme-context";
+import { BackButton, FieldRow, ListCard, Text } from "../../components/ui";
 
-const version = Constants.expoConfig?.version ?? '1.0.0';
-const build = Constants.expoConfig?.ios?.buildNumber ?? '0';
+const SUPPORT_EMAIL = "support@reclaim.construction";
+
+const version = Constants.expoConfig?.version ?? "1.0.0";
+const build = Constants.expoConfig?.ios?.buildNumber ?? "0";
 const versionString = `v${version} (build ${build})`;
 
 function SectionLabel({ children }: { children: string }) {
@@ -20,7 +29,11 @@ function SectionLabel({ children }: { children: string }) {
   );
 }
 
-function IconContainer({ name }: { name: React.ComponentProps<typeof Ionicons>['name'] }) {
+function IconContainer({
+  name,
+}: {
+  name: React.ComponentProps<typeof Ionicons>["name"];
+}) {
   const colors = useTheme();
   return (
     <View className="w-8 h-8 rounded-lg bg-muted items-center justify-center">
@@ -30,20 +43,28 @@ function IconContainer({ name }: { name: React.ComponentProps<typeof Ionicons>['
 }
 
 type ActionRowProps = {
-  icon: React.ComponentProps<typeof Ionicons>['name'];
+  icon: React.ComponentProps<typeof Ionicons>["name"];
   label: string;
   destructive?: boolean;
   onPress?: () => void;
   last?: boolean;
 };
 
-function ActionRow({ icon, label, destructive = false, onPress, last = false }: ActionRowProps) {
+function ActionRow({
+  icon,
+  label,
+  destructive = false,
+  onPress,
+  last = false,
+}: ActionRowProps) {
   const colors = useTheme();
   const iconContainerClass = destructive
-    ? 'w-8 h-8 rounded-lg items-center justify-center mr-3 bg-destructive/15'
-    : 'w-8 h-8 rounded-lg bg-muted items-center justify-center mr-3';
+    ? "w-8 h-8 rounded-lg items-center justify-center mr-3 bg-destructive/15"
+    : "w-8 h-8 rounded-lg bg-muted items-center justify-center mr-3";
   const iconColor = destructive ? colors.destructive : colors.foreground;
-  const labelClass = destructive ? 'flex-1 text-body text-destructive' : 'flex-1 text-body text-foreground';
+  const labelClass = destructive
+    ? "flex-1 text-body text-destructive"
+    : "flex-1 text-body text-foreground";
 
   const inner = (
     <>
@@ -51,18 +72,26 @@ function ActionRow({ icon, label, destructive = false, onPress, last = false }: 
         <Ionicons name={icon} size={16} color={iconColor} />
       </View>
       <Text className={labelClass}>{label}</Text>
-      <Ionicons name="chevron-forward" size={16} color={colors.foregroundHint} />
+      <Ionicons
+        name="chevron-forward"
+        size={16}
+        color={colors.foregroundHint}
+      />
     </>
   );
 
-  const rowClass = `flex-row items-center px-4 py-[14px] ${last ? '' : 'border-b border-border'}`;
+  const rowClass = `flex-row items-center px-4 py-[14px] ${last ? "" : "border-b border-border"}`;
 
   if (!onPress) {
     return <View className={rowClass}>{inner}</View>;
   }
 
   return (
-    <TouchableOpacity className={rowClass} activeOpacity={0.7} onPress={onPress}>
+    <TouchableOpacity
+      className={rowClass}
+      activeOpacity={0.7}
+      onPress={onPress}
+    >
       {inner}
     </TouchableOpacity>
   );
@@ -75,62 +104,101 @@ export default function SettingsScreen() {
 
   async function handleSignOut() {
     await signOut();
-    router.replace('/sign-in');
+    router.replace("/sign-in");
   }
 
   return (
     <>
-    <Stack.Screen options={{ headerLeft: () => <BackButton to="/" label="Jobs" /> }} />
-    <ScrollView
-      className="flex-1 bg-background"
-      contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 24, paddingBottom: 48 }}
-      showsVerticalScrollIndicator={false}
-    >
-      <SectionLabel>Account</SectionLabel>
-      <ListCard>
-        <FieldRow label="Name" value={me?.name ?? ''} readOnly locked leading={<IconContainer name="person" />} />
-        <FieldRow label="Email" value={me?.email ?? ''} readOnly locked leading={<IconContainer name="mail" />} />
-        <FieldRow label="Company" value={me?.company ?? ''} readOnly locked last leading={<IconContainer name="business" />} />
-      </ListCard>
-      <Text className={`text-micro mt-2 mb-6 ${error ? 'text-destructive' : 'text-hint'}`}>
-        {error
-          ? `Couldn't load your account details: ${error.message}`
-          : 'Account details are managed by your administrator.'}
-      </Text>
+      <Stack.Screen
+        options={{ headerLeft: () => <BackButton to="/" label="Jobs" /> }}
+      />
+      <ScrollView
+        className="flex-1 bg-background"
+        contentContainerStyle={{
+          paddingHorizontal: 16,
+          paddingTop: 24,
+          paddingBottom: 48,
+        }}
+        showsVerticalScrollIndicator={false}
+      >
+        <SectionLabel>Account</SectionLabel>
+        <ListCard>
+          <FieldRow
+            label="Name"
+            value={me?.name ?? ""}
+            readOnly
+            locked
+            leading={<IconContainer name="person" />}
+          />
+          <FieldRow
+            label="Email"
+            value={me?.email ?? ""}
+            readOnly
+            locked
+            leading={<IconContainer name="mail" />}
+          />
+          <FieldRow
+            label="Company"
+            value={me?.company ?? ""}
+            readOnly
+            locked
+            last
+            leading={<IconContainer name="business" />}
+          />
+        </ListCard>
+        <Text
+          className={`text-micro mt-2 mb-6 ${error ? "text-destructive" : "text-hint"}`}
+        >
+          {error
+            ? `Couldn't load your account details: ${error.message}`
+            : "Account details are managed by your administrator."}
+        </Text>
 
-      <SectionLabel>Support</SectionLabel>
-      <ListCard>
-        <ActionRow
-          icon="bug"
-          label="Report a Bug"
-          onPress={() => {
-            const body = [
-              'What happened? What did you expect instead?',
-              '',
-              '',
-              'Steps to reproduce:',
-              '1. ',
-              '2. ',
-              '3. ',
-              '',
-              `---`,
-              `App: ${versionString}`,
-              `iOS: ${Platform.Version}`,
-            ].join('\n');
-            const url = `mailto:dallinrldavis@gmail.com?subject=${encodeURIComponent('Bug Report – Reclaim')}&body=${encodeURIComponent(body)}`;
-            Linking.openURL(url).catch((err) => {
-              logger.error('failed to open mail composer', err);
-              Alert.alert('Report a Bug', 'Email dallinrldavis@gmail.com');
-            });
-          }}
-        />
-        <FieldRow label="About" value={versionString} readOnly last leading={<IconContainer name="information-circle" />} />
-      </ListCard>
+        <SectionLabel>Support</SectionLabel>
+        <ListCard>
+          <ActionRow
+            icon="bug"
+            label="Report a Bug"
+            onPress={() => {
+              const body = [
+                "What happened? What did you expect instead?",
+                "",
+                "",
+                "Steps to reproduce:",
+                "1. ",
+                "2. ",
+                "3. ",
+                "",
+                `---`,
+                `App: ${versionString}`,
+                `iOS: ${Platform.Version}`,
+              ].join("\n");
+              const url = `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent("Bug Report – Reclaim")}&body=${encodeURIComponent(body)}`;
+              Linking.openURL(url).catch((err) => {
+                logger.error("failed to open mail composer", err);
+                Alert.alert("Report a Bug", `Email ${SUPPORT_EMAIL}`);
+              });
+            }}
+          />
+          <FieldRow
+            label="About"
+            value={versionString}
+            readOnly
+            last
+            leading={<IconContainer name="information-circle" />}
+          />
+        </ListCard>
 
-      <ListCard className="mt-4">
-        <ActionRow icon="exit-outline" label="Sign Out" destructive onPress={handleSignOut} last />
-      </ListCard>
-    </ScrollView>
+        <ListCard className="mt-4">
+          <ActionRow
+            icon="exit-outline"
+            label="Sign Out"
+            destructive
+            onPress={handleSignOut}
+            last
+          />
+        </ListCard>
+      </ScrollView>
     </>
   );
 }
