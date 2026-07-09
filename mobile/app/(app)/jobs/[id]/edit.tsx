@@ -3,11 +3,17 @@ import { useEffect } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import { Alert, ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from 'react-native';
 import { useQueryClient } from '@tanstack/react-query';
+import { zodResolver } from '@hookform/resolvers/zod';
 import { useApiClient } from '../../../../lib/api';
 import { logger } from '../../../../lib/logger';
 import { useJobDetail } from '../../../../lib/hooks/useJobDetail';
 import { BackButton, DateInput, Input, Text } from '../../../../components/ui';
 import { useFieldFocus } from '../../../../lib/useFieldFocus';
+import {
+  emptyJobFormValues,
+  jobFormSchema,
+  JobFormValues,
+} from '../../../../lib/jobFormSchema';
 
 const headerActionStyle = {
   alignItems: 'center' as const,
@@ -16,28 +22,13 @@ const headerActionStyle = {
   paddingHorizontal: 8,
 };
 
-type EditJobFormValues = {
-  insuredFirstName: string;
-  insuredLastName: string;
-  insuredPhone: string;
-  insuredEmail: string;
-  propertyAddress: string;
-  dateOfLoss: string;
-  dateStarted: string;
-  insuranceCompany: string;
-  policyNumber: string;
-  claimNumber: string;
-  adjusterName: string;
-  adjusterPhone: string;
-};
-
 export default function EditJobScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { job, isLoading } = useJobDetail(id);
   const api = useApiClient();
   const queryClient = useQueryClient();
   const router = useRouter();
-  const { registerRef, focusField } = useFieldFocus<keyof EditJobFormValues>();
+  const { registerRef, focusField } = useFieldFocus<keyof JobFormValues>();
 
   const {
     control,
@@ -45,22 +36,10 @@ export default function EditJobScreen() {
     reset,
     trigger,
     formState: { isSubmitting },
-  } = useForm<EditJobFormValues>({
+  } = useForm<JobFormValues>({
     mode: 'onChange',
-    defaultValues: {
-      insuredFirstName: '',
-      insuredLastName: '',
-      insuredPhone: '',
-      insuredEmail: '',
-      propertyAddress: '',
-      dateOfLoss: '',
-      dateStarted: '',
-      insuranceCompany: '',
-      policyNumber: '',
-      claimNumber: '',
-      adjusterName: '',
-      adjusterPhone: '',
-    },
+    resolver: zodResolver(jobFormSchema),
+    defaultValues: emptyJobFormValues,
   });
 
   useEffect(() => {
@@ -82,7 +61,7 @@ export default function EditJobScreen() {
     void trigger();
   }, [job, reset, trigger]);
 
-  const onSubmit = async (values: EditJobFormValues) => {
+  const onSubmit = async (values: JobFormValues) => {
     try {
       await api.patch(`/jobs/${id}`, {
         insured_first_name: values.insuredFirstName || null,
@@ -146,6 +125,7 @@ export default function EditJobScreen() {
                 <Input
                   ref={registerRef('insuredFirstName')}
                   label="First Name"
+                  required
                   onChangeText={onChange}
                   onBlur={onBlur}
                   value={value}
@@ -162,6 +142,7 @@ export default function EditJobScreen() {
                 <Input
                   ref={registerRef('insuredLastName')}
                   label="Last Name"
+                  required
                   onChangeText={onChange}
                   onBlur={onBlur}
                   value={value}
@@ -213,6 +194,7 @@ export default function EditJobScreen() {
                 <Input
                   ref={registerRef('propertyAddress')}
                   label="Property Address"
+                  required
                   onChangeText={onChange}
                   onBlur={onBlur}
                   value={value}
@@ -301,6 +283,7 @@ export default function EditJobScreen() {
                 <Input
                   ref={registerRef('claimNumber')}
                   label="Claim Number"
+                  required
                   onChangeText={onChange}
                   onBlur={onBlur}
                   value={value}

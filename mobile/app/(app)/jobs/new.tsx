@@ -1,43 +1,65 @@
 import { Stack, useRouter } from 'expo-router';
+import { useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import {
   KeyboardAvoidingView,
   Platform,
+  Pressable,
   ScrollView,
   TextInput,
   TextInputProps,
   View,
 } from 'react-native';
+import DateTimePicker, { DateTimePickerEvent } from '@react-native-community/datetimepicker';
+import { zodResolver } from '@hookform/resolvers/zod';
 import { useCreateJob } from '../../../lib/hooks/useCreateJob';
 import { BackButton, Button, ListCard, Text } from '../../../components/ui';
 import { useFieldFocus } from '../../../lib/useFieldFocus';
 import { useTheme } from '../../../lib/theme-context';
+import {
+  emptyJobFormValues,
+  jobFormSchema,
+  JobFormValues,
+} from '../../../lib/jobFormSchema';
 
-type NewJobFormValues = {
-  insuredFirstName: string;
-  insuredLastName: string;
-  insuredPhone: string;
-  insuredAddress: string;
-  dateOfLoss: string;
-  insuranceCompany: string;
-  claimNumber: string;
-  adjusterName: string;
-  adjusterPhone: string;
-};
+function formatDisplayDate(isoString: string): string {
+  if (!isoString) return '';
+  const [year, month, day] = isoString.split('-').map(Number);
+  const date = new Date(year, month - 1, day);
+  return date.toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
+}
+
+function parsePickerDate(isoString: string): Date {
+  if (!isoString) return new Date();
+  const [year, month, day] = isoString.split('-').map(Number);
+  return new Date(year, month - 1, day);
+}
 
 function FormRow({
   label,
   last = false,
+  error,
+  required = false,
   children,
 }: {
   label: string;
   last?: boolean;
+  error?: string;
+  required?: boolean;
   children: React.ReactNode;
 }) {
   return (
-    <View className={`flex-row items-center px-4 py-3 ${last ? '' : 'border-b border-border'}`}>
-      <Text className="text-body text-hint w-28">{label}</Text>
-      <View className="flex-1">{children}</View>
+    <View className={last ? '' : 'border-b border-border'}>
+      <View className="flex-row items-center px-4 py-3">
+        <Text className={`text-body w-28 ${error ? 'text-destructive' : 'text-hint'}`}>
+          {label}
+          {required && <Text className="text-destructive"> *</Text>}
+        </Text>
+        <View className="flex-1">{children}</View>
+      </View>
+      {error ? (
+        <Text className="text-caption text-destructive px-4 pb-2">{error}</Text>
+      ) : null}
     </View>
   );
 }
@@ -46,34 +68,26 @@ export default function NewJobScreen() {
   const router = useRouter();
   const t = useTheme();
   const { mutateAsync: createJob, isPending } = useCreateJob();
-  const { registerRef, focusField } = useFieldFocus<keyof NewJobFormValues>();
+  const { registerRef, focusField } = useFieldFocus<keyof JobFormValues>();
+  const [showDatePicker, setShowDatePicker] = useState(false);
 
   const {
     control,
     handleSubmit,
     formState: { isSubmitting },
-  } = useForm<NewJobFormValues>({
-    defaultValues: {
-      insuredFirstName: '',
-      insuredLastName: '',
-      insuredPhone: '',
-      insuredAddress: '',
-      dateOfLoss: '',
-      insuranceCompany: '',
-      claimNumber: '',
-      adjusterName: '',
-      adjusterPhone: '',
-    },
+  } = useForm<JobFormValues>({
+    resolver: zodResolver(jobFormSchema),
+    defaultValues: emptyJobFormValues,
   });
 
-  const onSubmit = async (values: NewJobFormValues) => {
+  const onSubmit = async (values: JobFormValues) => {
     try {
       const job = await createJob({
         insured_first_name: values.insuredFirstName || null,
         insured_last_name: values.insuredLastName || null,
         insured_phone: values.insuredPhone || null,
         insured_email: null,
-        property_address: values.insuredAddress || null,
+        property_address: values.propertyAddress || null,
         date_of_loss: values.dateOfLoss || null,
         date_started: null,
         insurance_company: values.insuranceCompany || null,
@@ -114,8 +128,8 @@ export default function NewJobScreen() {
             <Controller
               control={control}
               name="insuredFirstName"
-              render={({ field: { value, onChange, onBlur } }) => (
-                <FormRow label="First Name">
+              render={({ field: { value, onChange, onBlur }, fieldState: { error } }) => (
+                <FormRow label="First Name" required error={error?.message}>
                   <TextInput
                     ref={registerRef('insuredFirstName')}
                     value={value}
@@ -134,8 +148,8 @@ export default function NewJobScreen() {
             <Controller
               control={control}
               name="insuredLastName"
-              render={({ field: { value, onChange, onBlur } }) => (
-                <FormRow label="Last Name">
+              render={({ field: { value, onChange, onBlur }, fieldState: { error } }) => (
+                <FormRow label="Last Name" required error={error?.message}>
                   <TextInput
                     ref={registerRef('insuredLastName')}
                     value={value}
@@ -154,8 +168,8 @@ export default function NewJobScreen() {
             <Controller
               control={control}
               name="insuredPhone"
-              render={({ field: { value, onChange, onBlur } }) => (
-                <FormRow label="Phone">
+              render={({ field: { value, onChange, onBlur }, fieldState: { error } }) => (
+                <FormRow label="Phone" error={error?.message}>
                   <TextInput
                     ref={registerRef('insuredPhone')}
                     value={value}
@@ -166,18 +180,18 @@ export default function NewJobScreen() {
                     style={inputStyle}
                     keyboardType="phone-pad"
                     returnKeyType="next"
-                    onSubmitEditing={() => focusField('insuredAddress')}
+                    onSubmitEditing={() => focusField('propertyAddress')}
                   />
                 </FormRow>
               )}
             />
             <Controller
               control={control}
-              name="insuredAddress"
-              render={({ field: { value, onChange, onBlur } }) => (
-                <FormRow label="Address">
+              name="propertyAddress"
+              render={({ field: { value, onChange, onBlur }, fieldState: { error } }) => (
+                <FormRow label="Address" required error={error?.message}>
                   <TextInput
-                    ref={registerRef('insuredAddress')}
+                    ref={registerRef('propertyAddress')}
                     value={value}
                     onChangeText={onChange}
                     onBlur={onBlur}
@@ -185,7 +199,7 @@ export default function NewJobScreen() {
                     placeholderTextColor={t.foregroundHint}
                     style={inputStyle}
                     returnKeyType="next"
-                    onSubmitEditing={() => focusField('dateOfLoss')}
+                    onSubmitEditing={() => focusField('insuranceCompany')}
                   />
                 </FormRow>
               )}
@@ -193,21 +207,29 @@ export default function NewJobScreen() {
             <Controller
               control={control}
               name="dateOfLoss"
-              render={({ field: { value, onChange, onBlur } }) => (
-                <FormRow label="Date of Loss" last>
-                  <TextInput
-                    ref={registerRef('dateOfLoss')}
-                    value={value}
-                    onChangeText={onChange}
-                    onBlur={onBlur}
-                    placeholder="MM/DD/YYYY"
-                    placeholderTextColor={t.foregroundHint}
-                    style={inputStyle}
-                    keyboardType="numbers-and-punctuation"
-                    returnKeyType="next"
-                    onSubmitEditing={() => focusField('insuranceCompany')}
-                  />
-                </FormRow>
+              render={({ field: { value, onChange }, fieldState: { error } }) => (
+                <>
+                  <FormRow label="Date of Loss" last error={error?.message}>
+                    <Pressable onPress={() => setShowDatePicker(true)} hitSlop={8}>
+                      <Text className={`text-body ${value ? 'text-foreground' : 'text-hint'}`}>
+                        {value ? formatDisplayDate(value) : 'Select a date'}
+                      </Text>
+                    </Pressable>
+                  </FormRow>
+                  {showDatePicker && (
+                    <DateTimePicker
+                      mode="date"
+                      display="spinner"
+                      value={parsePickerDate(value)}
+                      onChange={(_event: DateTimePickerEvent, selectedDate?: Date) => {
+                        setShowDatePicker(false);
+                        if (selectedDate) {
+                          onChange(selectedDate.toLocaleDateString('en-CA')); // yields YYYY-MM-DD
+                        }
+                      }}
+                    />
+                  )}
+                </>
               )}
             />
           </ListCard>
@@ -219,8 +241,8 @@ export default function NewJobScreen() {
             <Controller
               control={control}
               name="insuranceCompany"
-              render={({ field: { value, onChange, onBlur } }) => (
-                <FormRow label="Company">
+              render={({ field: { value, onChange, onBlur }, fieldState: { error } }) => (
+                <FormRow label="Company" error={error?.message}>
                   <TextInput
                     ref={registerRef('insuranceCompany')}
                     value={value}
@@ -238,8 +260,8 @@ export default function NewJobScreen() {
             <Controller
               control={control}
               name="claimNumber"
-              render={({ field: { value, onChange, onBlur } }) => (
-                <FormRow label="Claim #">
+              render={({ field: { value, onChange, onBlur }, fieldState: { error } }) => (
+                <FormRow label="Claim #" required error={error?.message}>
                   <TextInput
                     ref={registerRef('claimNumber')}
                     value={value}
@@ -258,8 +280,8 @@ export default function NewJobScreen() {
             <Controller
               control={control}
               name="adjusterName"
-              render={({ field: { value, onChange, onBlur } }) => (
-                <FormRow label="Adjuster">
+              render={({ field: { value, onChange, onBlur }, fieldState: { error } }) => (
+                <FormRow label="Adjuster" error={error?.message}>
                   <TextInput
                     ref={registerRef('adjusterName')}
                     value={value}
@@ -278,8 +300,8 @@ export default function NewJobScreen() {
             <Controller
               control={control}
               name="adjusterPhone"
-              render={({ field: { value, onChange, onBlur } }) => (
-                <FormRow label="Adj. Phone" last>
+              render={({ field: { value, onChange, onBlur }, fieldState: { error } }) => (
+                <FormRow label="Adj. Phone" last error={error?.message}>
                   <TextInput
                     ref={registerRef('adjusterPhone')}
                     value={value}
