@@ -5,6 +5,8 @@
 
 [pre-start]
 copy-env = "wt step copy-ignored"
+install-be = "go mod download"
+install-fe = "cd mobile && npm ci"
 
 [post-start]
 set-backend-env = """
