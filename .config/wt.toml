@@ -1,0 +1,26 @@
+# Lets two worktrees run their own backend API, Metro bundler, and Postgres
+# instance at the same time, each on deterministic per-branch ports.
+# Gotenberg is intentionally shared (stateless) — only the main worktree
+# runs it, on the default port 3000.
+
+[pre-start]
+copy-env = "wt step copy-ignored"
+
+[post-start]
+set-backend-env = """
+sed -i '' \
+  -e "s|^PORT=.*|PORT={{ (branch ~ '-backend') | hash_port }}|" \
+  -e "s|^POSTGRES_PORT=.*|POSTGRES_PORT={{ (branch ~ '-postgres') | hash_port }}|" \
+  -e "s|^DATABASE_URL=.*|DATABASE_URL=postgres://reclaim:reclaim@localhost:{{ (branch ~ '-postgres') | hash_port }}/reclaim?sslmode=disable|" \
+  .env.local
+"""
+set-frontend-env = """
+sed -i '' \
+  -e "s|^RCT_METRO_PORT=.*|RCT_METRO_PORT={{ (branch ~ '-frontend') | hash_port }}|" \
+  -e "s|^EXPO_PUBLIC_API_URL=.*|EXPO_PUBLIC_API_URL=http://localhost:{{ (branch ~ '-backend') | hash_port }}|" \
+  mobile/.env.development
+"""
+docker-up = "docker compose --env-file .env.local up -d --wait postgres"
+
+[pre-remove]
+docker-down = "docker compose --env-file .env.local down -v"

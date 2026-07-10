@@ -34,6 +34,13 @@
     "plugins": [
       "expo-router",
       "expo-secure-store",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Reclaim uses your photo library so you can attach photos of rooms to a job.",
+          "cameraPermission": "Reclaim uses your camera so you can take photos of rooms on a job."
+        }
+      ],
       "@react-native-community/datetimepicker",
       [
         "expo-splash-screen",

@@ -2,7 +2,7 @@ export { Badge } from './badge';
 export { BackButton } from './back-button';
 export { FieldRow } from './field-row';
 export { Button } from './button';
-export { DateInput } from './date-input';
+export { DateInput, formatDisplayDate } from './date-input';
 export { Card, CardContent, CardHeader, CardTitle } from './card';
 export { Checkbox } from './checkbox';
 export { EmptyState } from './empty-state';

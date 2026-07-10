@@ -1,14 +1,15 @@
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect } from 'react';
-import { Controller, useForm } from 'react-hook-form';
-import { Alert, ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from 'react-native';
+import { useForm } from 'react-hook-form';
+import { Alert, ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useQueryClient } from '@tanstack/react-query';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useApiClient } from '../../../../lib/api';
 import { logger } from '../../../../lib/logger';
 import { useJobDetail } from '../../../../lib/hooks/useJobDetail';
-import { BackButton, DateInput, Input, Text } from '../../../../components/ui';
-import { useFieldFocus } from '../../../../lib/useFieldFocus';
+import { BackButton, Text } from '../../../../components/ui';
+import { JobForm } from '../../../../components/JobForm';
 import {
   emptyJobFormValues,
   jobFormSchema,
@@ -25,10 +26,10 @@ const headerActionStyle = {
 export default function EditJobScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { job, isLoading } = useJobDetail(id);
+  const { bottom } = useSafeAreaInsets();
   const api = useApiClient();
   const queryClient = useQueryClient();
   const router = useRouter();
-  const { registerRef, focusField } = useFieldFocus<keyof JobFormValues>();
 
   const {
     control,
@@ -112,229 +113,12 @@ export default function EditJobScreen() {
         className="flex-1 bg-background"
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
-        <ScrollView contentContainerClassName="px-4 pb-4">
-          {/* Insured */}
-          <Text className="text-micro font-semibold text-hint uppercase tracking-widest mt-6 mb-2">
-            Insured
-          </Text>
-          <View className="gap-3">
-            <Controller
-              control={control}
-              name="insuredFirstName"
-              render={({ field: { onChange, onBlur, value }, fieldState: { error } }) => (
-                <Input
-                  ref={registerRef('insuredFirstName')}
-                  label="First Name"
-                  required
-                  onChangeText={onChange}
-                  onBlur={onBlur}
-                  value={value}
-                  error={error?.message}
-                  returnKeyType="next"
-                  onSubmitEditing={() => focusField('insuredLastName')}
-                />
-              )}
-            />
-            <Controller
-              control={control}
-              name="insuredLastName"
-              render={({ field: { onChange, onBlur, value }, fieldState: { error } }) => (
-                <Input
-                  ref={registerRef('insuredLastName')}
-                  label="Last Name"
-                  required
-                  onChangeText={onChange}
-                  onBlur={onBlur}
-                  value={value}
-                  error={error?.message}
-                  returnKeyType="next"
-                  onSubmitEditing={() => focusField('insuredPhone')}
-                />
-              )}
-            />
-            <Controller
-              control={control}
-              name="insuredPhone"
-              render={({ field: { onChange, onBlur, value }, fieldState: { error } }) => (
-                <Input
-                  ref={registerRef('insuredPhone')}
-                  label="Phone"
-                  keyboardType="phone-pad"
-                  onChangeText={onChange}
-                  onBlur={onBlur}
-                  value={value}
-                  error={error?.message}
-                  returnKeyType="next"
-                  onSubmitEditing={() => focusField('insuredEmail')}
-                />
-              )}
-            />
-            <Controller
-              control={control}
-              name="insuredEmail"
-              render={({ field: { onChange, onBlur, value }, fieldState: { error } }) => (
-                <Input
-                  ref={registerRef('insuredEmail')}
-                  label="Email"
-                  keyboardType="email-address"
-                  autoCapitalize="none"
-                  onChangeText={onChange}
-                  onBlur={onBlur}
-                  value={value}
-                  error={error?.message}
-                  returnKeyType="next"
-                  onSubmitEditing={() => focusField('propertyAddress')}
-                />
-              )}
-            />
-            <Controller
-              control={control}
-              name="propertyAddress"
-              render={({ field: { onChange, onBlur, value }, fieldState: { error } }) => (
-                <Input
-                  ref={registerRef('propertyAddress')}
-                  label="Property Address"
-                  required
-                  onChangeText={onChange}
-                  onBlur={onBlur}
-                  value={value}
-                  error={error?.message}
-                  returnKeyType="next"
-                  onSubmitEditing={() => focusField('insuranceCompany')}
-                />
-              )}
-            />
-          </View>
-
-          {/* Dates */}
-          <Text className="text-micro font-semibold text-hint uppercase tracking-widest mt-6 mb-2">
-            Dates
-          </Text>
-          <View className="gap-3">
-            <Controller
-              control={control}
-              name="dateOfLoss"
-              render={({ field: { onChange, onBlur, value }, fieldState: { error } }) => (
-                <DateInput
-                  label="Date of Loss"
-                  value={value}
-                  onChange={onChange}
-                  onBlur={onBlur}
-                  error={error?.message}
-                />
-              )}
-            />
-            <Controller
-              control={control}
-              name="dateStarted"
-              render={({ field: { onChange, onBlur, value }, fieldState: { error } }) => (
-                <DateInput
-                  label="Date Started"
-                  value={value}
-                  onChange={onChange}
-                  onBlur={onBlur}
-                  error={error?.message}
-                />
-              )}
-            />
-          </View>
-
-          {/* Insurance */}
-          <Text className="text-micro font-semibold text-hint uppercase tracking-widest mt-6 mb-2">
-            Insurance
-          </Text>
-          <View className="gap-3">
-            <Controller
-              control={control}
-              name="insuranceCompany"
-              render={({ field: { onChange, onBlur, value }, fieldState: { error } }) => (
-                <Input
-                  ref={registerRef('insuranceCompany')}
-                  label="Insurance Company"
-                  onChangeText={onChange}
-                  onBlur={onBlur}
-                  value={value}
-                  error={error?.message}
-                  returnKeyType="next"
-                  onSubmitEditing={() => focusField('policyNumber')}
-                />
-              )}
-            />
-            <Controller
-              control={control}
-              name="policyNumber"
-              render={({ field: { onChange, onBlur, value }, fieldState: { error } }) => (
-                <Input
-                  ref={registerRef('policyNumber')}
-                  label="Policy Number"
-                  onChangeText={onChange}
-                  onBlur={onBlur}
-                  value={value}
-                  error={error?.message}
-                  returnKeyType="next"
-                  onSubmitEditing={() => focusField('claimNumber')}
-                />
-              )}
-            />
-            <Controller
-              control={control}
-              name="claimNumber"
-              render={({ field: { onChange, onBlur, value }, fieldState: { error } }) => (
-                <Input
-                  ref={registerRef('claimNumber')}
-                  label="Claim Number"
-                  required
-                  onChangeText={onChange}
-                  onBlur={onBlur}
-                  value={value}
-                  error={error?.message}
-                  returnKeyType="next"
-                  onSubmitEditing={() => focusField('adjusterName')}
-                />
-              )}
-            />
-          </View>
-
-          {/* Adjuster */}
-          <Text className="text-micro font-semibold text-hint uppercase tracking-widest mt-6 mb-2">
-            Adjuster
-          </Text>
-          <View className="gap-3">
-            <Controller
-              control={control}
-              name="adjusterName"
-              render={({ field: { onChange, onBlur, value }, fieldState: { error } }) => (
-                <Input
-                  ref={registerRef('adjusterName')}
-                  label="Adjuster Name"
-                  onChangeText={onChange}
-                  onBlur={onBlur}
-                  value={value}
-                  error={error?.message}
-                  returnKeyType="next"
-                  onSubmitEditing={() => focusField('adjusterPhone')}
-                />
-              )}
-            />
-            <Controller
-              control={control}
-              name="adjusterPhone"
-              render={({ field: { onChange, onBlur, value }, fieldState: { error } }) => (
-                <Input
-                  ref={registerRef('adjusterPhone')}
-                  label="Adjuster Phone"
-                  keyboardType="phone-pad"
-                  onChangeText={onChange}
-                  onBlur={onBlur}
-                  value={value}
-                  error={error?.message}
-                  returnKeyType="done"
-                  onSubmitEditing={() => handleSubmit(onSubmit)()}
-                />
-              )}
-            />
-          </View>
-
+        <ScrollView
+          contentContainerClassName="px-4"
+          contentContainerStyle={{ paddingBottom: bottom + 16 }}
+          keyboardShouldPersistTaps="handled"
+        >
+          <JobForm control={control} onSubmit={handleSubmit(onSubmit)} />
         </ScrollView>
       </KeyboardAvoidingView>
     </>

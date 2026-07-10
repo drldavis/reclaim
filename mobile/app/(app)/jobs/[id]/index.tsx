@@ -1,12 +1,7 @@
 import { File, Paths } from "expo-file-system";
-import {
-  Stack,
-  useLocalSearchParams,
-  useNavigation,
-  useRouter,
-} from "expo-router";
+import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import * as Sharing from "expo-sharing";
-import { useCallback, useEffect, useLayoutEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -24,6 +19,7 @@ import {
   Separator,
   StatusPill,
   Text,
+  formatDisplayDate,
 } from "../../../../components/ui";
 import {
   STATUS_CONFIG,
@@ -59,22 +55,9 @@ const headerActionStyle = {
   paddingVertical: 4,
 };
 
-type FieldValues = {
-  insured_first_name: string;
-  insured_last_name: string;
-  insured_phone: string;
-  property_address: string;
-  date_of_loss: string;
-  insurance_company: string;
-  claim_number: string;
-  adjuster_name: string;
-  adjuster_phone: string;
-};
-
 export default function JobDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
-  const navigation = useNavigation();
   const { job, isLoading: jobLoading, error } = useJobDetail(id);
   const {
     itemSelectedByRoom,
@@ -100,130 +83,11 @@ export default function JobDetailScreen() {
     null,
   );
   const [pendingStatus, setPendingStatus] = useState<Status | null>(null);
-  const [isEditing, setIsEditing] = useState(false);
-  const [isSaving, setIsSaving] = useState(false);
-
-  const [fieldValues, setFieldValues] = useState<FieldValues>({
-    insured_first_name: "",
-    insured_last_name: "",
-    insured_phone: "",
-    property_address: "",
-    date_of_loss: "",
-    insurance_company: "",
-    claim_number: "",
-    adjuster_name: "",
-    adjuster_phone: "",
-  });
-
-  useEffect(() => {
-    if (job) {
-      setFieldValues({
-        insured_first_name: job.insured_first_name ?? "",
-        insured_last_name: job.insured_last_name ?? "",
-        insured_phone: job.insured_phone ?? "",
-        property_address: job.property_address ?? "",
-        date_of_loss: job.date_of_loss ?? "",
-        insurance_company: job.insurance_company ?? "",
-        claim_number: job.claim_number ?? "",
-        adjuster_name: job.adjuster_name ?? "",
-        adjuster_phone: job.adjuster_phone ?? "",
-      });
-    }
-  }, [job?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Clear optimistic status once the server confirms (or reverts) the change
   useEffect(() => {
     setPendingStatus(null);
   }, [job?.status]);
-
-  function handleFieldChange(field: keyof FieldValues, value: string) {
-    setFieldValues((prev) => ({ ...prev, [field]: value }));
-  }
-
-  const handleCancel = useCallback(() => {
-    if (job) {
-      setFieldValues({
-        insured_first_name: job.insured_first_name ?? "",
-        insured_last_name: job.insured_last_name ?? "",
-        insured_phone: job.insured_phone ?? "",
-        property_address: job.property_address ?? "",
-        date_of_loss: job.date_of_loss ?? "",
-        insurance_company: job.insurance_company ?? "",
-        claim_number: job.claim_number ?? "",
-        adjuster_name: job.adjuster_name ?? "",
-        adjuster_phone: job.adjuster_phone ?? "",
-      });
-    }
-    setIsEditing(false);
-  }, [job]);
-
-  const handleSave = useCallback(() => {
-    if (!job) return;
-    setIsSaving(true);
-    updateJob.mutate(
-      {
-        insured_first_name: fieldValues.insured_first_name || null,
-        insured_last_name: fieldValues.insured_last_name || null,
-        insured_phone: fieldValues.insured_phone || null,
-        property_address: fieldValues.property_address || null,
-        date_of_loss: fieldValues.date_of_loss || null,
-        insurance_company: fieldValues.insurance_company || null,
-        claim_number: fieldValues.claim_number || null,
-        adjuster_name: fieldValues.adjuster_name || null,
-        adjuster_phone: fieldValues.adjuster_phone || null,
-      },
-      {
-        onSuccess: () => {
-          setIsSaving(false);
-          setIsEditing(false);
-        },
-        onError: () => {
-          setIsSaving(false);
-        },
-      },
-    );
-  }, [job, fieldValues, updateJob]);
-
-  useLayoutEffect(() => {
-    navigation.setOptions({
-      gestureEnabled: !isEditing,
-      ...(isEditing
-        ? {
-            headerLeft: () => (
-              <Pressable onPress={handleCancel} style={headerActionStyle}>
-                <Text className="text-body text-primary text-center">
-                  Cancel
-                </Text>
-              </Pressable>
-            ),
-          }
-        : {
-            headerLeft: () => <BackButton to="/" label="Jobs" />,
-          }),
-      headerRight: isEditing
-        ? () => (
-            <Pressable
-              onPress={handleSave}
-              disabled={isSaving}
-              style={headerActionStyle}
-            >
-              <Text
-                className={`text-body font-semibold text-center ${isSaving ? "text-hint" : "text-primary"}`}
-              >
-                {isSaving ? "Saving…" : "Save"}
-              </Text>
-            </Pressable>
-          )
-        : () => (
-            <Pressable
-              onPress={() => setIsEditing(true)}
-              style={headerActionStyle}
-            >
-              <Text className="text-body text-primary text-center">Edit</Text>
-            </Pressable>
-          ),
-    });
-  }, [navigation, isEditing, isSaving, handleCancel, handleSave]);
 
   async function handleSharePdf() {
     setIsSharingPdf(true);
@@ -287,7 +151,19 @@ export default function JobDetailScreen() {
 
   return (
     <View className="flex-1 bg-background">
-      <Stack.Screen />
+      <Stack.Screen
+        options={{
+          headerLeft: () => <BackButton to="/" label="Jobs" />,
+          headerRight: () => (
+            <Pressable
+              onPress={() => router.push(`/jobs/${id}/edit`)}
+              style={headerActionStyle}
+            >
+              <Text className="text-body text-primary text-center">Edit</Text>
+            </Pressable>
+          ),
+        }}
+      />
 
       {/* Backdrop to close status dropdown when tapping outside */}
       {statusOpen && (
@@ -476,45 +352,28 @@ export default function JobDetailScreen() {
                 <ListCard>
                   <FieldRow
                     label="First Name"
-                    value={fieldValues.insured_first_name}
-                    placeholder="Jane"
-                    onChangeText={(v) =>
-                      handleFieldChange("insured_first_name", v)
-                    }
-                    readOnly={!isEditing}
+                    value={job.insured_first_name ?? ""}
+                    readOnly
                   />
                   <FieldRow
                     label="Last Name"
-                    value={fieldValues.insured_last_name}
-                    placeholder="Smith"
-                    onChangeText={(v) =>
-                      handleFieldChange("insured_last_name", v)
-                    }
-                    readOnly={!isEditing}
+                    value={job.insured_last_name ?? ""}
+                    readOnly
                   />
                   <FieldRow
                     label="Phone"
-                    value={fieldValues.insured_phone}
-                    placeholder="(555) 000-0000"
-                    keyboardType="phone-pad"
-                    onChangeText={(v) => handleFieldChange("insured_phone", v)}
-                    readOnly={!isEditing}
+                    value={job.insured_phone ?? ""}
+                    readOnly
                   />
                   <FieldRow
                     label="Address"
-                    value={fieldValues.property_address}
-                    placeholder="123 Main St, City, ST"
-                    onChangeText={(v) =>
-                      handleFieldChange("property_address", v)
-                    }
-                    readOnly={!isEditing}
+                    value={job.property_address ?? ""}
+                    readOnly
                   />
                   <FieldRow
                     label="Date of Loss"
-                    value={fieldValues.date_of_loss}
-                    placeholder="MM/DD/YYYY"
-                    onChangeText={(v) => handleFieldChange("date_of_loss", v)}
-                    readOnly={!isEditing}
+                    value={formatDisplayDate(job.date_of_loss ?? "")}
+                    readOnly
                     last
                   />
                 </ListCard>
@@ -528,34 +387,23 @@ export default function JobDetailScreen() {
                 <ListCard>
                   <FieldRow
                     label="Company"
-                    value={fieldValues.insurance_company}
-                    placeholder="Insurance Co."
-                    onChangeText={(v) =>
-                      handleFieldChange("insurance_company", v)
-                    }
-                    readOnly={!isEditing}
+                    value={job.insurance_company ?? ""}
+                    readOnly
                   />
                   <FieldRow
                     label="Claim #"
-                    value={fieldValues.claim_number}
-                    placeholder="CL-2025-XXXXX"
-                    onChangeText={(v) => handleFieldChange("claim_number", v)}
-                    readOnly={!isEditing}
+                    value={job.claim_number ?? ""}
+                    readOnly
                   />
                   <FieldRow
                     label="Adjuster"
-                    value={fieldValues.adjuster_name}
-                    placeholder="Last, First"
-                    onChangeText={(v) => handleFieldChange("adjuster_name", v)}
-                    readOnly={!isEditing}
+                    value={job.adjuster_name ?? ""}
+                    readOnly
                   />
                   <FieldRow
                     label="Adj. Phone"
-                    value={fieldValues.adjuster_phone}
-                    placeholder="(555) 000-0000"
-                    keyboardType="phone-pad"
-                    onChangeText={(v) => handleFieldChange("adjuster_phone", v)}
-                    readOnly={!isEditing}
+                    value={job.adjuster_phone ?? ""}
+                    readOnly
                     last
                   />
                 </ListCard>
@@ -595,20 +443,16 @@ export default function JobDetailScreen() {
 
               {/* DELETE — detached from EXPORT by a divider so the
                   destructive action reads as its own zone */}
-              {!isEditing && (
-                <>
-                  <View className="h-px bg-border mt-12" />
-                  <View className="px-4 pt-8">
-                    <Button
-                      variant="destructive"
-                      loading={deleteJob.isPending}
-                      onPress={handleDeleteJob}
-                    >
-                      Delete Job
-                    </Button>
-                  </View>
-                </>
-              )}
+              <View className="h-px bg-border mt-12" />
+              <View className="px-4 pt-8">
+                <Button
+                  variant="destructive"
+                  loading={deleteJob.isPending}
+                  onPress={handleDeleteJob}
+                >
+                  Delete Job
+                </Button>
+              </View>
             </Pressable>
           </ScrollView>
 

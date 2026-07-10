@@ -1,0 +1,6 @@
+[mcp_servers.ios-simulator]
+command = "npx"
+args = ["ios-simulator-mcp"]
+
+[mcp_servers.ios-simulator.env]
+IOS_SIMULATOR_MCP_DEFAULT_OUTPUT_DIR = "/Users/dallin/sim-screenshots"

@@ -172,6 +172,11 @@ func main() {
 	api.POST("/jobs/:id/pdf", pdfHandler.Generate)
 	api.GET("/jobs/:id/pdf", pdfHandler.GetURL)
 
+	imageHandler := handler.NewImageHandler(service.NewImageService(queries, r2Client))
+	api.POST("/jobs/:id/images", imageHandler.Upload, echomiddleware.BodyLimit("15M"))
+	api.GET("/jobs/:id/images", imageHandler.List)
+	api.DELETE("/images/:id", imageHandler.Delete)
+
 	port := os.Getenv("PORT")
 	if port == "" {
 		port = "8080"

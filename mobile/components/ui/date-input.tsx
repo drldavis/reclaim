@@ -1,7 +1,13 @@
-import { useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import DateTimePicker, { DateTimePickerEvent } from '@react-native-community/datetimepicker';
-import { Pressable } from 'react-native';
+import { Platform, Pressable, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { BottomSheetBackdrop, BottomSheetModal, BottomSheetView } from '@gorhom/bottom-sheet';
+import type { BottomSheetBackdropProps } from '@gorhom/bottom-sheet';
+import { useColorScheme } from 'nativewind';
+import { useTheme } from '../../lib/theme-context';
 import { Input } from './input';
+import { Text } from './text';
 
 type DateInputProps = {
   label?: string;
@@ -12,7 +18,7 @@ type DateInputProps = {
   disabled?: boolean;
 };
 
-function formatDisplayDate(isoString: string): string {
+export function formatDisplayDate(isoString: string): string {
   if (!isoString) return '';
   // Parse as UTC to avoid timezone offset shifting the date
   const [year, month, day] = isoString.split('-').map(Number);
@@ -26,21 +32,55 @@ function parsePickerDate(isoString: string): Date {
   return new Date(year, month - 1, day);
 }
 
+function toIsoDate(date: Date): string {
+  return date.toLocaleDateString('en-CA'); // yields YYYY-MM-DD
+}
+
 export function DateInput({ label, value, onChange, onBlur, error, disabled }: DateInputProps) {
-  const [showPicker, setShowPicker] = useState(false);
+  const t = useTheme();
+  const { colorScheme } = useColorScheme();
+  const { bottom } = useSafeAreaInsets();
+  const sheetRef = useRef<BottomSheetModal>(null);
+  // iOS: the spinner edits a draft; any dismissal commits it, unless Clear ran.
+  const [draft, setDraft] = useState<Date>(new Date());
+  const clearedRef = useRef(false);
+  // Android: the native dialog manages its own lifecycle, so keep the old flow.
+  const [showAndroidPicker, setShowAndroidPicker] = useState(false);
 
   const handlePress = () => {
-    if (!disabled) setShowPicker(true);
+    if (disabled) return;
+    if (Platform.OS === 'android') {
+      setShowAndroidPicker(true);
+      return;
+    }
+    clearedRef.current = false;
+    setDraft(parsePickerDate(value));
+    sheetRef.current?.present();
   };
 
-  const handleChange = (_event: DateTimePickerEvent, selectedDate?: Date) => {
-    setShowPicker(false);
-    if (selectedDate) {
-      const iso = selectedDate.toLocaleDateString('en-CA'); // yields YYYY-MM-DD
-      onChange(iso);
-    }
+  const handleAndroidChange = (_event: DateTimePickerEvent, selectedDate?: Date) => {
+    setShowAndroidPicker(false);
+    if (selectedDate) onChange(toIsoDate(selectedDate));
     onBlur?.();
   };
+
+  const handleClear = () => {
+    clearedRef.current = true;
+    onChange('');
+    sheetRef.current?.dismiss();
+  };
+
+  const handleDismiss = () => {
+    if (!clearedRef.current) onChange(toIsoDate(draft));
+    onBlur?.();
+  };
+
+  const renderBackdrop = useCallback(
+    (props: BottomSheetBackdropProps) => (
+      <BottomSheetBackdrop {...props} disappearsOnIndex={-1} appearsOnIndex={0} pressBehavior="close" />
+    ),
+    [],
+  );
 
   const displayValue = formatDisplayDate(value);
 
@@ -57,13 +97,46 @@ export function DateInput({ label, value, onChange, onBlur, error, disabled }: D
           disabled={disabled}
         />
       </Pressable>
-      {showPicker && (
+      {Platform.OS === 'android' && showAndroidPicker && (
         <DateTimePicker
           mode="date"
           display="spinner"
           value={parsePickerDate(value)}
-          onChange={handleChange}
+          onChange={handleAndroidChange}
         />
+      )}
+      {Platform.OS === 'ios' && (
+        <BottomSheetModal
+          ref={sheetRef}
+          enableDynamicSizing
+          onDismiss={handleDismiss}
+          backdropComponent={renderBackdrop}
+          enablePanDownToClose
+          backgroundStyle={{ backgroundColor: t.card }}
+          handleIndicatorStyle={{ backgroundColor: t.mutedForeground }}
+        >
+          <BottomSheetView style={{ paddingBottom: Math.max(bottom, 24) }}>
+            <View className="flex-row items-center justify-between px-4 pb-1">
+              <Pressable onPress={handleClear} hitSlop={8} disabled={!value} className={value ? '' : 'opacity-0'}>
+                <Text className="text-body text-destructive">Clear</Text>
+              </Pressable>
+              {label ? <Text className="text-body font-semibold">{label}</Text> : null}
+              <Pressable onPress={() => sheetRef.current?.dismiss()} hitSlop={8}>
+                <Text className="text-body font-semibold text-primary">Done</Text>
+              </Pressable>
+            </View>
+            <DateTimePicker
+              mode="date"
+              display="spinner"
+              value={draft}
+              onChange={(_event: DateTimePickerEvent, selectedDate?: Date) => {
+                if (selectedDate) setDraft(selectedDate);
+              }}
+              themeVariant={colorScheme === 'dark' ? 'dark' : 'light'}
+              style={{ alignSelf: 'center' }}
+            />
+          </BottomSheetView>
+        </BottomSheetModal>
       )}
     </>
   );

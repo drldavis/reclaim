@@ -57,8 +57,12 @@ async function apiFetch(
   token: string,
   options: RequestInit = {},
 ): Promise<Response> {
+  // FormData bodies must NOT get an explicit Content-Type — fetch sets
+  // multipart/form-data with the correct boundary itself. The JSON default
+  // only applies to non-FormData bodies.
+  const isFormData = options.body instanceof FormData;
   const headers: HeadersInit = {
-    'Content-Type': 'application/json',
+    ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
     Authorization: `Bearer ${token}`,
     ...options.headers,
   };
@@ -96,6 +100,17 @@ export function useApiClient() {
     return res.json() as Promise<T>;
   }
 
+  async function postForm<T>(path: string, form: FormData): Promise<T> {
+    const token = await getAuthToken();
+    const res = await apiFetch(path, token, {
+      method: 'POST',
+      body: form,
+    });
+    if (res.status === 401) throw new AuthError('Unauthorized');
+    if (!res.ok) throw await buildApiError('POST', path, res);
+    return res.json() as Promise<T>;
+  }
+
   async function patch<T>(path: string, body: unknown): Promise<T> {
     const token = await getAuthToken();
     const res = await apiFetch(path, token, {
@@ -114,5 +129,5 @@ export function useApiClient() {
     if (!res.ok) throw await buildApiError('DELETE', path, res);
   }
 
-  return { get, post, patch, del };
+  return { get, post, postForm, patch, del };
 }

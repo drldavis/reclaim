@@ -2,8 +2,16 @@ import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { useState } from "react";
 import { ActivityIndicator, Alert, Pressable, ScrollView, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
+import * as ImagePicker from "expo-image-picker";
+import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
 import { LineItemSheet } from "../../../../../components/LineItemSheet";
+import { PhotoGrid } from "../../../../../components/PhotoGrid";
+import { PhotoViewer } from "../../../../../components/PhotoViewer";
 import { useRoomView, type RoomViewItem } from "../../../../../lib/hooks/useRoomView";
+import {
+  useRoomImages,
+  type UploadAsset,
+} from "../../../../../lib/hooks/useRoomImages";
 import { useTheme } from "../../../../../lib/theme-context";
 import {
   ROOM_ITEMS,
@@ -20,6 +28,32 @@ import {
   Separator,
   Text,
 } from "../../../../../components/ui";
+
+const PICKER_OPTIONS = {
+  mediaTypes: ["images"],
+  quality: 0.7,
+} satisfies ImagePicker.ImagePickerOptions;
+
+// Library picks return the original file — the picker's `quality` re-encode
+// only applies to camera captures, so on real devices this is usually an
+// uncompressed HEIC the API would reject. Transcode to JPEG at the same 0.7
+// compression the camera path uses. On failure, fall back to the original so
+// the server's validation error surfaces in the failed tile instead of the
+// photo silently disappearing.
+async function toJpegAsset(
+  asset: ImagePicker.ImagePickerAsset,
+): Promise<UploadAsset> {
+  try {
+    const image = await ImageManipulator.manipulate(asset.uri).renderAsync();
+    const result = await image.saveAsync({
+      format: SaveFormat.JPEG,
+      compress: 0.7,
+    });
+    return { uri: result.uri, mimeType: "image/jpeg" };
+  } catch {
+    return { uri: asset.uri, mimeType: asset.mimeType ?? "image/jpeg" };
+  }
+}
 
 export default function RoomViewScreen() {
   const params = useLocalSearchParams<{ id: string; roomId: string }>();
@@ -42,8 +76,14 @@ export default function RoomViewScreen() {
     deleteRoom,
   } = useRoomView(jobId ?? "", roomId ?? "");
 
+  const { images, pending, uploadImage, retry, deleteImage } = useRoomImages(
+    jobId ?? "",
+    roomId ?? "",
+  );
+
   const [sheetVisible, setSheetVisible] = useState(false);
   const [sheetItem, setSheetItem] = useState<RoomViewItem | null>(null);
+  const [viewerIndex, setViewerIndex] = useState<number | null>(null);
 
   function handleDeleteRoom() {
     Alert.alert("Delete Room", `Remove "${roomName}" and all its items?`, [
@@ -63,6 +103,62 @@ export default function RoomViewScreen() {
         },
       },
     ]);
+  }
+
+  function uploadAssets(assets: ImagePicker.ImagePickerAsset[]) {
+    for (const asset of assets) {
+      uploadImage({ uri: asset.uri, mimeType: asset.mimeType ?? "image/jpeg" });
+    }
+  }
+
+  async function takePhoto() {
+    const permission = await ImagePicker.requestCameraPermissionsAsync();
+    if (!permission.granted) {
+      Alert.alert(
+        "Camera Access Needed",
+        "Enable camera access for Reclaim in Settings to take photos.",
+      );
+      return;
+    }
+    const result = await ImagePicker.launchCameraAsync(PICKER_OPTIONS);
+    if (!result.canceled) uploadAssets(result.assets);
+  }
+
+  async function chooseFromLibrary() {
+    const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!permission.granted) {
+      Alert.alert(
+        "Photo Library Access Needed",
+        "Enable photo library access for Reclaim in Settings to add photos.",
+      );
+      return;
+    }
+    const result = await ImagePicker.launchImageLibraryAsync({
+      ...PICKER_OPTIONS,
+      allowsMultipleSelection: true,
+    });
+    if (!result.canceled) {
+      for (const asset of result.assets) {
+        uploadImage(await toJpegAsset(asset));
+      }
+    }
+  }
+
+  function handleAddPhoto() {
+    Alert.alert("Add Photo", undefined, [
+      { text: "Take Photo", onPress: () => void takePhoto() },
+      { text: "Choose from Library", onPress: () => void chooseFromLibrary() },
+      { text: "Cancel", style: "cancel" },
+    ]);
+  }
+
+  async function handleDeleteImage(imageId: string) {
+    setViewerIndex(null);
+    try {
+      await deleteImage(imageId);
+    } catch {
+      // Failures are surfaced by the global mutation error handler.
+    }
   }
 
   if (isLoading) {
@@ -90,16 +186,28 @@ export default function RoomViewScreen() {
           title: roomName ?? "Room",
           headerLeft: () => <BackButton to={`/jobs/${jobId}`} label="Job" />,
           headerRight: () => (
-            <Pressable
-              onPress={handleDeleteRoom}
-              style={{ paddingHorizontal: 8, paddingVertical: 4 }}
-            >
-              <Ionicons
-                name="trash-outline"
-                size={20}
-                color={colors.foreground}
-              />
-            </Pressable>
+            <View style={{ flexDirection: "row" }}>
+              <Pressable
+                onPress={() => void takePhoto()}
+                style={{ paddingHorizontal: 8, paddingVertical: 4 }}
+              >
+                <Ionicons
+                  name="camera-outline"
+                  size={20}
+                  color={colors.foreground}
+                />
+              </Pressable>
+              <Pressable
+                onPress={handleDeleteRoom}
+                style={{ paddingHorizontal: 8, paddingVertical: 4 }}
+              >
+                <Ionicons
+                  name="trash-outline"
+                  size={20}
+                  color={colors.foreground}
+                />
+              </Pressable>
+            </View>
           ),
         }}
       />
@@ -145,6 +253,20 @@ export default function RoomViewScreen() {
             </ListCard>
           </View>
         )}
+
+        {/* Photos */}
+        <View className="px-4 pt-6">
+          <Text className="text-micro font-semibold text-hint uppercase tracking-widest mb-2">
+            Photos
+          </Text>
+          <PhotoGrid
+            images={images}
+            pending={pending}
+            onAdd={handleAddPhoto}
+            onPressImage={(index) => setViewerIndex(index)}
+            onRetry={retry}
+          />
+        </View>
       </ScrollView>
 
       <FAB label="Add Items" onPress={() => setSheetVisible(true)} />
@@ -169,6 +291,14 @@ export default function RoomViewScreen() {
         onSave={saveValue}
         onDelete={removeItem}
         onClose={() => setSheetItem(null)}
+      />
+
+      <PhotoViewer
+        images={images}
+        initialIndex={viewerIndex ?? 0}
+        visible={viewerIndex !== null}
+        onClose={() => setViewerIndex(null)}
+        onDelete={(imageId) => void handleDeleteImage(imageId)}
       />
     </View>
   );

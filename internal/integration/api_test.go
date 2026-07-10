@@ -33,6 +33,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/labstack/echo/v4"
+	echomiddleware "github.com/labstack/echo/v4/middleware"
 	_ "github.com/lib/pq"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -200,7 +201,7 @@ func migrationsDir() string {
 	return filepath.Join(filepath.Dir(filename), "..", "..", "db", "migrations")
 }
 
-func buildApp(queries *store.Queries, renderer service.PDFRenderer, objects service.ObjectStore) *echo.Echo {
+func buildApp(queries *store.Queries, renderer service.PDFRenderer, objects *objectstore.Client) *echo.Echo {
 	e := echo.New()
 	e.HideBanner = true
 
@@ -229,6 +230,11 @@ func buildApp(queries *store.Queries, renderer service.PDFRenderer, objects serv
 	pdfH := handler.NewPDFHandler(service.NewPDFService(queries, renderer, objects))
 	api.POST("/jobs/:id/pdf", pdfH.Generate)
 	api.GET("/jobs/:id/pdf", pdfH.GetURL)
+
+	imageH := handler.NewImageHandler(service.NewImageService(queries, objects))
+	api.POST("/jobs/:id/images", imageH.Upload, echomiddleware.BodyLimit("15M"))
+	api.GET("/jobs/:id/images", imageH.List)
+	api.DELETE("/images/:id", imageH.Delete)
 
 	return e
 }
