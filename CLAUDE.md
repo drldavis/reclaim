@@ -32,6 +32,7 @@ password: REMOVED_TEST_PASSWORD
 
 ```bash
 make dev              # run API locally (go run ./cmd/api); auto-migrates in dev
+make ai-dev            # same as `make dev`, tethered to the current worktree (`wt step tether`) so it's auto-killed if the worktree is removed — use this instead of `make dev` when starting the API yourself
 make docker-up        # start local Postgres + Gotenberg via Docker Compose
 make docker-down      # stop local services
 make migrate-up       # apply all pending migrations

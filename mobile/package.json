@@ -4,9 +4,11 @@
   "main": "index.js",
   "scripts": {
     "start": "expo start --dev-client",
+    "ai-start": "wt step tether -- expo start --dev-client",
     "localprod": "bash scripts/with-prod-env.sh expo start --dev-client --clear",
     "android": "expo run:android",
     "ios": "expo run:ios",
+    "ai-build": "wt step tether -- expo run:ios",
     "localprodios": "bash scripts/with-prod-env.sh expo run:ios",
     "web": "expo start --web",
     "storybook": "EXPO_PUBLIC_STORYBOOK_ENABLED=true expo start --dev-client",

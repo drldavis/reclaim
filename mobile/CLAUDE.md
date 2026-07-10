@@ -8,7 +8,9 @@ This file covers the `mobile/` app specifically. See the repo-root `CLAUDE.md` f
 
 ```bash
 npm start              # expo start --dev-client
+npm run ai-start         # same as `npm start`, tethered to the current worktree (`wt step tether`) so it's auto-killed if the worktree is removed — use this instead of `npm start` when starting Metro yourself
 npm run ios             # build & run on iOS simulator (dev client)
+npm run ai-build         # same as `npm run ios`, tethered to the current worktree
 npm run android         # build & run on Android
 npm run web              # Expo web bundle
 npm run lint             # expo lint (ESLint, flat config + eslint-config-expo)
