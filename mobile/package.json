@@ -8,7 +8,7 @@
     "localprod": "bash scripts/with-prod-env.sh expo start --dev-client --clear",
     "android": "expo run:android",
     "ios": "expo run:ios",
-    "ai-build": "wt step tether -- expo run:ios",
+    "ai-build": "wt step tether -- sh -c 'set -a; . ./.env.development; set +a; expo run:ios --device \"$SIMULATOR_UDID\"'",
     "localprodios": "bash scripts/with-prod-env.sh expo run:ios",
     "web": "expo start --web",
     "storybook": "EXPO_PUBLIC_STORYBOOK_ENABLED=true expo start --dev-client",
