@@ -37,6 +37,7 @@ export function PhotoGrid({
       <Tile>
         <Pressable
           onPress={onAdd}
+          accessibilityLabel="Add Photo"
           className="flex-1 items-center justify-center bg-card border border-border rounded-xl active:bg-muted"
         >
           <Ionicons name="add" size={32} color={colors.mutedForeground} />
@@ -68,7 +69,11 @@ export function PhotoGrid({
           </Tile>
         ) : (
           <Tile key={p.localId}>
-            <Pressable onPress={() => onRetry(p.localId)} className="flex-1">
+            <Pressable
+              onPress={() => onRetry(p.localId)}
+              accessibilityLabel="Retry Upload"
+              className="flex-1"
+            >
               <Image source={{ uri: p.uri }} style={{ flex: 1 }} contentFit="cover" />
               <View className="absolute inset-0 items-center justify-center gap-1 bg-background/70">
                 <Ionicons name="refresh-circle-outline" size={28} color={colors.destructive} />

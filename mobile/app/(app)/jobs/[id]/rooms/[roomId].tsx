@@ -189,6 +189,7 @@ export default function RoomViewScreen() {
             <View style={{ flexDirection: "row" }}>
               <Pressable
                 onPress={() => void takePhoto()}
+                accessibilityLabel="Take Photo"
                 style={{ paddingHorizontal: 8, paddingVertical: 4 }}
               >
                 <Ionicons
@@ -199,6 +200,7 @@ export default function RoomViewScreen() {
               </Pressable>
               <Pressable
                 onPress={handleDeleteRoom}
+                accessibilityLabel="Delete Room"
                 style={{ paddingHorizontal: 8, paddingVertical: 4 }}
               >
                 <Ionicons

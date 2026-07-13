@@ -8,7 +8,9 @@ This file covers the `mobile/` app specifically. See the repo-root `CLAUDE.md` f
 
 ```bash
 npm start              # expo start --dev-client
+npm run ai-start         # same as `npm start`, tethered to the current worktree (`wt step tether`) so it's auto-killed if the worktree is removed — use this instead of `npm start` when starting Metro yourself
 npm run ios             # build & run on iOS simulator (dev client)
+npm run ai-build         # same as `npm run ios`, tethered to the current worktree
 npm run android         # build & run on Android
 npm run web              # Expo web bundle
 npm run lint             # expo lint (ESLint, flat config + eslint-config-expo)
@@ -30,6 +32,8 @@ npm run screenshot -- room-detail --id <uuid> --room-id <uuid>
 ```
 
 Screens/flows are defined in `scripts/screenshot.config.mjs`. The script (`scripts/screenshot.mjs`) drives the simulator via `osascript`/`xcrun simctl` — reloads the app, opens a `reclaim://` deep link, waits for render, then captures to `mobile/screenshots/` (gitignored). Compare results against the mockups in `designs/`.
+
+Prefer the Maestro MCP (`mcp__maestro__*` tools, warm session, no osascript) for interaction *and* everyday verification captures — see the repo-root `drive-ui` command and the root `CLAUDE.md`'s "Interactive UI Driving" section. The scripts above stay for deterministic design comparison against `designs/` and as a Maestro-free fallback. When adding an icon-only control (no visible text), give it an `accessibilityLabel`, and never wrap screen content in an `accessible` container (`Pressable` with `onPress` defaults to `accessible={true}`; pass `accessible={false}` on wrapper/dismiss-layer Pressables and on `BottomSheetModal`) — otherwise the whole subtree collapses into one node for both VoiceOver and Maestro.
 
 ## Architecture
 

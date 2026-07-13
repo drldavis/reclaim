@@ -5,8 +5,10 @@
 
 [pre-start]
 copy-env = "wt step copy-ignored"
+install-be = "go mod download"
+install-fe = "cd mobile && npm ci"
 
-[post-start]
+[[post-start]]
 set-backend-env = """
 sed -i '' \
   -e "s|^PORT=.*|PORT={{ (branch ~ '-backend') | hash_port }}|" \
@@ -22,5 +24,17 @@ sed -i '' \
 """
 docker-up = "docker compose --env-file .env.local up -d --wait postgres"
 
+[[post-start]]
+create-simulator = """
+UDID=$(xcrun simctl create "reclaim-{{ branch | sanitize }}" "com.apple.CoreSimulator.SimDeviceType.iPhone-17-Pro" "com.apple.CoreSimulator.SimRuntime.iOS-26-3")
+xcrun simctl boot "$UDID"
+open -a Simulator --args -CurrentDeviceUDID "$UDID"
+echo "SIMULATOR_UDID=$UDID" >> mobile/.env.development
+"""
+
 [pre-remove]
 docker-down = "docker compose --env-file .env.local down -v"
+delete-simulator = """
+xcrun simctl shutdown "reclaim-{{ branch | sanitize }}" 2>/dev/null || true
+xcrun simctl delete "reclaim-{{ branch | sanitize }}"
+"""

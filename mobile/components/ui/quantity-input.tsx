@@ -30,6 +30,7 @@ export function QuantityInput({
   return (
     <Pressable
       onPress={() => inputRef.current?.focus()}
+      accessible={false}
       className={`flex-row items-center rounded-xl px-3 py-2 gap-1.5 bg-muted ${
         isDirty ? "border border-warning" : ""
       }`}
