@@ -9,6 +9,12 @@ RETURNING *;
 SELECT * FROM users
 WHERE id = $1;
 
+-- name: GetUserWithTenantByClerkID :one
+SELECT u.id, u.tenant_id, t.clerk_org_id
+FROM users u
+JOIN tenants t ON t.id = u.tenant_id
+WHERE u.clerk_user_id = $1;
+
 -- name: UpdateUserName :one
 UPDATE users
 SET name = $2

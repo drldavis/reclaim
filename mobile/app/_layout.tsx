@@ -83,6 +83,15 @@ function AuthedProviders({ children }: { children: React.ReactNode }) {
         defaultOptions: {
           queries: {
             retry: (failureCount, error) => !(error instanceof AuthError) && failureCount < 2,
+            // Treat data as fresh for 5 minutes so navigating back to a screen
+            // renders cached data without firing a redundant background refetch
+            // on every mount. The user's own edits already invalidate the
+            // specific keys they touch, so this only suppresses wasteful
+            // re-fetches, not updates the user just made.
+            staleTime: 5 * 60 * 1000,
+            // Keep unused query data around well past staleTime so revisiting a
+            // screen after a detour is an instant cache hit rather than a cold load.
+            gcTime: 30 * 60 * 1000,
           },
         },
       }),

@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"sync"
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
@@ -17,6 +18,20 @@ type Client struct {
 	s3      *s3.Client
 	presign *s3.PresignClient
 	bucket  string
+
+	// presignCache memoizes presigned GET URLs by object key. Presigned URLs
+	// embed a signing timestamp, so a fresh signature every call yields a new
+	// URL each time — which defeats client-side caching (e.g. React Native's
+	// Image, keyed by URL, re-downloads the whole grid on every refetch). We
+	// reuse a URL for half its TTL so callers within that window get a stable,
+	// still-comfortably-valid link.
+	presignMu    sync.Mutex
+	presignCache map[string]presignEntry
+}
+
+type presignEntry struct {
+	url       string
+	reuseTill time.Time
 }
 
 type Config struct {
@@ -35,9 +50,10 @@ func NewClient(cfg Config) *Client {
 		UsePathStyle: cfg.UsePathStyle,
 	})
 	return &Client{
-		s3:      client,
-		presign: s3.NewPresignClient(client),
-		bucket:  cfg.Bucket,
+		s3:           client,
+		presign:      s3.NewPresignClient(client),
+		bucket:       cfg.Bucket,
+		presignCache: make(map[string]presignEntry),
 	}
 }
 
@@ -62,10 +78,24 @@ func (c *Client) Delete(ctx context.Context, key string) error {
 	if err != nil {
 		return fmt.Errorf("delete object %s: %w", key, err)
 	}
+	// Drop any memoized URL so a deleted object can't be handed out again.
+	c.presignMu.Lock()
+	delete(c.presignCache, key)
+	c.presignMu.Unlock()
 	return nil
 }
 
 func (c *Client) PresignGet(ctx context.Context, key string, ttl time.Duration) (string, error) {
+	now := time.Now()
+
+	c.presignMu.Lock()
+	if e, ok := c.presignCache[key]; ok && now.Before(e.reuseTill) {
+		url := e.url
+		c.presignMu.Unlock()
+		return url, nil
+	}
+	c.presignMu.Unlock()
+
 	req, err := c.presign.PresignGetObject(ctx, &s3.GetObjectInput{
 		Bucket: aws.String(c.bucket),
 		Key:    aws.String(key),
@@ -73,5 +103,12 @@ func (c *Client) PresignGet(ctx context.Context, key string, ttl time.Duration) 
 	if err != nil {
 		return "", fmt.Errorf("presign object %s: %w", key, err)
 	}
+
+	// Reuse for half the TTL so any URL we return still has at least half its
+	// lifetime remaining, comfortably covering a download-then-view flow.
+	c.presignMu.Lock()
+	c.presignCache[key] = presignEntry{url: req.URL, reuseTill: now.Add(ttl / 2)}
+	c.presignMu.Unlock()
+
 	return req.URL, nil
 }
