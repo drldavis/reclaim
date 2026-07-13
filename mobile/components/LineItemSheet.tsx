@@ -133,6 +133,7 @@ export function LineItemSheet({
   return (
     <BottomSheetModal
       ref={ref}
+      accessible={false}
       onDismiss={onClose}
       backdropComponent={renderBackdrop}
       footerComponent={renderFooter}
@@ -150,6 +151,7 @@ export function LineItemSheet({
           </Text>
           <TouchableOpacity
             onPress={handleDelete}
+            accessibilityLabel="Delete Item"
             className="w-9 h-9 rounded-full bg-muted items-center justify-center"
           >
             <Ionicons name="trash-outline" size={18} color={t.destructive} />
@@ -162,6 +164,7 @@ export function LineItemSheet({
           <View className="flex-row items-center gap-3">
             <TouchableOpacity
               onPress={() => setDraft((prev) => ({ ...prev, count: stepCount(prev.count, -1) }))}
+              accessibilityLabel="Decrease Quantity"
               className="w-10 h-10 rounded-full bg-muted items-center justify-center"
             >
               <Ionicons name="remove" size={20} color={t.foreground} />
@@ -174,6 +177,7 @@ export function LineItemSheet({
             />
             <TouchableOpacity
               onPress={() => setDraft((prev) => ({ ...prev, count: stepCount(prev.count, 1) }))}
+              accessibilityLabel="Increase Quantity"
               className="w-10 h-10 rounded-full bg-muted items-center justify-center"
             >
               <Ionicons name="add" size={20} color={t.foreground} />

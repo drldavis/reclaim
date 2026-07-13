@@ -252,7 +252,7 @@ export default function JobDetailScreen() {
             keyboardShouldPersistTaps="handled"
             keyboardDismissMode="on-drag"
           >
-            <Pressable onPress={() => Keyboard.dismiss()}>
+            <Pressable onPress={() => Keyboard.dismiss()} accessible={false}>
               {/* ROOMS */}
               <View className="px-4 pt-4">
                 <Text className="text-micro font-semibold text-hint uppercase tracking-widest mb-2">
