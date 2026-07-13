@@ -92,6 +92,10 @@ Screenshots are saved to `mobile/screenshots/` (gitignored, ephemeral). Read the
 
 **Prerequisites:** Simulator must be running (`npm run ios`) and signed in. Postgres must be running (`make docker-up`) for auto ID resolution.
 
+### Interactive UI Driving (Maestro)
+
+The screenshot tool can only *look*; to make the app *do* something — tap a button, fill a form, verify navigation — use Maestro via the `drive-ui` command (`.claude/commands/drive-ui.md`). Maestro also runs as an MCP server (registered in `.mcp.json`; requires the `maestro` CLI on PATH — `brew install mobile-dev-inc/tap/maestro`, validated against 2.6.1). Boundary: Maestro for "does the interaction work", `npm run screenshot` for "does it match the design" — don't substitute one for the other.
+
 ## Architecture
 
 ### System Overview

@@ -33,6 +33,8 @@ npm run screenshot -- room-detail --id <uuid> --room-id <uuid>
 
 Screens/flows are defined in `scripts/screenshot.config.mjs`. The script (`scripts/screenshot.mjs`) drives the simulator via `osascript`/`xcrun simctl` — reloads the app, opens a `reclaim://` deep link, waits for render, then captures to `mobile/screenshots/` (gitignored). Compare results against the mockups in `designs/`.
 
+For *interactive* verification (tapping, typing, navigating — anything beyond a static capture), use Maestro via the repo-root `drive-ui` command instead; see the root `CLAUDE.md`'s "Interactive UI Driving" section. When adding an icon-only control (no visible text), give it an `accessibilityLabel`, and never wrap screen content in an `accessible` container (`Pressable` with `onPress` defaults to `accessible={true}`; pass `accessible={false}` on wrapper/dismiss-layer Pressables and on `BottomSheetModal`) — otherwise the whole subtree collapses into one node for both VoiceOver and Maestro.
+
 ## Architecture
 
 ### Providers and auth gating (`app/_layout.tsx`)
