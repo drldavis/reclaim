@@ -87,8 +87,9 @@ flag any unlabeled one you find rather than positional-tapping around it.
 
 ## Coexistence with `npm run screenshot`
 
-Maestro is for "does the interaction work." `npm run screenshot` stays the
-design-comparison tool (deterministic, ID-resolved from Postgres, matched
-against `mobile/designs/*.png`). Don't replace one with the other. Maestro's
-own `takeScreenshot` is fine as a cheap in-flow sanity check but isn't a
-substitute for the `verify-ui` skill's screenshot step.
+Prefer Maestro (via the warm MCP session) for interaction and for everyday
+verification captures — `take_screenshot` puts the image straight in context
+with no osascript. Reach for `npm run screenshot` when the capture needs to be
+deterministic and pixel-comparable against `mobile/designs/*.png` (the
+`verify-ui` / `match-design` design-comparison workflows), or as a
+zero-dependency fallback when Maestro isn't available.
