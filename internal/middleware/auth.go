@@ -8,8 +8,6 @@ import (
 	"log/slog"
 	"net/http"
 	"strings"
-	"sync"
-	"time"
 
 	clerkjwt "github.com/clerk/clerk-sdk-go/v2/jwt"
 	"github.com/drldavis/reclaim/internal/store"
@@ -23,63 +21,6 @@ const (
 	ContextKeyUserID      = "userID"
 	ContextKeyClerkUserID = "clerkUserID"
 )
-
-// identityCacheTTL bounds how long a resolved (tenantID, userID) pair is trusted
-// without re-checking the database. Short enough that a tenant/user change
-// (e.g. an org switch provisioned elsewhere) is picked up quickly, long enough
-// that the steady-state request does zero database work for auth.
-const identityCacheTTL = 5 * time.Minute
-
-// identity is the resolved internal (tenant, user) UUID pair for a request.
-type identity struct {
-	tenantID string
-	userID   string
-}
-
-// identityCache is a small TTL cache mapping a (clerkUserID, clerkOrgID) key to
-// the resolved internal identity. It exists so the auth middleware doesn't hit
-// the database on every authenticated request. Growth is bounded by the number
-// of distinct active (user, org) pairs; expired entries are pruned lazily.
-type identityCache struct {
-	mu      sync.RWMutex
-	ttl     time.Duration
-	entries map[string]identityCacheEntry
-}
-
-type identityCacheEntry struct {
-	identity
-	expiresAt time.Time
-}
-
-func newIdentityCache(ttl time.Duration) *identityCache {
-	return &identityCache{ttl: ttl, entries: make(map[string]identityCacheEntry)}
-}
-
-func (c *identityCache) get(key string) (identity, bool) {
-	c.mu.RLock()
-	e, ok := c.entries[key]
-	c.mu.RUnlock()
-	if !ok || time.Now().After(e.expiresAt) {
-		return identity{}, false
-	}
-	return e.identity, true
-}
-
-func (c *identityCache) set(key string, id identity) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	// Opportunistically drop expired entries so the map can't grow without bound
-	// if the working set of users churns over time.
-	if len(c.entries) > 1024 {
-		now := time.Now()
-		for k, e := range c.entries {
-			if now.After(e.expiresAt) {
-				delete(c.entries, k)
-			}
-		}
-	}
-	c.entries[key] = identityCacheEntry{identity: id, expiresAt: time.Now().Add(c.ttl)}
-}
 
 // TenantIDFromCtx retrieves the resolved tenant UUID from the Echo context.
 func TenantIDFromCtx(c echo.Context) (string, bool) {
@@ -100,13 +41,10 @@ func ClerkUserIDFromCtx(c echo.Context) (string, bool) {
 }
 
 // Auth returns middleware that validates the Clerk JWT and resolves the internal
-// tenant/user records. Resolution is read-first and cached: the first request
-// for a (user, org) pair upserts the tenant/user rows, but subsequent requests
-// are served from an in-process cache — and after the cache entry expires, from
-// a single read that only falls back to an upsert if the rows are missing or the
-// user's active org changed. This keeps the common request off the write path.
+// tenant/user records. Resolution is read-first: a single read serves the common
+// case, and it only falls back to upserts when the user is new or their active
+// org changed. This keeps the steady-state request off the write path.
 func Auth(q *store.Queries) echo.MiddlewareFunc {
-	cache := newIdentityCache(identityCacheTTL)
 	return func(next echo.HandlerFunc) echo.HandlerFunc {
 		return func(c echo.Context) error {
 			ctx := c.Request().Context()
@@ -149,25 +87,18 @@ func Auth(q *store.Queries) echo.MiddlewareFunc {
 				tenantClerkID = clerkUserID
 			}
 
-			// Cache key is (user, org): a change to either forces re-resolution,
-			// which naturally handles a user switching their active organization.
-			cacheKey := clerkUserID + "\x00" + tenantClerkID
-			id, ok := cache.get(cacheKey)
-			if !ok {
-				id, err = resolveIdentity(ctx, q, clerkUserID, tenantClerkID, tenantName)
-				if err != nil {
-					slog.ErrorContext(ctx, "failed to resolve identity",
-						"clerk_user_id", clerkUserID,
-						"clerk_org_id", tenantClerkID,
-						"error", err,
-					)
-					return echo.NewHTTPError(http.StatusInternalServerError, "failed to resolve identity")
-				}
-				cache.set(cacheKey, id)
+			tenantID, userID, err := resolveIdentity(ctx, q, clerkUserID, tenantClerkID, tenantName)
+			if err != nil {
+				slog.ErrorContext(ctx, "failed to resolve identity",
+					"clerk_user_id", clerkUserID,
+					"clerk_org_id", tenantClerkID,
+					"error", err,
+				)
+				return echo.NewHTTPError(http.StatusInternalServerError, "failed to resolve identity")
 			}
 
-			c.Set(ContextKeyTenantID, id.tenantID)
-			c.Set(ContextKeyUserID, id.userID)
+			c.Set(ContextKeyTenantID, tenantID)
+			c.Set(ContextKeyUserID, userID)
 			c.Set(ContextKeyClerkUserID, clerkUserID)
 			return next(c)
 		}
@@ -179,13 +110,13 @@ func Auth(q *store.Queries) echo.MiddlewareFunc {
 // tenant for this request's active org, the stored IDs are returned without any
 // write. Only a missing user or a changed active org falls through to the
 // upsert path that provisions the rows.
-func resolveIdentity(ctx context.Context, q *store.Queries, clerkUserID, tenantClerkID, tenantName string) (identity, error) {
+func resolveIdentity(ctx context.Context, q *store.Queries, clerkUserID, tenantClerkID, tenantName string) (tenantID, userID string, err error) {
 	row, err := q.GetUserWithTenantByClerkID(ctx, clerkUserID)
 	switch {
 	case err == nil && row.ClerkOrgID == tenantClerkID:
-		return identity{tenantID: pgUUIDToString(row.TenantID), userID: pgUUIDToString(row.ID)}, nil
+		return pgUUIDToString(row.TenantID), pgUUIDToString(row.ID), nil
 	case err != nil && !errors.Is(err, pgx.ErrNoRows):
-		return identity{}, fmt.Errorf("lookup user %s: %w", clerkUserID, err)
+		return "", "", fmt.Errorf("lookup user %s: %w", clerkUserID, err)
 	}
 
 	// First request for this user, or the active org changed since we last saw
@@ -195,7 +126,7 @@ func resolveIdentity(ctx context.Context, q *store.Queries, clerkUserID, tenantC
 		Name:       tenantName,
 	})
 	if err != nil {
-		return identity{}, fmt.Errorf("upsert tenant %s: %w", tenantClerkID, err)
+		return "", "", fmt.Errorf("upsert tenant %s: %w", tenantClerkID, err)
 	}
 
 	user, err := q.UpsertUser(ctx, &store.UpsertUserParams{
@@ -205,10 +136,10 @@ func resolveIdentity(ctx context.Context, q *store.Queries, clerkUserID, tenantC
 		Name:        "",
 	})
 	if err != nil {
-		return identity{}, fmt.Errorf("upsert user %s: %w", clerkUserID, err)
+		return "", "", fmt.Errorf("upsert user %s: %w", clerkUserID, err)
 	}
 
-	return identity{tenantID: pgUUIDToString(tenant.ID), userID: pgUUIDToString(user.ID)}, nil
+	return pgUUIDToString(tenant.ID), pgUUIDToString(user.ID), nil
 }
 
 func pgUUIDToString(id pgtype.UUID) string {

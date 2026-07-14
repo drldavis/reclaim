@@ -89,9 +89,10 @@ function AuthedProviders({ children }: { children: React.ReactNode }) {
             // specific keys they touch, so this only suppresses wasteful
             // re-fetches, not updates the user just made.
             staleTime: 5 * 60 * 1000,
-            // Keep unused query data around well past staleTime so revisiting a
-            // screen after a detour is an instant cache hit rather than a cold load.
-            gcTime: 30 * 60 * 1000,
+            // Keep unused query data around past staleTime so revisiting a
+            // screen after a short detour is an instant cache hit rather than a
+            // cold load.
+            gcTime: 10 * 60 * 1000,
           },
         },
       }),
