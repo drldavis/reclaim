@@ -3,10 +3,12 @@
 # Gotenberg is intentionally shared (stateless) — only the main worktree
 # runs it, on the default port 3000.
 
-[pre-start]
+[[pre-start]]
 copy-env = "wt step copy-ignored"
+
+[[pre-start]]
 install-be = "go mod download"
-install-fe = "cd mobile && npm ci"
+install-fe = "cd mobile && npm install"
 
 [[post-start]]
 set-backend-env = """
@@ -34,6 +36,14 @@ echo "SIMULATOR_UDID=$UDID" >> mobile/.env.development
 
 [pre-remove]
 docker-down = "docker compose --env-file .env.local down -v"
+clean-deriveddata = """
+for d in "$HOME"/Library/Developer/Xcode/DerivedData/Reclaim-*; do
+  wp=$(/usr/libexec/PlistBuddy -c 'Print :WorkspacePath' "$d/info.plist" 2>/dev/null) || continue
+  case "$wp" in
+    "$PWD"/*) rm -rf "$d" ;;
+  esac
+done
+"""
 delete-simulator = """
 xcrun simctl shutdown "reclaim-{{ branch | sanitize }}" 2>/dev/null || true
 xcrun simctl delete "reclaim-{{ branch | sanitize }}"
