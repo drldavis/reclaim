@@ -35,6 +35,8 @@ Screens/flows are defined in `scripts/screenshot.config.mjs`. The script (`scrip
 
 Prefer the Maestro MCP (`mcp__maestro__*` tools, warm session, no osascript) for interaction *and* everyday verification captures — see the repo-root `drive-ui` command and the root `CLAUDE.md`'s "Interactive UI Driving" section. The scripts above stay for deterministic design comparison against `designs/` and as a Maestro-free fallback. When adding an icon-only control (no visible text), give it an `accessibilityLabel`, and never wrap screen content in an `accessible` container (`Pressable` with `onPress` defaults to `accessible={true}`; pass `accessible={false}` on wrapper/dismiss-layer Pressables and on `BottomSheetModal`) — otherwise the whole subtree collapses into one node for both VoiceOver and Maestro.
 
+When driving the UI with Maestro and a target element has no accessibility label (e.g. a text input that only exposes its placeholder as `hintText`, which is not a valid Maestro selector), **add an `accessibilityLabel` to the component instead of tapping by coordinates**. Coordinate taps silently break when the keyboard or other layout shifts move the element (taps land on nothing, typed text goes nowhere), and the label fixes VoiceOver at the same time.
+
 ## Architecture
 
 ### Providers and auth gating (`app/_layout.tsx`)

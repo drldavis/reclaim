@@ -70,6 +70,7 @@ export default function SignInScreen() {
             <Input
               ref={registerRef("email")}
               placeholder="jtech@company.com"
+              accessibilityLabel="Email"
               autoCapitalize="none"
               keyboardType="email-address"
               value={email}
@@ -80,6 +81,7 @@ export default function SignInScreen() {
             <Input
               ref={registerRef("password")}
               placeholder="Password"
+              accessibilityLabel="Password"
               secureTextEntry
               value={password}
               onChangeText={setPassword}

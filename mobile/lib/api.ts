@@ -75,58 +75,52 @@ async function apiFetch(
 export function useApiClient() {
   const { getToken } = useAuth();
 
-  async function getAuthToken(): Promise<string> {
-    const token = await getToken();
+  async function getAuthToken(options?: { skipCache: boolean }): Promise<string> {
+    const token = await getToken(options);
     if (!token) throw new AuthError();
     return token;
   }
 
+  // A 401 usually means the token expired in transit: Clerk session JWTs live
+  // 60s and the client-side cache serves tokens with as little as ~6s left, so
+  // a slow request (e.g. a photo upload on a weak connection) can outlive its
+  // token. The Clerk *session* is typically still valid, so force-mint a fresh
+  // token and retry once. Only a second 401 — or a dead session (null token) —
+  // is treated as an expired session, which signs the user out app-wide.
+  // Retrying is side-effect-safe for all methods: the API's auth middleware
+  // rejects before any handler runs.
+  async function request(method: string, path: string, options: RequestInit = {}): Promise<Response> {
+    let res = await apiFetch(path, await getAuthToken(), { ...options, method });
+    if (res.status === 401) {
+      res = await apiFetch(path, await getAuthToken({ skipCache: true }), { ...options, method });
+      if (res.status === 401) throw new AuthError('Unauthorized');
+    }
+    if (!res.ok) throw await buildApiError(method, path, res);
+    return res;
+  }
+
   async function get<T>(path: string): Promise<T> {
-    const token = await getAuthToken();
-    const res = await apiFetch(path, token);
-    if (res.status === 401) throw new AuthError('Unauthorized');
-    if (!res.ok) throw await buildApiError('GET', path, res);
+    const res = await request('GET', path);
     return res.json() as Promise<T>;
   }
 
   async function post<T>(path: string, body: unknown): Promise<T> {
-    const token = await getAuthToken();
-    const res = await apiFetch(path, token, {
-      method: 'POST',
-      body: JSON.stringify(body),
-    });
-    if (res.status === 401) throw new AuthError('Unauthorized');
-    if (!res.ok) throw await buildApiError('POST', path, res);
+    const res = await request('POST', path, { body: JSON.stringify(body) });
     return res.json() as Promise<T>;
   }
 
   async function postForm<T>(path: string, form: FormData): Promise<T> {
-    const token = await getAuthToken();
-    const res = await apiFetch(path, token, {
-      method: 'POST',
-      body: form,
-    });
-    if (res.status === 401) throw new AuthError('Unauthorized');
-    if (!res.ok) throw await buildApiError('POST', path, res);
+    const res = await request('POST', path, { body: form });
     return res.json() as Promise<T>;
   }
 
   async function patch<T>(path: string, body: unknown): Promise<T> {
-    const token = await getAuthToken();
-    const res = await apiFetch(path, token, {
-      method: 'PATCH',
-      body: JSON.stringify(body),
-    });
-    if (res.status === 401) throw new AuthError('Unauthorized');
-    if (!res.ok) throw await buildApiError('PATCH', path, res);
+    const res = await request('PATCH', path, { body: JSON.stringify(body) });
     return res.json() as Promise<T>;
   }
 
   async function del(path: string): Promise<void> {
-    const token = await getAuthToken();
-    const res = await apiFetch(path, token, { method: 'DELETE' });
-    if (res.status === 401) throw new AuthError('Unauthorized');
-    if (!res.ok) throw await buildApiError('DELETE', path, res);
+    await request('DELETE', path);
   }
 
   return { get, post, postForm, patch, del };
