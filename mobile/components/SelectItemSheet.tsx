@@ -33,6 +33,7 @@ export function SelectItemSheet({
   const ref = useRef<BottomSheetModal>(null);
   const [search, setSearch] = useState('');
   const [localSelected, setLocalSelected] = useState<Set<string>>(() => new Set(selectedItems));
+  const [footerHeight, setFooterHeight] = useState(0);
   const t = useTheme();
   const { bottom } = useSafeAreaInsets();
 
@@ -81,7 +82,11 @@ export function SelectItemSheet({
   const renderFooter = useCallback(
     (props: BottomSheetFooterProps) => (
       <BottomSheetFooter {...props}>
-        <View className="px-4 pt-3" style={{ paddingBottom: Math.max(bottom, 24), backgroundColor: t.card }}>
+        <View
+          className="px-4 pt-3"
+          style={{ paddingBottom: Math.max(bottom, 24), backgroundColor: t.card }}
+          onLayout={(e) => setFooterHeight(e.nativeEvent.layout.height)}
+        >
           <Button onPress={handleDone}>Done</Button>
         </View>
       </BottomSheetFooter>
@@ -150,6 +155,8 @@ export function SelectItemSheet({
           );
         }}
         keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
+        contentContainerStyle={{ paddingBottom: footerHeight }}
       />
 
     </BottomSheetModal>
