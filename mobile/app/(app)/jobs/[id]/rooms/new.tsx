@@ -54,12 +54,6 @@ export default function AddRoomScreen() {
     });
   }
 
-  function updateQuantity(name: string, quantity: string) {
-    setItems((prev) =>
-      prev.map((i) => (i.name === name ? { ...i, quantity } : i)),
-    );
-  }
-
   async function onConfirm() {
     if (!roomName.trim()) {
       Alert.alert("Validation", "Room name is required");
