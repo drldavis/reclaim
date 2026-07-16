@@ -106,6 +106,9 @@ func ClerkUserIDFromCtx(c echo.Context) (string, bool) {
 // case, and it only falls back to upserts when the user is new or their active
 // org changed. This keeps the steady-state request off the write path.
 func Auth(q *store.Queries) echo.MiddlewareFunc {
+	// Auth is the middleware constructor: Echo evaluates it once at startup
+	// (api.Use in main.go), so this cache is created a single time and shared by
+	// every request the returned handler serves — not created per request.
 	keys := newJWKCache(jwkCacheTTL)
 	return func(next echo.HandlerFunc) echo.HandlerFunc {
 		return func(c echo.Context) error {
