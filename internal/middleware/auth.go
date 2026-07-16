@@ -8,7 +8,10 @@ import (
 	"log/slog"
 	"net/http"
 	"strings"
+	"sync"
+	"time"
 
+	clerk "github.com/clerk/clerk-sdk-go/v2"
 	clerkjwt "github.com/clerk/clerk-sdk-go/v2/jwt"
 	clerkuser "github.com/clerk/clerk-sdk-go/v2/user"
 	"github.com/drldavis/reclaim/internal/store"
@@ -22,6 +25,54 @@ const (
 	ContextKeyUserID      = "userID"
 	ContextKeyClerkUserID = "clerkUserID"
 )
+
+// jwkCacheTTL bounds how long a fetched signing key is trusted before we
+// re-fetch it. Clerk rotates signing keys rarely, and a rotation changes the
+// token's key ID (which misses the cache and triggers a fresh fetch on its own),
+// so this is just a safety net to bound staleness and memory.
+const jwkCacheTTL = time.Hour
+
+// jwkCache memoizes Clerk's JSON Web Keys by key ID. Without it, verifying a
+// token fetches Clerk's whole key set over the network on every request (the SDK
+// does no caching of its own), putting a synchronous call to Clerk on the hot
+// path of every authenticated request. Keying by the token's key ID means a key
+// rotation — which mints a new key ID — misses the cache and re-fetches
+// automatically, so no explicit invalidation is needed.
+type jwkCache struct {
+	mu      sync.RWMutex
+	ttl     time.Duration
+	entries map[string]jwkCacheEntry
+}
+
+type jwkCacheEntry struct {
+	key       *clerk.JSONWebKey
+	expiresAt time.Time
+}
+
+func newJWKCache(ttl time.Duration) *jwkCache {
+	return &jwkCache{ttl: ttl, entries: make(map[string]jwkCacheEntry)}
+}
+
+// get returns the signing key for kid, fetching it from Clerk and caching it on
+// a miss (or once the cached copy has expired).
+func (c *jwkCache) get(ctx context.Context, kid string) (*clerk.JSONWebKey, error) {
+	c.mu.RLock()
+	e, ok := c.entries[kid]
+	c.mu.RUnlock()
+	if ok && time.Now().Before(e.expiresAt) {
+		return e.key, nil
+	}
+
+	key, err := clerkjwt.GetJSONWebKey(ctx, &clerkjwt.GetJSONWebKeyParams{KeyID: kid})
+	if err != nil {
+		return nil, err
+	}
+
+	c.mu.Lock()
+	c.entries[kid] = jwkCacheEntry{key: key, expiresAt: time.Now().Add(c.ttl)}
+	c.mu.Unlock()
+	return key, nil
+}
 
 // TenantIDFromCtx retrieves the resolved tenant UUID from the Echo context.
 func TenantIDFromCtx(c echo.Context) (string, bool) {
@@ -46,6 +97,7 @@ func ClerkUserIDFromCtx(c echo.Context) (string, bool) {
 // case, and it only falls back to upserts when the user is new or their active
 // org changed. This keeps the steady-state request off the write path.
 func Auth(q *store.Queries) echo.MiddlewareFunc {
+	keys := newJWKCache(jwkCacheTTL)
 	return func(next echo.HandlerFunc) echo.HandlerFunc {
 		return func(c echo.Context) error {
 			ctx := c.Request().Context()
@@ -56,8 +108,34 @@ func Auth(q *store.Queries) echo.MiddlewareFunc {
 			}
 			token := strings.TrimPrefix(authHeader, "Bearer ")
 
+			// Decode (without verifying) to read the token's key ID, then verify
+			// against a cached signing key. Passing the key to Verify skips the
+			// SDK's built-in per-request fetch of Clerk's key set. Decode does not
+			// trust the token — Verify below still checks the signature.
+			unverified, err := clerkjwt.Decode(ctx, &clerkjwt.DecodeParams{Token: token})
+			if err != nil {
+				slog.WarnContext(ctx, "jwt decode failed",
+					"path", c.Request().URL.Path,
+					"error", err,
+				)
+				return echo.NewHTTPError(http.StatusUnauthorized, "invalid token")
+			}
+
+			jwk, err := keys.get(ctx, unverified.KeyID)
+			if err != nil {
+				// We couldn't obtain Clerk's signing key (cold cache + Clerk
+				// unreachable, or an unrecognized key ID). This is not necessarily
+				// the client's fault, but we can't validate the token, so reject.
+				slog.WarnContext(ctx, "could not resolve jwt signing key",
+					"path", c.Request().URL.Path,
+					"error", err,
+				)
+				return echo.NewHTTPError(http.StatusUnauthorized, "invalid token")
+			}
+
 			claims, err := clerkjwt.Verify(ctx, &clerkjwt.VerifyParams{
 				Token: token,
+				JWK:   jwk,
 			})
 			if err != nil {
 				// Client-side auth failure (expired/malformed/invalid signature).
