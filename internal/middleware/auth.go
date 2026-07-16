@@ -38,9 +38,20 @@ const jwkCacheTTL = time.Hour
 // path of every authenticated request. Keying by the token's key ID means a key
 // rotation — which mints a new key ID — misses the cache and re-fetches
 // automatically, so no explicit invalidation is needed.
+// jwkFetcher fetches the signing key for a given key ID. It's a seam: production
+// wires it to Clerk (fetchJSONWebKey), and tests substitute a fake so the cache's
+// hit/miss/expiry/prune behavior can be exercised without any network.
+type jwkFetcher func(ctx context.Context, kid string) (*clerk.JSONWebKey, error)
+
+// fetchJSONWebKey is the production jwkFetcher — it asks Clerk for the key set.
+func fetchJSONWebKey(ctx context.Context, kid string) (*clerk.JSONWebKey, error) {
+	return clerkjwt.GetJSONWebKey(ctx, &clerkjwt.GetJSONWebKeyParams{KeyID: kid})
+}
+
 type jwkCache struct {
 	mu      sync.RWMutex
 	ttl     time.Duration
+	fetch   jwkFetcher
 	entries map[string]jwkCacheEntry
 }
 
@@ -49,12 +60,12 @@ type jwkCacheEntry struct {
 	expiresAt time.Time
 }
 
-func newJWKCache(ttl time.Duration) *jwkCache {
-	return &jwkCache{ttl: ttl, entries: make(map[string]jwkCacheEntry)}
+func newJWKCache(ttl time.Duration, fetch jwkFetcher) *jwkCache {
+	return &jwkCache{ttl: ttl, fetch: fetch, entries: make(map[string]jwkCacheEntry)}
 }
 
-// get returns the signing key for kid, fetching it from Clerk and caching it on
-// a miss (or once the cached copy has expired).
+// get returns the signing key for kid, fetching it and caching it on a miss (or
+// once the cached copy has expired).
 func (c *jwkCache) get(ctx context.Context, kid string) (*clerk.JSONWebKey, error) {
 	c.mu.RLock()
 	e, ok := c.entries[kid]
@@ -63,7 +74,7 @@ func (c *jwkCache) get(ctx context.Context, kid string) (*clerk.JSONWebKey, erro
 		return e.key, nil
 	}
 
-	key, err := clerkjwt.GetJSONWebKey(ctx, &clerkjwt.GetJSONWebKeyParams{KeyID: kid})
+	key, err := c.fetch(ctx, kid)
 	if err != nil {
 		return nil, err
 	}
@@ -109,7 +120,7 @@ func Auth(q *store.Queries) echo.MiddlewareFunc {
 	// Auth is the middleware constructor: Echo evaluates it once at startup
 	// (api.Use in main.go), so this cache is created a single time and shared by
 	// every request the returned handler serves — not created per request.
-	keys := newJWKCache(jwkCacheTTL)
+	keys := newJWKCache(jwkCacheTTL, fetchJSONWebKey)
 	return func(next echo.HandlerFunc) echo.HandlerFunc {
 		return func(c echo.Context) error {
 			ctx := c.Request().Context()
@@ -261,6 +272,16 @@ func fetchClerkProfile(ctx context.Context, clerkUserID string) (email, name str
 			"clerk_user_id", clerkUserID,
 			"error", err,
 		)
+		return "", ""
+	}
+	return extractClerkProfile(u)
+}
+
+// extractClerkProfile pulls the primary email and display name out of a Clerk
+// user. Split from the fetch above so its selection logic — picking the primary
+// address out of the list, joining the name parts — can be unit-tested directly.
+func extractClerkProfile(u *clerk.User) (email, name string) {
+	if u == nil {
 		return "", ""
 	}
 
