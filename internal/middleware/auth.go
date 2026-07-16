@@ -69,7 +69,16 @@ func (c *jwkCache) get(ctx context.Context, kid string) (*clerk.JSONWebKey, erro
 	}
 
 	c.mu.Lock()
-	c.entries[kid] = jwkCacheEntry{key: key, expiresAt: time.Now().Add(c.ttl)}
+	// Drop expired entries before inserting so key IDs that rotate out of use
+	// (a rotation mints a new key ID, so the old one is never refreshed) don't
+	// linger forever. Writes only happen on a miss/expiry, so this is cheap.
+	now := time.Now()
+	for k, e := range c.entries {
+		if now.After(e.expiresAt) {
+			delete(c.entries, k)
+		}
+	}
+	c.entries[kid] = jwkCacheEntry{key: key, expiresAt: now.Add(c.ttl)}
 	c.mu.Unlock()
 	return key, nil
 }
