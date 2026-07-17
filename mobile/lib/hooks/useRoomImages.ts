@@ -1,6 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { fetch as expoFetch } from 'expo/fetch';
+import { File } from 'expo-file-system';
 import { useCallback, useRef, useState } from 'react';
-import { useApiClient } from '../api';
+import { ApiError, useApiClient } from '../api';
 
 export type ImageRecord = {
   id: string;
@@ -19,6 +21,12 @@ type ApiImage = {
   created_at: string;
 };
 
+type PresignedUpload = {
+  image_id: string;
+  upload_url: string;
+  upload_headers: Record<string, string>;
+};
+
 export type PendingUpload = {
   localId: string;
   uri: string;
@@ -30,8 +38,15 @@ export type UploadAsset = {
   mimeType?: string;
 };
 
-function extensionForMime(mime: string): string {
-  return mime === 'image/png' ? 'png' : 'jpg';
+type UploadAttempt = {
+  asset: UploadAsset;
+  // Kept until confirmation succeeds or the API says the attempt is absent or
+  // unusable. A failed tile retries this ID before creating another row.
+  imageId?: string;
+};
+
+function isUnavailableUpload(error: unknown): error is ApiError {
+  return error instanceof ApiError && (error.status === 404 || error.status === 409);
 }
 
 export function useRoomImages(jobId: string, roomId: string) {
@@ -39,9 +54,10 @@ export function useRoomImages(jobId: string, roomId: string) {
   const queryClient = useQueryClient();
 
   const [pending, setPending] = useState<PendingUpload[]>([]);
-  // Assets for retry, keyed by localId. A ref so retry always sees the latest
-  // without re-creating callbacks.
-  const pendingAssets = useRef(new Map<string, UploadAsset>());
+  // Upload attempts for retry, keyed by localId. A ref keeps each presigned
+  // image ID available across renders without coupling parallel uploads.
+  const pendingAttempts = useRef(new Map<string, UploadAttempt>());
+  const uploadsInFlight = useRef(new Set<string>());
   const nextLocalId = useRef(0);
 
   const imagesQuery = useQuery<ImageRecord[]>({
@@ -60,17 +76,56 @@ export function useRoomImages(jobId: string, roomId: string) {
   });
 
   const uploadMutation = useMutation({
-    mutationFn: async (asset: UploadAsset) => {
-      const type = asset.mimeType ?? 'image/jpeg';
-      const form = new FormData();
-      // React Native FormData file shape: { uri, name, type }.
-      form.append('file', {
-        uri: asset.uri,
-        name: `photo.${extensionForMime(type)}`,
-        type,
-      } as unknown as Blob);
-      form.append('room_id', roomId);
-      return api.postForm<ApiImage>(`/jobs/${jobId}/images`, form);
+    mutationFn: async ({ localId, attempt }: { localId: string; attempt: UploadAttempt }) => {
+      const confirm = (imageId: string) =>
+        api.post<ApiImage>(`/jobs/${jobId}/images/${imageId}/confirm`, {});
+
+      // A retry always resolves the previous attempt first. Transient failures
+      // leave imageId intact; 404/409 authoritatively establish that it is safe
+      // to request a replacement presign.
+      if (attempt.imageId) {
+        try {
+          return await confirm(attempt.imageId);
+        } catch (error) {
+          if (!isUnavailableUpload(error)) throw error;
+          attempt.imageId = undefined;
+        }
+      }
+
+      const file = new File(attempt.asset.uri);
+      const contentType = attempt.asset.mimeType || file.type || 'image/jpeg';
+      const presigned = await api.post<PresignedUpload>(`/jobs/${jobId}/images/presign`, {
+        room_id: roomId,
+        content_type: contentType,
+        content_length: file.size,
+      });
+
+      // Store the ID before starting the unauthenticated request. Even if the
+      // PUT outcome is uncertain, confirmation (now or on tile retry) can
+      // recover an object that reached R2.
+      attempt.imageId = presigned.image_id;
+      pendingAttempts.current.set(localId, attempt);
+
+      try {
+        // Expo fetch understands expo-file-system File bodies and streams their
+        // bytes. Bypassing useApiClient also ensures R2 receives only the exact
+        // signed headers, never the Clerk bearer token.
+        await expoFetch(presigned.upload_url, {
+          method: 'PUT',
+          headers: presigned.upload_headers,
+          body: file,
+        });
+      } catch {
+        // A network exception does not tell us whether R2 committed the body.
+        // Confirmation below is the source of truth.
+      }
+
+      try {
+        return await confirm(presigned.image_id);
+      } catch (error) {
+        if (isUnavailableUpload(error)) attempt.imageId = undefined;
+        throw error;
+      }
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['jobs', jobId, 'images'] });
@@ -85,13 +140,15 @@ export function useRoomImages(jobId: string, roomId: string) {
   });
 
   const runUpload = useCallback(
-    async (localId: string, asset: UploadAsset) => {
+    async (localId: string, attempt: UploadAttempt) => {
+      if (uploadsInFlight.current.has(localId)) return;
+      uploadsInFlight.current.add(localId);
       setPending((prev) =>
         prev.map((p) => (p.localId === localId ? { ...p, status: 'uploading' as const } : p)),
       );
       try {
-        await uploadMutation.mutateAsync(asset);
-        pendingAssets.current.delete(localId);
+        await uploadMutation.mutateAsync({ localId, attempt });
+        pendingAttempts.current.delete(localId);
         setPending((prev) => prev.filter((p) => p.localId !== localId));
       } catch {
         // Failure is surfaced in the grid via the failed tile; the user can
@@ -99,6 +156,8 @@ export function useRoomImages(jobId: string, roomId: string) {
         setPending((prev) =>
           prev.map((p) => (p.localId === localId ? { ...p, status: 'failed' as const } : p)),
         );
+      } finally {
+        uploadsInFlight.current.delete(localId);
       }
     },
     [uploadMutation],
@@ -107,18 +166,19 @@ export function useRoomImages(jobId: string, roomId: string) {
   const uploadImage = useCallback(
     (asset: UploadAsset) => {
       const localId = `local-${nextLocalId.current++}`;
-      pendingAssets.current.set(localId, asset);
+      const attempt = { asset };
+      pendingAttempts.current.set(localId, attempt);
       setPending((prev) => [...prev, { localId, uri: asset.uri, status: 'uploading' }]);
-      void runUpload(localId, asset);
+      void runUpload(localId, attempt);
     },
     [runUpload],
   );
 
   const retry = useCallback(
     (localId: string) => {
-      const asset = pendingAssets.current.get(localId);
-      if (!asset) return;
-      void runUpload(localId, asset);
+      const attempt = pendingAttempts.current.get(localId);
+      if (!attempt) return;
+      void runUpload(localId, attempt);
     },
     [runUpload],
   );

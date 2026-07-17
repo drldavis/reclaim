@@ -173,9 +173,18 @@ func main() {
 	api.GET("/jobs/:id/pdf", pdfHandler.GetURL)
 
 	imageHandler := handler.NewImageHandler(service.NewImageService(queries, r2Client))
-	api.POST("/jobs/:id/images", imageHandler.Upload, echomiddleware.BodyLimit("15M"))
-	api.GET("/jobs/:id/images", imageHandler.List)
-	api.DELETE("/images/:id", imageHandler.Delete)
+	api.POST("/jobs/:jobId/images/presign", imageHandler.Presign)
+	api.POST("/jobs/:jobId/images/:imageId/confirm", imageHandler.Confirm)
+	api.GET("/jobs/:jobId/images", imageHandler.List)
+	api.DELETE("/images/:imageId", imageHandler.Delete)
+
+	reconcileCtx, cancelReconciler := context.WithCancel(context.Background())
+	reconcilerDone := make(chan struct{})
+	imageReconciler := service.NewImageReconciler(queries, r2Client)
+	go func() {
+		defer close(reconcilerDone)
+		imageReconciler.RunLoop(reconcileCtx, time.Hour)
+	}()
 
 	port := os.Getenv("PORT")
 	if port == "" {
@@ -195,11 +204,17 @@ func main() {
 	quit := make(chan os.Signal, 1)
 	signal.Notify(quit, syscall.SIGINT, syscall.SIGTERM)
 	<-quit
+	cancelReconciler()
 
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	if err := e.Shutdown(shutdownCtx); err != nil {
 		slog.Error("server shutdown error", "err", err)
+	}
+	select {
+	case <-reconcilerDone:
+	case <-shutdownCtx.Done():
+		slog.Warn("image reconciler did not stop before shutdown deadline")
 	}
 	slog.Info("server stopped")
 }

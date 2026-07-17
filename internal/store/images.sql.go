@@ -11,6 +11,155 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const claimPendingImage = `-- name: ClaimPendingImage :one
+UPDATE images
+SET
+  reconcile_token = $1,
+  reconcile_started_at = $2
+WHERE id = $3
+  AND upload_status = 'PENDING'
+  AND (
+    reconcile_token IS NULL
+    OR reconcile_started_at < $4
+  )
+RETURNING id, tenant_id, job_id, room_id, object_key, content_type, created_by, created_at, upload_status, expected_size, reconcile_token, reconcile_started_at
+`
+
+type ClaimPendingImageParams struct {
+	Token         pgtype.UUID        `json:"token"`
+	ClaimedAt     pgtype.Timestamptz `json:"claimed_at"`
+	ID            pgtype.UUID        `json:"id"`
+	ExpiredBefore pgtype.Timestamptz `json:"expired_before"`
+}
+
+func (q *Queries) ClaimPendingImage(ctx context.Context, arg *ClaimPendingImageParams) (*Image, error) {
+	row := q.db.QueryRow(ctx, claimPendingImage,
+		arg.Token,
+		arg.ClaimedAt,
+		arg.ID,
+		arg.ExpiredBefore,
+	)
+	var i Image
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.JobID,
+		&i.RoomID,
+		&i.ObjectKey,
+		&i.ContentType,
+		&i.CreatedBy,
+		&i.CreatedAt,
+		&i.UploadStatus,
+		&i.ExpectedSize,
+		&i.ReconcileToken,
+		&i.ReconcileStartedAt,
+	)
+	return &i, err
+}
+
+const completeClaimedPendingImage = `-- name: CompleteClaimedPendingImage :one
+UPDATE images
+SET
+  upload_status = 'COMPLETE',
+  reconcile_token = NULL,
+  reconcile_started_at = NULL
+WHERE id = $1
+  AND job_id = $2
+  AND tenant_id = $3
+  AND upload_status = 'PENDING'
+  AND reconcile_token = $4
+RETURNING id, tenant_id, job_id, room_id, object_key, content_type, created_by, created_at, upload_status, expected_size, reconcile_token, reconcile_started_at
+`
+
+type CompleteClaimedPendingImageParams struct {
+	ID             pgtype.UUID `json:"id"`
+	JobID          pgtype.UUID `json:"job_id"`
+	TenantID       pgtype.UUID `json:"tenant_id"`
+	ReconcileToken pgtype.UUID `json:"reconcile_token"`
+}
+
+func (q *Queries) CompleteClaimedPendingImage(ctx context.Context, arg *CompleteClaimedPendingImageParams) (*Image, error) {
+	row := q.db.QueryRow(ctx, completeClaimedPendingImage,
+		arg.ID,
+		arg.JobID,
+		arg.TenantID,
+		arg.ReconcileToken,
+	)
+	var i Image
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.JobID,
+		&i.RoomID,
+		&i.ObjectKey,
+		&i.ContentType,
+		&i.CreatedBy,
+		&i.CreatedAt,
+		&i.UploadStatus,
+		&i.ExpectedSize,
+		&i.ReconcileToken,
+		&i.ReconcileStartedAt,
+	)
+	return &i, err
+}
+
+const completePendingImage = `-- name: CompletePendingImage :one
+UPDATE images
+SET upload_status = 'COMPLETE'
+WHERE id = $1
+  AND job_id = $2
+  AND tenant_id = $3
+  AND upload_status = 'PENDING'
+  AND reconcile_token IS NULL
+RETURNING id, tenant_id, job_id, room_id, object_key, content_type, created_by, created_at, upload_status, expected_size, reconcile_token, reconcile_started_at
+`
+
+type CompletePendingImageParams struct {
+	ID       pgtype.UUID `json:"id"`
+	JobID    pgtype.UUID `json:"job_id"`
+	TenantID pgtype.UUID `json:"tenant_id"`
+}
+
+func (q *Queries) CompletePendingImage(ctx context.Context, arg *CompletePendingImageParams) (*Image, error) {
+	row := q.db.QueryRow(ctx, completePendingImage, arg.ID, arg.JobID, arg.TenantID)
+	var i Image
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.JobID,
+		&i.RoomID,
+		&i.ObjectKey,
+		&i.ContentType,
+		&i.CreatedBy,
+		&i.CreatedAt,
+		&i.UploadStatus,
+		&i.ExpectedSize,
+		&i.ReconcileToken,
+		&i.ReconcileStartedAt,
+	)
+	return &i, err
+}
+
+const deleteClaimedPendingImage = `-- name: DeleteClaimedPendingImage :execrows
+DELETE FROM images
+WHERE id = $1
+  AND upload_status = 'PENDING'
+  AND reconcile_token = $2
+`
+
+type DeleteClaimedPendingImageParams struct {
+	ID             pgtype.UUID `json:"id"`
+	ReconcileToken pgtype.UUID `json:"reconcile_token"`
+}
+
+func (q *Queries) DeleteClaimedPendingImage(ctx context.Context, arg *DeleteClaimedPendingImageParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteClaimedPendingImage, arg.ID, arg.ReconcileToken)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const deleteImage = `-- name: DeleteImage :exec
 DELETE FROM images
 WHERE id = $1
@@ -27,8 +176,22 @@ func (q *Queries) DeleteImage(ctx context.Context, arg *DeleteImageParams) error
 	return err
 }
 
+const deletePendingImage = `-- name: DeletePendingImage :execrows
+DELETE FROM images
+WHERE id = $1
+  AND upload_status = 'PENDING'
+`
+
+func (q *Queries) DeletePendingImage(ctx context.Context, id pgtype.UUID) (int64, error) {
+	result, err := q.db.Exec(ctx, deletePendingImage, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const getImage = `-- name: GetImage :one
-SELECT id, tenant_id, job_id, room_id, object_key, content_type, created_by, created_at FROM images
+SELECT id, tenant_id, job_id, room_id, object_key, content_type, created_by, created_at, upload_status, expected_size, reconcile_token, reconcile_started_at FROM images
 WHERE id = $1
   AND tenant_id = $2
 `
@@ -50,33 +213,77 @@ func (q *Queries) GetImage(ctx context.Context, arg *GetImageParams) (*Image, er
 		&i.ContentType,
 		&i.CreatedBy,
 		&i.CreatedAt,
+		&i.UploadStatus,
+		&i.ExpectedSize,
+		&i.ReconcileToken,
+		&i.ReconcileStartedAt,
 	)
 	return &i, err
 }
 
-const insertImage = `-- name: InsertImage :one
-INSERT INTO images (tenant_id, job_id, room_id, object_key, content_type, created_by)
-VALUES ($1, $2, $3, $4, $5, $6)
-RETURNING id, tenant_id, job_id, room_id, object_key, content_type, created_by, created_at
+const getImageForJob = `-- name: GetImageForJob :one
+SELECT id, tenant_id, job_id, room_id, object_key, content_type, created_by, created_at, upload_status, expected_size, reconcile_token, reconcile_started_at FROM images
+WHERE id = $1
+  AND job_id = $2
+  AND tenant_id = $3
 `
 
-type InsertImageParams struct {
-	TenantID    pgtype.UUID `json:"tenant_id"`
-	JobID       pgtype.UUID `json:"job_id"`
-	RoomID      string      `json:"room_id"`
-	ObjectKey   string      `json:"object_key"`
-	ContentType string      `json:"content_type"`
-	CreatedBy   pgtype.UUID `json:"created_by"`
+type GetImageForJobParams struct {
+	ID       pgtype.UUID `json:"id"`
+	JobID    pgtype.UUID `json:"job_id"`
+	TenantID pgtype.UUID `json:"tenant_id"`
 }
 
-func (q *Queries) InsertImage(ctx context.Context, arg *InsertImageParams) (*Image, error) {
-	row := q.db.QueryRow(ctx, insertImage,
+func (q *Queries) GetImageForJob(ctx context.Context, arg *GetImageForJobParams) (*Image, error) {
+	row := q.db.QueryRow(ctx, getImageForJob, arg.ID, arg.JobID, arg.TenantID)
+	var i Image
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.JobID,
+		&i.RoomID,
+		&i.ObjectKey,
+		&i.ContentType,
+		&i.CreatedBy,
+		&i.CreatedAt,
+		&i.UploadStatus,
+		&i.ExpectedSize,
+		&i.ReconcileToken,
+		&i.ReconcileStartedAt,
+	)
+	return &i, err
+}
+
+const insertPendingImage = `-- name: InsertPendingImage :one
+INSERT INTO images (
+  id, tenant_id, job_id, room_id, object_key, content_type, created_by,
+  upload_status, expected_size
+)
+VALUES ($1, $2, $3, $4, $5, $6, $7, 'PENDING', $8)
+RETURNING id, tenant_id, job_id, room_id, object_key, content_type, created_by, created_at, upload_status, expected_size, reconcile_token, reconcile_started_at
+`
+
+type InsertPendingImageParams struct {
+	ID           pgtype.UUID `json:"id"`
+	TenantID     pgtype.UUID `json:"tenant_id"`
+	JobID        pgtype.UUID `json:"job_id"`
+	RoomID       string      `json:"room_id"`
+	ObjectKey    string      `json:"object_key"`
+	ContentType  string      `json:"content_type"`
+	CreatedBy    pgtype.UUID `json:"created_by"`
+	ExpectedSize pgtype.Int8 `json:"expected_size"`
+}
+
+func (q *Queries) InsertPendingImage(ctx context.Context, arg *InsertPendingImageParams) (*Image, error) {
+	row := q.db.QueryRow(ctx, insertPendingImage,
+		arg.ID,
 		arg.TenantID,
 		arg.JobID,
 		arg.RoomID,
 		arg.ObjectKey,
 		arg.ContentType,
 		arg.CreatedBy,
+		arg.ExpectedSize,
 	)
 	var i Image
 	err := row.Scan(
@@ -88,14 +295,19 @@ func (q *Queries) InsertImage(ctx context.Context, arg *InsertImageParams) (*Ima
 		&i.ContentType,
 		&i.CreatedBy,
 		&i.CreatedAt,
+		&i.UploadStatus,
+		&i.ExpectedSize,
+		&i.ReconcileToken,
+		&i.ReconcileStartedAt,
 	)
 	return &i, err
 }
 
 const listImagesByJob = `-- name: ListImagesByJob :many
-SELECT id, tenant_id, job_id, room_id, object_key, content_type, created_by, created_at FROM images
+SELECT id, tenant_id, job_id, room_id, object_key, content_type, created_by, created_at, upload_status, expected_size, reconcile_token, reconcile_started_at FROM images
 WHERE job_id = $1
   AND tenant_id = $2
+  AND upload_status = 'COMPLETE'
 ORDER BY created_at ASC
 `
 
@@ -122,6 +334,10 @@ func (q *Queries) ListImagesByJob(ctx context.Context, arg *ListImagesByJobParam
 			&i.ContentType,
 			&i.CreatedBy,
 			&i.CreatedAt,
+			&i.UploadStatus,
+			&i.ExpectedSize,
+			&i.ReconcileToken,
+			&i.ReconcileStartedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -131,4 +347,73 @@ func (q *Queries) ListImagesByJob(ctx context.Context, arg *ListImagesByJobParam
 		return nil, err
 	}
 	return items, nil
+}
+
+const listStalePendingImages = `-- name: ListStalePendingImages :many
+SELECT id, tenant_id, job_id, room_id, object_key, content_type, created_by, created_at, upload_status, expected_size, reconcile_token, reconcile_started_at FROM images
+WHERE upload_status = 'PENDING'
+  AND created_at < $1
+ORDER BY created_at ASC
+LIMIT $2
+`
+
+type ListStalePendingImagesParams struct {
+	CreatedAt pgtype.Timestamptz `json:"created_at"`
+	Limit     int32              `json:"limit"`
+}
+
+func (q *Queries) ListStalePendingImages(ctx context.Context, arg *ListStalePendingImagesParams) ([]*Image, error) {
+	rows, err := q.db.Query(ctx, listStalePendingImages, arg.CreatedAt, arg.Limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []*Image
+	for rows.Next() {
+		var i Image
+		if err := rows.Scan(
+			&i.ID,
+			&i.TenantID,
+			&i.JobID,
+			&i.RoomID,
+			&i.ObjectKey,
+			&i.ContentType,
+			&i.CreatedBy,
+			&i.CreatedAt,
+			&i.UploadStatus,
+			&i.ExpectedSize,
+			&i.ReconcileToken,
+			&i.ReconcileStartedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, &i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const releasePendingImageClaim = `-- name: ReleasePendingImageClaim :execrows
+UPDATE images
+SET
+  reconcile_token = NULL,
+  reconcile_started_at = NULL
+WHERE id = $1
+  AND upload_status = 'PENDING'
+  AND reconcile_token = $2
+`
+
+type ReleasePendingImageClaimParams struct {
+	ID             pgtype.UUID `json:"id"`
+	ReconcileToken pgtype.UUID `json:"reconcile_token"`
+}
+
+func (q *Queries) ReleasePendingImageClaim(ctx context.Context, arg *ReleasePendingImageClaimParams) (int64, error) {
+	result, err := q.db.Exec(ctx, releasePendingImageClaim, arg.ID, arg.ReconcileToken)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
