@@ -151,6 +151,10 @@ func mapServiceError(c echo.Context, err error) *echo.HTTPError {
 		return echo.NewHTTPError(http.StatusNotFound)
 	case errors.Is(err, service.ErrValidation):
 		return echo.NewHTTPError(http.StatusBadRequest, err.Error())
+	case errors.Is(err, service.ErrConflict):
+		return echo.NewHTTPError(http.StatusConflict, err.Error())
+	case errors.Is(err, service.ErrUnavailable):
+		return echo.NewHTTPError(http.StatusServiceUnavailable, err.Error())
 	default:
 		slog.ErrorContext(c.Request().Context(), "unhandled service error",
 			"method", c.Request().Method,

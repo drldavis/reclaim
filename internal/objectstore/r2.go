@@ -5,13 +5,25 @@ package objectstore
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/credentials"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
+	smithyhttp "github.com/aws/smithy-go/transport/http"
 )
+
+var ErrObjectNotFound = errors.New("object not found")
+
+type ObjectMetadata struct {
+	ContentType   string
+	ContentLength int64
+	ETag          string
+}
 
 type Client struct {
 	s3      *s3.Client
@@ -74,4 +86,53 @@ func (c *Client) PresignGet(ctx context.Context, key string, ttl time.Duration) 
 		return "", fmt.Errorf("presign object %s: %w", key, err)
 	}
 	return req.URL, nil
+}
+
+// PresignPut returns a URL and the exact headers that the client must use for a
+// direct upload. Content-Type and Content-Length are included in the signed
+// request so changing either value invalidates the signature.
+func (c *Client) PresignPut(ctx context.Context, key, contentType string, contentLength int64, ttl time.Duration) (string, map[string]string, error) {
+	req, err := c.presign.PresignPutObject(ctx, &s3.PutObjectInput{
+		Bucket:        aws.String(c.bucket),
+		Key:           aws.String(key),
+		ContentType:   aws.String(contentType),
+		ContentLength: aws.Int64(contentLength),
+	}, s3.WithPresignExpires(ttl))
+	if err != nil {
+		return "", nil, fmt.Errorf("presign put object %s: %w", key, err)
+	}
+
+	headers := make(map[string]string, len(req.SignedHeader)+2)
+	for name, values := range req.SignedHeader {
+		if strings.EqualFold(name, "host") || len(values) == 0 {
+			continue
+		}
+		headers[name] = strings.Join(values, ",")
+	}
+	// Keep these keys stable for non-AWS HTTP clients even if the SDK omits a
+	// transport-managed header from SignedHeader.
+	headers["Content-Type"] = contentType
+	headers["Content-Length"] = strconv.FormatInt(contentLength, 10)
+
+	return req.URL, headers, nil
+}
+
+func (c *Client) Head(ctx context.Context, key string) (*ObjectMetadata, error) {
+	result, err := c.s3.HeadObject(ctx, &s3.HeadObjectInput{
+		Bucket: aws.String(c.bucket),
+		Key:    aws.String(key),
+	})
+	if err != nil {
+		var responseErr *smithyhttp.ResponseError
+		if errors.As(err, &responseErr) && responseErr.HTTPStatusCode() == 404 {
+			return nil, fmt.Errorf("%w: %s", ErrObjectNotFound, key)
+		}
+		return nil, fmt.Errorf("head object %s: %w", key, err)
+	}
+
+	return &ObjectMetadata{
+		ContentType:   aws.ToString(result.ContentType),
+		ContentLength: aws.ToInt64(result.ContentLength),
+		ETag:          aws.ToString(result.ETag),
+	}, nil
 }

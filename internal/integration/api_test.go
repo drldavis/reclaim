@@ -33,7 +33,6 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/labstack/echo/v4"
-	echomiddleware "github.com/labstack/echo/v4/middleware"
 	_ "github.com/lib/pq"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -44,10 +43,12 @@ import (
 )
 
 var (
-	baseURL     string
-	tenantID    string
-	userID      string
-	testQueries *store.Queries
+	baseURL          string
+	tenantID         string
+	userID           string
+	testQueries      *store.Queries
+	testS3           *s3.Client
+	testObjectBucket string
 )
 
 func TestMain(m *testing.M) {
@@ -177,6 +178,8 @@ func TestMain(m *testing.M) {
 		fmt.Fprintf(os.Stderr, "failed to create minio bucket: %v\n", err)
 		os.Exit(1)
 	}
+	testS3 = s3c
+	testObjectBucket = testBucket
 
 	renderer := gotenberg.NewClient(gotenbergEndpoint)
 	objects := objectstore.NewClient(objectstore.Config{
@@ -232,9 +235,10 @@ func buildApp(queries *store.Queries, renderer service.PDFRenderer, objects *obj
 	api.GET("/jobs/:id/pdf", pdfH.GetURL)
 
 	imageH := handler.NewImageHandler(service.NewImageService(queries, objects))
-	api.POST("/jobs/:id/images", imageH.Upload, echomiddleware.BodyLimit("15M"))
-	api.GET("/jobs/:id/images", imageH.List)
-	api.DELETE("/images/:id", imageH.Delete)
+	api.POST("/jobs/:jobId/images/presign", imageH.Presign)
+	api.POST("/jobs/:jobId/images/:imageId/confirm", imageH.Confirm)
+	api.GET("/jobs/:jobId/images", imageH.List)
+	api.DELETE("/images/:imageId", imageH.Delete)
 
 	return e
 }
@@ -795,7 +799,7 @@ func TestAPI(t *testing.T) {
 		require.NotEmpty(t, jobID)
 
 		resp := doRequest(t, http.MethodPost, "/api/v1/jobs/"+jobID+"/line-items", map[string]interface{}{
-			"item_name":  "",
+			"item_name": "",
 			"item_data": map[string]interface{}{},
 		})
 		defer resp.Body.Close()

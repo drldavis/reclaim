@@ -11,14 +11,18 @@ import (
 )
 
 type Image struct {
-	ID          pgtype.UUID        `json:"id"`
-	TenantID    pgtype.UUID        `json:"tenant_id"`
-	JobID       pgtype.UUID        `json:"job_id"`
-	RoomID      string             `json:"room_id"`
-	ObjectKey   string             `json:"object_key"`
-	ContentType string             `json:"content_type"`
-	CreatedBy   pgtype.UUID        `json:"created_by"`
-	CreatedAt   pgtype.Timestamptz `json:"created_at"`
+	ID                 pgtype.UUID        `json:"id"`
+	TenantID           pgtype.UUID        `json:"tenant_id"`
+	JobID              pgtype.UUID        `json:"job_id"`
+	RoomID             string             `json:"room_id"`
+	ObjectKey          string             `json:"object_key"`
+	ContentType        string             `json:"content_type"`
+	CreatedBy          pgtype.UUID        `json:"created_by"`
+	CreatedAt          pgtype.Timestamptz `json:"created_at"`
+	UploadStatus       string             `json:"upload_status"`
+	ExpectedSize       pgtype.Int8        `json:"expected_size"`
+	ReconcileToken     pgtype.UUID        `json:"reconcile_token"`
+	ReconcileStartedAt pgtype.Timestamptz `json:"reconcile_started_at"`
 }
 
 type Job struct {
