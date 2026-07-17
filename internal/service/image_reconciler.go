@@ -167,7 +167,7 @@ func (r *ImageReconciler) Run(ctx context.Context) ImageReconcileStats {
 				stats.Failed++
 				slog.ErrorContext(ctx, "failed to recover claimed pending image upload",
 					append(attrs, "error", completeErr)...)
-				r.releaseClaim(ctx, img.ID, claimToken, attrs)
+				r.releaseClaimAfterFailure(ctx, img.ID, claimToken, attrs)
 			}
 			continue
 		}
@@ -183,7 +183,7 @@ func (r *ImageReconciler) Run(ctx context.Context) ImageReconcileStats {
 					"etag", secondMetadata.ETag,
 					"error", deleteErr,
 				)...)
-			r.releaseClaim(ctx, img.ID, claimToken, attrs)
+			r.releaseClaimAfterFailure(ctx, img.ID, claimToken, attrs)
 			continue
 		}
 
@@ -221,7 +221,7 @@ func (r *ImageReconciler) removeClaimedRow(
 		stats.Failed++
 		slog.ErrorContext(ctx, "failed to remove claimed pending image row",
 			append(attrs, "reason", reason, "error", err)...)
-		r.releaseClaim(ctx, imageID, claimToken, attrs)
+		r.releaseClaimAfterFailure(ctx, imageID, claimToken, attrs)
 	} else if removed == 1 {
 		stats.Removed++
 	} else {
@@ -258,6 +258,19 @@ func (r *ImageReconciler) releaseClaim(
 			append(attrs, "error", err)...)
 	}
 	return err
+}
+
+// releaseClaimAfterFailure is best-effort because the image has already been
+// counted as failed. releaseClaim logs a second database failure, and the lease
+// keeps the claim recoverable by a later reconciler run.
+func (r *ImageReconciler) releaseClaimAfterFailure(
+	ctx context.Context,
+	imageID, claimToken pgtype.UUID,
+	attrs []any,
+) {
+	if err := r.releaseClaim(ctx, imageID, claimToken, attrs); err != nil {
+		return
+	}
 }
 
 func (r *ImageReconciler) logSummary(ctx context.Context, stats ImageReconcileStats) {
