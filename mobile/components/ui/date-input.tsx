@@ -1,6 +1,6 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import DateTimePicker, { DateTimePickerEvent } from '@react-native-community/datetimepicker';
-import { Platform, Pressable, View } from 'react-native';
+import { Keyboard, Platform, Pressable, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BottomSheetBackdrop, BottomSheetModal, BottomSheetView } from '@gorhom/bottom-sheet';
 import type { BottomSheetBackdropProps } from '@gorhom/bottom-sheet';
@@ -41,11 +41,23 @@ export function DateInput({ label, value, onChange, onBlur, error, disabled }: D
   const { colorScheme } = useColorScheme();
   const { bottom } = useSafeAreaInsets();
   const sheetRef = useRef<BottomSheetModal>(null);
+  const keyboardHideSubscriptionRef = useRef<ReturnType<typeof Keyboard.addListener> | null>(null);
   // iOS: the spinner edits a draft; any dismissal commits it, unless Clear ran.
   const [draft, setDraft] = useState<Date>(new Date());
   const clearedRef = useRef(false);
   // Android: the native dialog manages its own lifecycle, so keep the old flow.
   const [showAndroidPicker, setShowAndroidPicker] = useState(false);
+
+  useEffect(
+    () => () => {
+      keyboardHideSubscriptionRef.current?.remove();
+    },
+    [],
+  );
+
+  const presentSheet = () => {
+    sheetRef.current?.present();
+  };
 
   const handlePress = () => {
     if (disabled) return;
@@ -55,7 +67,22 @@ export function DateInput({ label, value, onChange, onBlur, error, disabled }: D
     }
     clearedRef.current = false;
     setDraft(parsePickerDate(value));
-    sheetRef.current?.present();
+
+    if (!Keyboard.isVisible()) {
+      presentSheet();
+      return;
+    }
+
+    // BottomSheetModal's interactive keyboard handling can leave a dynamically
+    // sized sheet in a temporary position. Wait until the form keyboard is gone
+    // before presenting this picker, which has no text input of its own.
+    keyboardHideSubscriptionRef.current?.remove();
+    keyboardHideSubscriptionRef.current = Keyboard.addListener('keyboardDidHide', () => {
+      keyboardHideSubscriptionRef.current?.remove();
+      keyboardHideSubscriptionRef.current = null;
+      presentSheet();
+    });
+    Keyboard.dismiss();
   };
 
   const handleAndroidChange = (_event: DateTimePickerEvent, selectedDate?: Date) => {
@@ -108,6 +135,7 @@ export function DateInput({ label, value, onChange, onBlur, error, disabled }: D
       {Platform.OS === 'ios' && (
         <BottomSheetModal
           ref={sheetRef}
+          accessible={false}
           enableDynamicSizing
           onDismiss={handleDismiss}
           backdropComponent={renderBackdrop}

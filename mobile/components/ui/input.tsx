@@ -59,6 +59,7 @@ export const Input = forwardRef<TextInput, InputProps>(function Input(
         editable={isEditable}
         ref={ref}
         {...props}
+        accessibilityLabel={props.accessibilityLabel ?? label}
       />
       {error ? (
         <Text className="text-caption text-destructive">{error}</Text>
