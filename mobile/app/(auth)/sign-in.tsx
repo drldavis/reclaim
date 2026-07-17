@@ -54,7 +54,11 @@ export default function SignInScreen() {
       className="flex-1 bg-background"
       behavior={Platform.OS === "ios" ? "padding" : undefined}
     >
-      <Pressable className="flex-1 px-6 justify-center" onPress={Keyboard.dismiss}>
+      <Pressable
+        className="flex-1 px-6 justify-center"
+        onPress={Keyboard.dismiss}
+        accessible={false}
+      >
         {/* Form content */}
         <View className="mb-8">
           <Text className="text-4xl font-bold text-primary">reclaim</Text>
@@ -66,6 +70,7 @@ export default function SignInScreen() {
             <Input
               ref={registerRef("email")}
               placeholder="jtech@company.com"
+              accessibilityLabel="Email"
               autoCapitalize="none"
               keyboardType="email-address"
               value={email}
@@ -76,6 +81,7 @@ export default function SignInScreen() {
             <Input
               ref={registerRef("password")}
               placeholder="Password"
+              accessibilityLabel="Password"
               secureTextEntry
               value={password}
               onChangeText={setPassword}

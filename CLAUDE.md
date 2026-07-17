@@ -32,6 +32,7 @@ password: REMOVED_TEST_PASSWORD
 
 ```bash
 make dev              # run API locally (go run ./cmd/api); auto-migrates in dev
+make ai-dev            # same as `make dev`, tethered to the current worktree (`wt step tether`) so it's auto-killed if the worktree is removed — use this instead of `make dev` when starting the API yourself
 make docker-up        # start local Postgres + Gotenberg via Docker Compose
 make docker-down      # stop local services
 make migrate-up       # apply all pending migrations
@@ -69,6 +70,8 @@ npm run storybook     # Storybook with dev client
 
 After making UI changes, always take a screenshot to verify the change before reporting it as done. Use this to compare against the design in `docs/planning/mobile-interface-design.md`.
 
+**Prefer the Maestro MCP for captures** (`mcp__maestro__take_screenshot`, with `openLink`/`tapOn` via `mcp__maestro__run` to reach the screen) — the server session stays warm, the image lands directly in context, and no osascript is involved. Use the `npm run screenshot` scripts below when you need deterministic, consistently-framed captures for pixel comparison against `designs/*.png` (the `verify-ui`/`match-design` workflows), or as a zero-dependency fallback if Maestro is unavailable.
+
 ```bash
 cd mobile
 npm run screenshot <screen>          # single screen
@@ -90,6 +93,10 @@ npm run screenshot -- room-detail --id <uuid> --room-id <uuid>
 Screenshots are saved to `mobile/screenshots/` (gitignored, ephemeral). Read them with the Read tool.
 
 **Prerequisites:** Simulator must be running (`npm run ios`) and signed in. Postgres must be running (`make docker-up`) for auto ID resolution.
+
+### Interactive UI Driving (Maestro)
+
+To make the app *do* something — tap a button, fill a form, verify navigation — use Maestro via the `drive-ui` command (`.claude/commands/drive-ui.md`). Maestro runs as an MCP server (registered in `.mcp.json`; requires the `maestro` CLI on PATH — `brew install mobile-dev-inc/tap/maestro`, validated against 2.6.1) and is the preferred tool for both interaction and everyday verification captures. The `npm run screenshot` scripts remain the tool for deterministic design comparison against `designs/*.png`.
 
 ## Architecture
 

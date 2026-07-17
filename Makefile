@@ -1,7 +1,7 @@
 include .env.local
 export
 
-.PHONY: dev docker-up docker-down migrate-up migrate-down build docker-build test-integration release-ios
+.PHONY: dev ai-dev docker-up docker-down migrate-up migrate-down build docker-build test-integration release-ios
 
 docker-up:
 	docker compose --env-file .env.local up -d
@@ -11,6 +11,9 @@ docker-down:
 
 dev:
 	go run ./cmd/api | tee /tmp/reclaim-api.log
+
+ai-dev:
+	wt step tether -- sh -c "go run ./cmd/api | tee /tmp/reclaim-api.log"
 
 migrate-up:
 	migrate -path db/migrations -database "$(DATABASE_URL)" up

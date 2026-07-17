@@ -92,6 +92,7 @@ export function SelectItemSheet({
   return (
     <BottomSheetModal
       ref={ref}
+      accessible={false}
       snapPoints={['75%']}
       enableDynamicSizing={false}
       onDismiss={onClose}
@@ -110,6 +111,7 @@ export function SelectItemSheet({
         </Text>
         <TouchableOpacity
           onPress={onClose}
+          accessibilityLabel="Close"
           className="w-9 h-9 rounded-full bg-muted items-center justify-center"
         >
           <Ionicons name="close" size={18} color={t.foreground} />

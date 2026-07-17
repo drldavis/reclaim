@@ -42,11 +42,16 @@ export function PhotoViewer({ images, initialIndex, visible, onClose, onDelete }
           style={{ paddingTop: insets.top }}
           className="flex-row items-center justify-between px-4 pb-2"
         >
-          <Pressable onPress={onClose} style={{ paddingHorizontal: 8, paddingVertical: 8 }}>
+          <Pressable
+            onPress={onClose}
+            accessibilityLabel="Close"
+            style={{ paddingHorizontal: 8, paddingVertical: 8 }}
+          >
             <Ionicons name="close" size={26} color="#FFFFFF" />
           </Pressable>
           <Pressable
             onPress={() => confirmDelete(imageIndex)}
+            accessibilityLabel="Delete Photo"
             style={{ paddingHorizontal: 8, paddingVertical: 8 }}
           >
             <Ionicons name="trash-outline" size={24} color="#FFFFFF" />

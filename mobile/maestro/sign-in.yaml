@@ -1,0 +1,18 @@
+# Signs in to the dev app. Assumes the app is signed out (fresh install or
+# after sign-out) — if already signed in, this flow fails at the Email tap.
+#
+# Usage:
+#   maestro --device <UDID> test maestro/sign-in.yaml \
+#     -e EMAIL=claude_clerk_test@test.com -e PASSWORD=<see repo CLAUDE.md>
+# or via the Maestro MCP `run` tool with { files, env }.
+appId: construction.reclaim
+---
+- launchApp
+- tapOn: "Email"
+- inputText: ${EMAIL}
+- tapOn: "Password"
+- inputText: ${PASSWORD}
+- tapOn: "Sign In"
+- extendedWaitUntil:
+    visible: "Jobs"
+    timeout: 30000
