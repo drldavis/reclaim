@@ -191,6 +191,9 @@ func doAuth(t *testing.T, server *httptest.Server, method, path, token string) *
 func TestAuthFlow(t *testing.T) {
 	fc := newFakeClerk(t)
 
+	// A brand-new user (no DB row) with a working Clerk profile endpoint: the
+	// middleware provisions the tenant/user AND fills email/name from Clerk. The
+	// profile is fetched exactly once, at creation.
 	t.Run("provisions a new user and enriches email/name from Clerk", func(t *testing.T) {
 		fc.reset()
 		sub := uniqueSub()
@@ -211,6 +214,10 @@ func TestAuthFlow(t *testing.T) {
 		assert.Equal(t, int32(1), atomic.LoadInt32(&fc.usersHits))
 	})
 
+	// The read-first optimization: the first request provisions and fetches the
+	// profile; the second finds the existing row and returns immediately. Same
+	// user resolved both times, and the profile endpoint is hit only once total —
+	// proof the steady-state request skips the upsert/enrich path.
 	t.Run("read-first: a second request neither re-provisions nor re-fetches the profile", func(t *testing.T) {
 		fc.reset()
 		sub := uniqueSub()
@@ -238,6 +245,11 @@ func TestAuthFlow(t *testing.T) {
 		assert.Equal(t, int32(1), atomic.LoadInt32(&fc.usersHits))
 	})
 
+	// Clerk's profile endpoint is down (500). The token was already verified, so
+	// the request must still succeed and provision the user — enrichment just
+	// falls back to empty email/name. Encodes "a failed profile fetch must never
+	// lock out an already-authenticated user"; flipping this to a hard failure
+	// turns the test red.
 	t.Run("best-effort: a profile-fetch failure still provisions and authenticates", func(t *testing.T) {
 		fc.reset()
 		sub := uniqueSub()
@@ -259,6 +271,9 @@ func TestAuthFlow(t *testing.T) {
 		assert.GreaterOrEqual(t, atomic.LoadInt32(&fc.usersHits), int32(1), "the fetch was attempted")
 	})
 
+	// A fresh app (cold key cache) serving three requests should fetch Clerk's
+	// signing key set exactly once — the guardrail on the JWKS-caching fix.
+	// Before that fix this count would be 3 (one fetch per request).
 	t.Run("JWKS is fetched once and then served from cache", func(t *testing.T) {
 		fc.reset()
 		fc.userResp = func(id string) (int, string) { return http.StatusOK, validUserJSON(id) }
@@ -274,6 +289,8 @@ func TestAuthFlow(t *testing.T) {
 			"the signing key set should be fetched once and cached for later requests")
 	})
 
+	// A validly-signed but expired token: passing the cached key into Verify must
+	// still run full claim validation, so an expired token is rejected.
 	t.Run("rejects an expired token", func(t *testing.T) {
 		fc.reset()
 		fc.userResp = func(id string) (int, string) { return http.StatusOK, validUserJSON(id) }
@@ -292,6 +309,8 @@ func TestAuthFlow(t *testing.T) {
 		assert.Equal(t, http.StatusUnauthorized, resp.StatusCode)
 	})
 
+	// A properly-signed, unexpired token from a non-Clerk issuer must still be
+	// rejected — confirms issuer validation wasn't weakened by our changes.
 	t.Run("rejects a token from an untrusted issuer", func(t *testing.T) {
 		fc.reset()
 		fc.userResp = func(id string) (int, string) { return http.StatusOK, validUserJSON(id) }
