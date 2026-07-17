@@ -16,6 +16,8 @@ email: claude_clerk_test@test.com
 
 password: REMOVED_TEST_PASSWORD
 
+Before creating sign-in automation, reuse `mobile/maestro/sign-in.yaml` with these values supplied as its `EMAIL` and `PASSWORD` environment variables. Create a custom sign-in flow only after confirming the existing flow cannot cover the needed state, and explain the reason in the task update.
+
 ## Planning Docs
 
 | Question                                 | Where to look                              |
@@ -32,6 +34,7 @@ password: REMOVED_TEST_PASSWORD
 
 ```bash
 make dev              # run API locally (go run ./cmd/api); auto-migrates in dev
+make ai-dev           # worktree-tethered API for agent/mobile testing; use this instead of make dev
 make docker-up        # start local Postgres + Gotenberg via Docker Compose
 make docker-down      # stop local services
 make migrate-up       # apply all pending migrations
@@ -53,6 +56,8 @@ docker tag mirror.gcr.io/library/postgres:17-alpine postgres:17-alpine
 ```
 
 If Dallin is running the backend himself, the API logs are written to `/tmp/reclaim-api.log`.
+
+When testing the mobile app from a worktree, start this worktree's backend with `make ai-dev` before starting the Expo server. Do not reuse another worktree's backend: `mobile/.env.development` and `.env.local` must point at the same local API port.
 
 ### Mobile (React Native/Expo)
 
