@@ -70,7 +70,7 @@ npm run storybook     # Storybook with dev client
 
 After making UI changes, always take a screenshot to verify the change before reporting it as done. Use this to compare against the design in `docs/planning/mobile-interface-design.md`.
 
-**Prefer the Maestro MCP for captures** (`mcp__maestro__take_screenshot`, with `openLink`/`tapOn` via `mcp__maestro__run` to reach the screen) — the server session stays warm, the image lands directly in context, and no osascript is involved. Use the `npm run screenshot` scripts below when you need deterministic, consistently-framed captures for pixel comparison against `designs/*.png` (the `verify-ui`/`match-design` workflows), or as a zero-dependency fallback if Maestro is unavailable.
+**Prefer `xcrun simctl io <UDID> screenshot <path>.png`** (then Read the file) for everyday captures — it is per-device and instant. Use the Maestro CLI (`drive-ui` command) when you need to navigate to the screen first. Use the `npm run screenshot` scripts below when you need deterministic, consistently-framed captures for pixel comparison against `designs/*.png` (the `verify-ui`/`match-design` workflows).
 
 ```bash
 cd mobile
@@ -96,7 +96,7 @@ Screenshots are saved to `mobile/screenshots/` (gitignored, ephemeral). Read the
 
 ### Interactive UI Driving (Maestro)
 
-To make the app *do* something — tap a button, fill a form, verify navigation — use Maestro via the `drive-ui` command (`.claude/commands/drive-ui.md`). Maestro runs as an MCP server (registered in `.mcp.json`; requires the `maestro` CLI on PATH — `brew install mobile-dev-inc/tap/maestro`, validated against 2.6.1) and is the preferred tool for both interaction and everyday verification captures. The `npm run screenshot` scripts remain the tool for deterministic design comparison against `designs/*.png`.
+To make the app *do* something — tap a button, fill a form, verify navigation — use the Maestro CLI via the `drive-ui` command (`.claude/commands/drive-ui.md`); always pass `--device <UDID>`. Requires the `maestro` CLI on PATH (`brew install mobile-dev-inc/tap/maestro`, validated against 2.6.1). Do NOT re-add the Maestro MCP server: it holds a single driver session bound to one device and ignores `device_id`, silently driving the wrong simulator when several are booted (see `drive-ui.md` for details). The `npm run screenshot` scripts remain the tool for deterministic design comparison against `designs/*.png`.
 
 ## Architecture
 
