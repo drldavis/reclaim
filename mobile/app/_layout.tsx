@@ -2,6 +2,13 @@ import '../global.css';
 import { ClerkProvider, useAuth } from '@clerk/clerk-expo';
 import { BottomSheetModalProvider } from '@gorhom/bottom-sheet';
 import { DarkTheme, ThemeProvider, type Theme } from '@react-navigation/native';
+import { MutationCache, QueryCache, QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { router, Slot } from 'expo-router';
+import * as SecureStore from 'expo-secure-store';
+import { useRef, useState } from 'react';
+import { ActivityIndicator, Alert, View } from 'react-native';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { AuthError } from '../lib/api';
 import { dark } from '../lib/colors';
 import { logger } from '../lib/logger';
 
@@ -15,13 +22,6 @@ const AppTheme: Theme = {
     border: dark.border,
   },
 };
-import { MutationCache, QueryCache, QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { router, Slot } from 'expo-router';
-import { useRef, useState } from 'react';
-import { ActivityIndicator, Alert, View } from 'react-native';
-import { GestureHandlerRootView } from 'react-native-gesture-handler';
-import * as SecureStore from 'expo-secure-store';
-import { AuthError } from '../lib/api';
 
 const tokenCache = {
   async getToken(key: string) {
@@ -83,6 +83,16 @@ function AuthedProviders({ children }: { children: React.ReactNode }) {
         defaultOptions: {
           queries: {
             retry: (failureCount, error) => !(error instanceof AuthError) && failureCount < 2,
+            // Treat data as fresh for 5 minutes so navigating back to a screen
+            // renders cached data without firing a redundant background refetch
+            // on every mount. The user's own edits already invalidate the
+            // specific keys they touch, so this only suppresses wasteful
+            // re-fetches, not updates the user just made.
+            staleTime: 5 * 60 * 1000,
+            // Keep unused query data around past staleTime so revisiting a
+            // screen after a short detour is an instant cache hit rather than a
+            // cold load.
+            gcTime: 10 * 60 * 1000,
           },
         },
       }),

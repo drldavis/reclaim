@@ -30,6 +30,26 @@ func (q *Queries) GetUser(ctx context.Context, id pgtype.UUID) (*User, error) {
 	return &i, err
 }
 
+const getUserWithTenantByClerkID = `-- name: GetUserWithTenantByClerkID :one
+SELECT u.id, u.tenant_id, t.clerk_org_id
+FROM users u
+JOIN tenants t ON t.id = u.tenant_id
+WHERE u.clerk_user_id = $1
+`
+
+type GetUserWithTenantByClerkIDRow struct {
+	ID         pgtype.UUID `json:"id"`
+	TenantID   pgtype.UUID `json:"tenant_id"`
+	ClerkOrgID string      `json:"clerk_org_id"`
+}
+
+func (q *Queries) GetUserWithTenantByClerkID(ctx context.Context, clerkUserID string) (*GetUserWithTenantByClerkIDRow, error) {
+	row := q.db.QueryRow(ctx, getUserWithTenantByClerkID, clerkUserID)
+	var i GetUserWithTenantByClerkIDRow
+	err := row.Scan(&i.ID, &i.TenantID, &i.ClerkOrgID)
+	return &i, err
+}
+
 const updateUserName = `-- name: UpdateUserName :one
 UPDATE users
 SET name = $2

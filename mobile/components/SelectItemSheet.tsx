@@ -86,7 +86,7 @@ export function SelectItemSheet({
         </View>
       </BottomSheetFooter>
     ),
-    [bottom, handleDone],
+    [bottom, handleDone, t.card],
   );
 
   return (
