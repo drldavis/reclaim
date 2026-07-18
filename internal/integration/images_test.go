@@ -27,18 +27,18 @@ type imagePresignResponse struct {
 	UploadHeaders map[string]string `json:"upload_headers"`
 }
 
-func doPresignAs(t *testing.T, tid, uid, jobID, roomID, contentType string, contentLength int64) *http.Response {
+func doPresignAs(t *testing.T, tenantID, userID, jobID, roomID, contentType string, contentLength int64) *http.Response {
 	t.Helper()
-	return doRequestAs(t, tid, uid, http.MethodPost, "/api/v1/jobs/"+jobID+"/images/presign", map[string]interface{}{
+	return doRequestAs(t, tenantID, userID, http.MethodPost, "/api/v1/jobs/"+jobID+"/images/presign", map[string]interface{}{
 		"room_id":        roomID,
 		"content_type":   contentType,
 		"content_length": contentLength,
 	})
 }
 
-func mustPresignAs(t *testing.T, tid, uid, jobID, roomID, contentType string, contentLength int64) imagePresignResponse {
+func mustPresignAs(t *testing.T, tenantID, userID, jobID, roomID, contentType string, contentLength int64) imagePresignResponse {
 	t.Helper()
-	resp := doPresignAs(t, tid, uid, jobID, roomID, contentType, contentLength)
+	resp := doPresignAs(t, tenantID, userID, jobID, roomID, contentType, contentLength)
 	defer resp.Body.Close()
 	require.Equal(t, http.StatusCreated, resp.StatusCode)
 
@@ -85,9 +85,9 @@ func putPresigned(t *testing.T, presign imagePresignResponse, data []byte, overr
 	return resp
 }
 
-func confirmImageAs(t *testing.T, tid, uid, jobID, imageID string) *http.Response {
+func confirmImageAs(t *testing.T, tenantID, userID, jobID, imageID string) *http.Response {
 	t.Helper()
-	return doRequestAs(t, tid, uid, http.MethodPost,
+	return doRequestAs(t, tenantID, userID, http.MethodPost,
 		"/api/v1/jobs/"+jobID+"/images/"+imageID+"/confirm", nil)
 }
 
@@ -96,9 +96,9 @@ func confirmImage(t *testing.T, jobID, imageID string) *http.Response {
 	return confirmImageAs(t, tenantID, userID, jobID, imageID)
 }
 
-func getImageRow(t *testing.T, tid, imageID string) *store.Image {
+func getImageRow(t *testing.T, tenantID, imageID string) *store.Image {
 	t.Helper()
-	tenantUUID, err := pgUUIDFromString(tid)
+	tenantUUID, err := pgUUIDFromString(tenantID)
 	require.NoError(t, err)
 	imageUUID, err := pgUUIDFromString(imageID)
 	require.NoError(t, err)

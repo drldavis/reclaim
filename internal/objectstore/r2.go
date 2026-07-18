@@ -22,7 +22,6 @@ var ErrObjectNotFound = errors.New("object not found")
 type ObjectMetadata struct {
 	ContentType   string
 	ContentLength int64
-	ETag          string
 }
 
 type Client struct {
@@ -133,6 +132,5 @@ func (c *Client) Head(ctx context.Context, key string) (*ObjectMetadata, error) 
 	return &ObjectMetadata{
 		ContentType:   aws.ToString(result.ContentType),
 		ContentLength: aws.ToInt64(result.ContentLength),
-		ETag:          aws.ToString(result.ETag),
 	}, nil
 }
