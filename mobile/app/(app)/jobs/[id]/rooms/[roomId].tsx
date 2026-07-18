@@ -137,10 +137,22 @@ export default function RoomViewScreen() {
     ]);
   }
 
+  // Same stay-open-on-delete behavior as CameraCaptureModal's review viewer:
+  // the list shifts the next photo into the current position, the index clamps
+  // when the last photo is deleted, and the viewer only closes when none
+  // remain. On failure the viewer stays put (error surfaces via the global
+  // mutation error handler).
   async function handleDeleteImage(imageId: string) {
-    setViewerIndex(null);
+    const remaining = images.length - 1;
     try {
       await deleteImage(imageId);
+      if (remaining <= 0) {
+        setViewerIndex(null);
+      } else {
+        setViewerIndex((prev) =>
+          prev === null ? null : Math.min(prev, remaining - 1),
+        );
+      }
     } catch {
       // Failures are surfaced by the global mutation error handler.
     }
