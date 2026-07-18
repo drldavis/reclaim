@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { Image } from 'expo-image';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -72,10 +72,7 @@ export function CameraCaptureModal({
     });
   }, [onClose, permission, requestPermission, visible]);
 
-  const viewerImages = useMemo(
-    () => shots.map((shot) => ({ id: shot.uri, url: shot.uri })),
-    [shots],
-  );
+  const viewerImages = shots.map((shot) => ({ id: shot.uri, url: shot.uri }));
 
   async function takePhoto() {
     if (
@@ -116,9 +113,19 @@ export function CameraCaptureModal({
     onClose();
   }
 
+  // Deleting mid-review keeps the viewer open: the list shifts the next shot
+  // into the current position, so only clamp the index (deleting the last
+  // shot) or close (deleting the only shot).
   function deleteShot(imageId: string) {
-    setViewerIndex(null);
-    setShots((current) => current.filter((shot) => shot.uri !== imageId));
+    const remaining = shots.filter((shot) => shot.uri !== imageId);
+    setShots(remaining);
+    if (remaining.length === 0) {
+      setViewerIndex(null);
+    } else {
+      setViewerIndex((prev) =>
+        prev === null ? null : Math.min(prev, remaining.length - 1),
+      );
+    }
   }
 
   const lastShot = shots.at(-1);
