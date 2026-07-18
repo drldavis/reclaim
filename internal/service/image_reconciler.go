@@ -119,43 +119,17 @@ func (r *ImageReconciler) Run(ctx context.Context) ImageReconcileStats {
 			"claim_token", claimUUID.String(),
 		}
 
-		firstMetadata, firstHeadErr := r.objects.Head(ctx, img.ObjectKey)
-		if firstHeadErr != nil && !errors.Is(firstHeadErr, objectstore.ErrObjectNotFound) {
-			r.deferClaim(ctx, img.ID, claimToken, attrs, firstHeadErr, &stats)
+		metadata, headErr := r.objects.Head(ctx, img.ObjectKey)
+		if errors.Is(headErr, objectstore.ErrObjectNotFound) {
+			r.removeClaimedRow(ctx, img.ID, claimToken, attrs, "missing", &stats)
+			continue
+		}
+		if headErr != nil {
+			r.deferClaim(ctx, img.ID, claimToken, attrs, headErr, &stats)
 			continue
 		}
 
-		// R2 does not support conditional DeleteObject. A second HEAD narrows the
-		// delete race and detects a late/replacement PUT before any mutation.
-		secondMetadata, secondHeadErr := r.objects.Head(ctx, img.ObjectKey)
-		if errors.Is(firstHeadErr, objectstore.ErrObjectNotFound) {
-			switch {
-			case errors.Is(secondHeadErr, objectstore.ErrObjectNotFound):
-				r.removeClaimedRow(ctx, img.ID, claimToken, attrs, "missing", &stats)
-			case secondHeadErr != nil:
-				r.deferClaim(ctx, img.ID, claimToken, attrs, secondHeadErr, &stats)
-			default:
-				r.deferClaim(ctx, img.ID, claimToken, attrs,
-					errors.New("object appeared during missing-object reconciliation"), &stats)
-			}
-			continue
-		}
-
-		if errors.Is(secondHeadErr, objectstore.ErrObjectNotFound) {
-			r.removeClaimedRow(ctx, img.ID, claimToken, attrs, "disappeared", &stats)
-			continue
-		}
-		if secondHeadErr != nil {
-			r.deferClaim(ctx, img.ID, claimToken, attrs, secondHeadErr, &stats)
-			continue
-		}
-		if !sameObjectVersion(firstMetadata, secondMetadata) {
-			r.deferClaim(ctx, img.ID, claimToken, attrs,
-				errors.New("object changed during reconciliation"), &stats)
-			continue
-		}
-
-		if imageMetadataMatches(img, secondMetadata) {
+		if imageMetadataMatches(img, metadata) {
 			_, completeErr := r.q.CompleteClaimedPendingImage(ctx, &store.CompleteClaimedPendingImageParams{
 				ID: img.ID, JobID: img.JobID, TenantID: img.TenantID, ReconcileToken: claimToken,
 			})
@@ -167,7 +141,7 @@ func (r *ImageReconciler) Run(ctx context.Context) ImageReconcileStats {
 				stats.Failed++
 				slog.ErrorContext(ctx, "failed to recover claimed pending image upload",
 					append(attrs, "error", completeErr)...)
-				r.releaseClaimAfterFailure(ctx, img.ID, claimToken, attrs)
+				r.releaseClaim(ctx, img.ID, claimToken, attrs)
 			}
 			continue
 		}
@@ -177,13 +151,12 @@ func (r *ImageReconciler) Run(ctx context.Context) ImageReconcileStats {
 			slog.ErrorContext(ctx, "failed to delete invalid claimed pending image object",
 				append(attrs,
 					"expected_content_type", img.ContentType,
-					"actual_content_type", secondMetadata.ContentType,
+					"actual_content_type", metadata.ContentType,
 					"expected_size", img.ExpectedSize.Int64,
-					"actual_size", secondMetadata.ContentLength,
-					"etag", secondMetadata.ETag,
+					"actual_size", metadata.ContentLength,
 					"error", deleteErr,
 				)...)
-			r.releaseClaimAfterFailure(ctx, img.ID, claimToken, attrs)
+			r.releaseClaim(ctx, img.ID, claimToken, attrs)
 			continue
 		}
 
@@ -192,13 +165,6 @@ func (r *ImageReconciler) Run(ctx context.Context) ImageReconcileStats {
 
 	r.logSummary(ctx, stats)
 	return stats
-}
-
-func sameObjectVersion(first, second *objectstore.ObjectMetadata) bool {
-	return first != nil && second != nil &&
-		first.ETag != "" && first.ETag == second.ETag &&
-		first.ContentType == second.ContentType &&
-		first.ContentLength == second.ContentLength
 }
 
 func imageMetadataMatches(img *store.Image, metadata *objectstore.ObjectMetadata) bool {
@@ -221,7 +187,7 @@ func (r *ImageReconciler) removeClaimedRow(
 		stats.Failed++
 		slog.ErrorContext(ctx, "failed to remove claimed pending image row",
 			append(attrs, "reason", reason, "error", err)...)
-		r.releaseClaimAfterFailure(ctx, imageID, claimToken, attrs)
+		r.releaseClaim(ctx, imageID, claimToken, attrs)
 	} else if removed == 1 {
 		stats.Removed++
 	} else {
@@ -236,7 +202,7 @@ func (r *ImageReconciler) deferClaim(
 	reason error,
 	stats *ImageReconcileStats,
 ) {
-	if err := r.releaseClaim(ctx, imageID, claimToken, attrs); err != nil {
+	if !r.releaseClaim(ctx, imageID, claimToken, attrs) {
 		stats.Failed++
 		return
 	}
@@ -249,7 +215,7 @@ func (r *ImageReconciler) releaseClaim(
 	ctx context.Context,
 	imageID, claimToken pgtype.UUID,
 	attrs []any,
-) error {
+) bool {
 	_, err := r.q.ReleasePendingImageClaim(ctx, &store.ReleasePendingImageClaimParams{
 		ID: imageID, ReconcileToken: claimToken,
 	})
@@ -257,20 +223,7 @@ func (r *ImageReconciler) releaseClaim(
 		slog.ErrorContext(ctx, "failed to release pending image reconciliation claim",
 			append(attrs, "error", err)...)
 	}
-	return err
-}
-
-// releaseClaimAfterFailure is best-effort because the image has already been
-// counted as failed. releaseClaim logs a second database failure, and the lease
-// keeps the claim recoverable by a later reconciler run.
-func (r *ImageReconciler) releaseClaimAfterFailure(
-	ctx context.Context,
-	imageID, claimToken pgtype.UUID,
-	attrs []any,
-) {
-	if err := r.releaseClaim(ctx, imageID, claimToken, attrs); err != nil {
-		return
-	}
+	return err == nil
 }
 
 func (r *ImageReconciler) logSummary(ctx context.Context, stats ImageReconcileStats) {

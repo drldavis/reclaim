@@ -70,7 +70,7 @@ func (confirmRaceObjects) PresignGet(context.Context, string, time.Duration) (st
 }
 
 func (confirmRaceObjects) Head(context.Context, string) (*objectstore.ObjectMetadata, error) {
-	return &objectstore.ObjectMetadata{ContentType: "image/jpeg", ContentLength: 123, ETag: `"matching"`}, nil
+	return &objectstore.ObjectMetadata{ContentType: "image/jpeg", ContentLength: 123}, nil
 }
 
 func (confirmRaceObjects) Delete(context.Context, string) error {
