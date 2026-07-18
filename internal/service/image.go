@@ -212,9 +212,9 @@ func (s *ImageService) Confirm(ctx context.Context, tenantID, jobID, imageID str
 		return nil, fmt.Errorf("re-read image %s: %w", imageID, getErr)
 	}
 	if img.UploadStatus == "PENDING" {
-		return nil, fmt.Errorf("image %s confirmation is temporarily fenced; retry with the same image_id: %w", imageID, ErrUnavailable)
+		return nil, fmt.Errorf("image %s remained pending after completion", imageID)
 	}
-	return nil, fmt.Errorf("image %s has unexpected upload state after confirmation: %w", imageID, ErrUnavailable)
+	return nil, fmt.Errorf("image %s has unexpected upload state after confirmation: %s", imageID, img.UploadStatus)
 }
 
 // List returns all images for the job with fresh presigned URLs.

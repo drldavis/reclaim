@@ -19,17 +19,12 @@ type fakeImageReconcilerQueries struct {
 	images         []*store.Image
 	listErr        error
 	listParams     *store.ListStalePendingImagesParams
-	claimErr       error
-	claimParams    *store.ClaimPendingImageParams
-	claimed        bool
 	completeErr    error
 	completeCalls  int
 	deleteRows     int64
 	deleteErr      error
 	deleteRowCalls int
 	rowRemoved     bool
-	releaseErr     error
-	releaseCalls   int
 }
 
 func (f *fakeImageReconcilerQueries) ListStalePendingImages(_ context.Context, params *store.ListStalePendingImagesParams) ([]*store.Image, error) {
@@ -37,57 +32,20 @@ func (f *fakeImageReconcilerQueries) ListStalePendingImages(_ context.Context, p
 	return f.images, f.listErr
 }
 
-func (f *fakeImageReconcilerQueries) ClaimPendingImage(_ context.Context, params *store.ClaimPendingImageParams) (*store.Image, error) {
-	f.claimParams = params
-	if f.claimErr != nil {
-		return nil, f.claimErr
-	}
-	f.claimed = true
-	var source *store.Image
-	for _, candidate := range f.images {
-		if candidate.ID.Bytes == params.ID.Bytes {
-			source = candidate
-			break
-		}
-	}
-	if source == nil {
-		return nil, pgx.ErrNoRows
-	}
-	img := *source
-	img.ReconcileToken = params.Token
-	img.ReconcileStartedAt = params.ClaimedAt
-	return &img, nil
-}
-
-func (f *fakeImageReconcilerQueries) CompleteClaimedPendingImage(_ context.Context, _ *store.CompleteClaimedPendingImageParams) (*store.Image, error) {
+func (f *fakeImageReconcilerQueries) CompletePendingImage(_ context.Context, _ *store.CompletePendingImageParams) (*store.Image, error) {
 	f.completeCalls++
 	if f.completeErr != nil {
 		return nil, f.completeErr
 	}
-	f.claimed = false
 	return f.images[0], nil
 }
 
-func (f *fakeImageReconcilerQueries) DeleteClaimedPendingImage(_ context.Context, _ *store.DeleteClaimedPendingImageParams) (int64, error) {
+func (f *fakeImageReconcilerQueries) DeletePendingImage(_ context.Context, _ pgtype.UUID) (int64, error) {
 	f.deleteRowCalls++
 	if f.deleteErr == nil && f.deleteRows == 1 {
-		f.claimed = false
 		f.rowRemoved = true
 	}
 	return f.deleteRows, f.deleteErr
-}
-
-func (f *fakeImageReconcilerQueries) ReleasePendingImageClaim(_ context.Context, _ *store.ReleasePendingImageClaimParams) (int64, error) {
-	f.releaseCalls++
-	if f.releaseErr == nil {
-		f.claimed = false
-	}
-	return 1, f.releaseErr
-}
-
-// attemptConfirm models CompletePendingImage's reconcile_token IS NULL guard.
-func (f *fakeImageReconcilerQueries) attemptConfirm() bool {
-	return !f.claimed
 }
 
 type fakeHeadResult struct {
@@ -98,7 +56,6 @@ type fakeHeadResult struct {
 type fakeImageReconcilerObjects struct {
 	heads       []fakeHeadResult
 	headCalls   int
-	onHead      func(call int)
 	deleteErr   error
 	deleteCalls int
 }
@@ -106,9 +63,6 @@ type fakeImageReconcilerObjects struct {
 func (f *fakeImageReconcilerObjects) Head(context.Context, string) (*objectstore.ObjectMetadata, error) {
 	call := f.headCalls
 	f.headCalls++
-	if f.onHead != nil {
-		f.onHead(call)
-	}
 	if call >= len(f.heads) {
 		return nil, errors.New("unexpected head call")
 	}
@@ -130,13 +84,11 @@ func TestImageReconcilerRun(t *testing.T) {
 		heads             []fakeHeadResult
 		completeErr       error
 		deleteRows        int64
-		deleteErr         error
 		objectDeleteErr   error
 		want              ImageReconcileStats
 		wantCompleteCalls int
 		wantDeleteObjects int
 		wantDeleteRows    int
-		wantReleaseCalls  int
 	}{
 		{
 			name:              "recovers matching object",
@@ -152,7 +104,7 @@ func TestImageReconcilerRun(t *testing.T) {
 			wantDeleteRows: 1,
 		},
 		{
-			name:              "deletes invalid object before claimed row",
+			name:              "deletes invalid object before pending row",
 			heads:             []fakeHeadResult{{metadata: invalid}},
 			deleteRows:        1,
 			want:              ImageReconcileStats{Examined: 1, Removed: 1},
@@ -160,36 +112,38 @@ func TestImageReconcilerRun(t *testing.T) {
 			wantDeleteRows:    1,
 		},
 		{
-			name:              "retains row and releases claim when invalid object deletion fails",
+			name:              "retains row when invalid object deletion fails",
 			heads:             []fakeHeadResult{{metadata: invalid}},
 			objectDeleteErr:   errors.New("r2 unavailable"),
 			want:              ImageReconcileStats{Examined: 1, Failed: 1},
 			wantDeleteObjects: 1,
-			wantReleaseCalls:  1,
 		},
 		{
-			name:             "defers transient head failure and releases claim",
-			heads:            []fakeHeadResult{{err: errors.New("r2 unavailable")}},
-			want:             ImageReconcileStats{Examined: 1, Deferred: 1},
-			wantReleaseCalls: 1,
+			name:  "defers transient head failure",
+			heads: []fakeHeadResult{{err: errors.New("r2 unavailable")}},
+			want:  ImageReconcileStats{Examined: 1, Deferred: 1},
 		},
 		{
-			name:              "treats conditional claimed completion miss as a race",
+			name:              "defers when another actor completes first",
 			heads:             []fakeHeadResult{{metadata: matching}},
 			completeErr:       pgx.ErrNoRows,
 			want:              ImageReconcileStats{Examined: 1, Deferred: 1},
 			wantCompleteCalls: 1,
 		},
+		{
+			name:           "defers when another actor removes row first",
+			heads:          []fakeHeadResult{missing},
+			want:           ImageReconcileStats{Examined: 1, Deferred: 1},
+			wantDeleteRows: 1,
+		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			img := pendingImageFixture()
 			queries := &fakeImageReconcilerQueries{
-				images:      []*store.Image{img},
+				images:      []*store.Image{pendingImageFixture()},
 				completeErr: tt.completeErr,
 				deleteRows:  tt.deleteRows,
-				deleteErr:   tt.deleteErr,
 			}
 			objects := &fakeImageReconcilerObjects{heads: tt.heads, deleteErr: tt.objectDeleteErr}
 			reconciler := &ImageReconciler{q: queries, objects: objects, now: time.Now}
@@ -200,34 +154,11 @@ func TestImageReconcilerRun(t *testing.T) {
 			assert.Equal(t, tt.wantCompleteCalls, queries.completeCalls)
 			assert.Equal(t, tt.wantDeleteObjects, objects.deleteCalls)
 			assert.Equal(t, tt.wantDeleteRows, queries.deleteRowCalls)
-			assert.Equal(t, tt.wantReleaseCalls, queries.releaseCalls)
 		})
 	}
 }
 
-func TestImageReconcilerClaimBlocksConfirmInterleaving(t *testing.T) {
-	queries := &fakeImageReconcilerQueries{images: []*store.Image{pendingImageFixture()}, deleteRows: 1}
-	invalid := &objectstore.ObjectMetadata{ContentType: "image/png", ContentLength: 123}
-	confirmSucceeded := true
-	objects := &fakeImageReconcilerObjects{
-		heads: []fakeHeadResult{{metadata: invalid}},
-		onHead: func(call int) {
-			if call == 0 {
-				confirmSucceeded = queries.attemptConfirm()
-			}
-		},
-	}
-	reconciler := &ImageReconciler{q: queries, objects: objects, now: time.Now}
-
-	stats := reconciler.Run(context.Background())
-
-	assert.False(t, confirmSucceeded, "confirmation cannot complete while reconciliation owns the row")
-	assert.Equal(t, ImageReconcileStats{Examined: 1, Removed: 1}, stats)
-	assert.Equal(t, 1, objects.deleteCalls)
-	assert.Equal(t, 1, queries.deleteRowCalls)
-}
-
-func TestImageReconcilerRunUsesOldestHundredCutoffAndClaimLease(t *testing.T) {
+func TestImageReconcilerRunUsesOldestHundredCutoff(t *testing.T) {
 	now := time.Date(2026, time.July, 17, 12, 0, 0, 0, time.UTC)
 	queries := &fakeImageReconcilerQueries{}
 	reconciler := &ImageReconciler{
@@ -242,13 +173,6 @@ func TestImageReconcilerRunUsesOldestHundredCutoffAndClaimLease(t *testing.T) {
 	assert.Equal(t, pendingImageBatchLimit, queries.listParams.Limit)
 	assert.Equal(t, now.Add(-pendingImageAge), queries.listParams.CreatedAt.Time)
 	assert.Equal(t, ImageReconcileStats{}, stats)
-
-	queries.images = []*store.Image{pendingImageFixture()}
-	queries.claimErr = pgx.ErrNoRows
-	reconciler.Run(context.Background())
-	require.NotNil(t, queries.claimParams)
-	assert.Equal(t, now, queries.claimParams.ClaimedAt.Time)
-	assert.Equal(t, now.Add(-pendingImageClaimLease), queries.claimParams.ExpiredBefore.Time)
 }
 
 func TestImageReconcilerTransientDatabaseFailuresRetainWork(t *testing.T) {
@@ -262,40 +186,26 @@ func TestImageReconcilerTransientDatabaseFailuresRetainWork(t *testing.T) {
 		heads              []fakeHeadResult
 		want               ImageReconcileStats
 		wantHeadCalls      int
-		wantDeleteCalls    int
 		wantDeleteRowCalls int
-		wantReleaseCalls   int
-		wantClaimed        bool
 	}{
 		{
 			name: "list failure leaves every row untouched",
 			configure: func(q *fakeImageReconcilerQueries) {
 				q.listErr = transient
 			},
-			want:        ImageReconcileStats{Failed: 1},
-			wantClaimed: false,
+			want: ImageReconcileStats{Failed: 1},
 		},
 		{
-			name: "claim failure leaves row and object untouched",
-			configure: func(q *fakeImageReconcilerQueries) {
-				q.claimErr = transient
-			},
-			want:        ImageReconcileStats{Examined: 1, Failed: 1},
-			wantClaimed: false,
-		},
-		{
-			name: "completion failure releases claim for retry",
+			name: "completion failure leaves row for retry",
 			configure: func(q *fakeImageReconcilerQueries) {
 				q.completeErr = transient
 			},
-			heads:            []fakeHeadResult{{metadata: matching}},
-			want:             ImageReconcileStats{Examined: 1, Failed: 1},
-			wantHeadCalls:    1,
-			wantReleaseCalls: 1,
-			wantClaimed:      false,
+			heads:         []fakeHeadResult{{metadata: matching}},
+			want:          ImageReconcileStats{Examined: 1, Failed: 1},
+			wantHeadCalls: 1,
 		},
 		{
-			name: "row deletion failure releases claim and retains missing row",
+			name: "row deletion failure leaves missing row for retry",
 			configure: func(q *fakeImageReconcilerQueries) {
 				q.deleteErr = transient
 			},
@@ -303,19 +213,6 @@ func TestImageReconcilerTransientDatabaseFailuresRetainWork(t *testing.T) {
 			want:               ImageReconcileStats{Examined: 1, Failed: 1},
 			wantHeadCalls:      1,
 			wantDeleteRowCalls: 1,
-			wantReleaseCalls:   1,
-			wantClaimed:        false,
-		},
-		{
-			name: "claim release failure retains leased row and object",
-			configure: func(q *fakeImageReconcilerQueries) {
-				q.releaseErr = transient
-			},
-			heads:            []fakeHeadResult{{err: errors.New("r2 temporarily unavailable")}},
-			want:             ImageReconcileStats{Examined: 1, Failed: 1},
-			wantHeadCalls:    1,
-			wantReleaseCalls: 1,
-			wantClaimed:      true,
 		},
 	}
 
@@ -330,10 +227,7 @@ func TestImageReconcilerTransientDatabaseFailuresRetainWork(t *testing.T) {
 
 			assert.Equal(t, tt.want, stats)
 			assert.Equal(t, tt.wantHeadCalls, objects.headCalls)
-			assert.Equal(t, tt.wantDeleteCalls, objects.deleteCalls)
 			assert.Equal(t, tt.wantDeleteRowCalls, queries.deleteRowCalls)
-			assert.Equal(t, tt.wantReleaseCalls, queries.releaseCalls)
-			assert.Equal(t, tt.wantClaimed, queries.claimed)
 			assert.False(t, queries.rowRemoved, "a transient database failure must leave the row for retry")
 		})
 	}

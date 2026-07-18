@@ -16,15 +16,12 @@ import (
 const (
 	pendingImageAge        = 24 * time.Hour
 	pendingImageBatchLimit = int32(100)
-	pendingImageClaimLease = 30 * time.Minute
 )
 
 type imageReconcilerQueries interface {
 	ListStalePendingImages(context.Context, *store.ListStalePendingImagesParams) ([]*store.Image, error)
-	ClaimPendingImage(context.Context, *store.ClaimPendingImageParams) (*store.Image, error)
-	CompleteClaimedPendingImage(context.Context, *store.CompleteClaimedPendingImageParams) (*store.Image, error)
-	DeleteClaimedPendingImage(context.Context, *store.DeleteClaimedPendingImageParams) (int64, error)
-	ReleasePendingImageClaim(context.Context, *store.ReleasePendingImageClaimParams) (int64, error)
+	CompletePendingImage(context.Context, *store.CompletePendingImageParams) (*store.Image, error)
+	DeletePendingImage(context.Context, pgtype.UUID) (int64, error)
 }
 
 type imageReconcilerObjectStore interface {
@@ -89,49 +86,29 @@ func (r *ImageReconciler) Run(ctx context.Context) ImageReconcileStats {
 			break
 		}
 		stats.Examined++
-		claimedAt := r.now().UTC()
-		claimUUID := uuid.New()
-		claimToken := pgtype.UUID{Bytes: claimUUID, Valid: true}
-		claimed, claimErr := r.q.ClaimPendingImage(ctx, &store.ClaimPendingImageParams{
-			ID:            img.ID,
-			Token:         claimToken,
-			ClaimedAt:     pgtype.Timestamptz{Time: claimedAt, Valid: true},
-			ExpiredBefore: pgtype.Timestamptz{Time: claimedAt.Add(-pendingImageClaimLease), Valid: true},
-		})
-		if errors.Is(claimErr, pgx.ErrNoRows) {
-			stats.Deferred++
-			continue
-		}
-		if claimErr != nil {
-			stats.Failed++
-			slog.ErrorContext(ctx, "failed to claim pending image for reconciliation",
-				"image_id", uuid.UUID(img.ID.Bytes).String(), "error", claimErr)
-			continue
-		}
-		img = claimed
-
 		imageID := uuid.UUID(img.ID.Bytes).String()
 		attrs := []any{
 			"image_id", imageID,
 			"tenant_id", uuid.UUID(img.TenantID.Bytes).String(),
 			"job_id", uuid.UUID(img.JobID.Bytes).String(),
 			"key", img.ObjectKey,
-			"claim_token", claimUUID.String(),
 		}
 
 		metadata, headErr := r.objects.Head(ctx, img.ObjectKey)
 		if errors.Is(headErr, objectstore.ErrObjectNotFound) {
-			r.removeClaimedRow(ctx, img.ID, claimToken, attrs, "missing", &stats)
+			r.removePendingRow(ctx, img.ID, attrs, "missing", &stats)
 			continue
 		}
 		if headErr != nil {
-			r.deferClaim(ctx, img.ID, claimToken, attrs, headErr, &stats)
+			stats.Deferred++
+			slog.WarnContext(ctx, "deferred pending image reconciliation",
+				append(attrs, "reason", headErr)...)
 			continue
 		}
 
 		if imageMetadataMatches(img, metadata) {
-			_, completeErr := r.q.CompleteClaimedPendingImage(ctx, &store.CompleteClaimedPendingImageParams{
-				ID: img.ID, JobID: img.JobID, TenantID: img.TenantID, ReconcileToken: claimToken,
+			_, completeErr := r.q.CompletePendingImage(ctx, &store.CompletePendingImageParams{
+				ID: img.ID, JobID: img.JobID, TenantID: img.TenantID,
 			})
 			if completeErr == nil {
 				stats.Recovered++
@@ -139,16 +116,15 @@ func (r *ImageReconciler) Run(ctx context.Context) ImageReconcileStats {
 				stats.Deferred++
 			} else {
 				stats.Failed++
-				slog.ErrorContext(ctx, "failed to recover claimed pending image upload",
+				slog.ErrorContext(ctx, "failed to recover pending image upload",
 					append(attrs, "error", completeErr)...)
-				r.releaseClaim(ctx, img.ID, claimToken, attrs)
 			}
 			continue
 		}
 
 		if deleteErr := r.objects.Delete(ctx, img.ObjectKey); deleteErr != nil {
 			stats.Failed++
-			slog.ErrorContext(ctx, "failed to delete invalid claimed pending image object",
+			slog.ErrorContext(ctx, "failed to delete invalid pending image object",
 				append(attrs,
 					"expected_content_type", img.ContentType,
 					"actual_content_type", metadata.ContentType,
@@ -156,11 +132,10 @@ func (r *ImageReconciler) Run(ctx context.Context) ImageReconcileStats {
 					"actual_size", metadata.ContentLength,
 					"error", deleteErr,
 				)...)
-			r.releaseClaim(ctx, img.ID, claimToken, attrs)
 			continue
 		}
 
-		r.removeClaimedRow(ctx, img.ID, claimToken, attrs, "invalid", &stats)
+		r.removePendingRow(ctx, img.ID, attrs, "invalid", &stats)
 	}
 
 	r.logSummary(ctx, stats)
@@ -173,57 +148,23 @@ func imageMetadataMatches(img *store.Image, metadata *objectstore.ObjectMetadata
 		metadata.ContentLength == img.ExpectedSize.Int64
 }
 
-func (r *ImageReconciler) removeClaimedRow(
+func (r *ImageReconciler) removePendingRow(
 	ctx context.Context,
-	imageID, claimToken pgtype.UUID,
+	imageID pgtype.UUID,
 	attrs []any,
 	reason string,
 	stats *ImageReconcileStats,
 ) {
-	removed, err := r.q.DeleteClaimedPendingImage(ctx, &store.DeleteClaimedPendingImageParams{
-		ID: imageID, ReconcileToken: claimToken,
-	})
+	removed, err := r.q.DeletePendingImage(ctx, imageID)
 	if err != nil {
 		stats.Failed++
-		slog.ErrorContext(ctx, "failed to remove claimed pending image row",
+		slog.ErrorContext(ctx, "failed to remove pending image row",
 			append(attrs, "reason", reason, "error", err)...)
-		r.releaseClaim(ctx, imageID, claimToken, attrs)
 	} else if removed == 1 {
 		stats.Removed++
 	} else {
 		stats.Deferred++
 	}
-}
-
-func (r *ImageReconciler) deferClaim(
-	ctx context.Context,
-	imageID, claimToken pgtype.UUID,
-	attrs []any,
-	reason error,
-	stats *ImageReconcileStats,
-) {
-	if !r.releaseClaim(ctx, imageID, claimToken, attrs) {
-		stats.Failed++
-		return
-	}
-	stats.Deferred++
-	slog.WarnContext(ctx, "deferred claimed pending image",
-		append(attrs, "reason", reason)...)
-}
-
-func (r *ImageReconciler) releaseClaim(
-	ctx context.Context,
-	imageID, claimToken pgtype.UUID,
-	attrs []any,
-) bool {
-	_, err := r.q.ReleasePendingImageClaim(ctx, &store.ReleasePendingImageClaimParams{
-		ID: imageID, ReconcileToken: claimToken,
-	})
-	if err != nil {
-		slog.ErrorContext(ctx, "failed to release pending image reconciliation claim",
-			append(attrs, "error", err)...)
-	}
-	return err == nil
 }
 
 func (r *ImageReconciler) logSummary(ctx context.Context, stats ImageReconcileStats) {

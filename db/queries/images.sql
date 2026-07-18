@@ -31,33 +31,6 @@ WHERE id = $1
   AND job_id = $2
   AND tenant_id = $3
   AND upload_status = 'PENDING'
-  AND reconcile_token IS NULL
-RETURNING *;
-
--- name: ClaimPendingImage :one
-UPDATE images
-SET
-  reconcile_token = sqlc.arg('token'),
-  reconcile_started_at = sqlc.arg('claimed_at')
-WHERE id = sqlc.arg('id')
-  AND upload_status = 'PENDING'
-  AND (
-    reconcile_token IS NULL
-    OR reconcile_started_at < sqlc.arg('expired_before')
-  )
-RETURNING *;
-
--- name: CompleteClaimedPendingImage :one
-UPDATE images
-SET
-  upload_status = 'COMPLETE',
-  reconcile_token = NULL,
-  reconcile_started_at = NULL
-WHERE id = $1
-  AND job_id = $2
-  AND tenant_id = $3
-  AND upload_status = 'PENDING'
-  AND reconcile_token = $4
 RETURNING *;
 
 -- name: ListStalePendingImages :many
@@ -71,21 +44,6 @@ LIMIT $2;
 DELETE FROM images
 WHERE id = $1
   AND upload_status = 'PENDING';
-
--- name: DeleteClaimedPendingImage :execrows
-DELETE FROM images
-WHERE id = $1
-  AND upload_status = 'PENDING'
-  AND reconcile_token = $2;
-
--- name: ReleasePendingImageClaim :execrows
-UPDATE images
-SET
-  reconcile_token = NULL,
-  reconcile_started_at = NULL
-WHERE id = $1
-  AND upload_status = 'PENDING'
-  AND reconcile_token = $2;
 
 -- name: DeleteImage :exec
 DELETE FROM images
