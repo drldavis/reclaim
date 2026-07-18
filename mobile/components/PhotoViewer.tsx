@@ -2,10 +2,9 @@ import { Ionicons } from '@expo/vector-icons';
 import { Alert, Pressable, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import ImageViewing from 'react-native-image-viewing';
-import type { ImageRecord } from '../lib/hooks/useRoomImages';
 
 type PhotoViewerProps = {
-  images: ImageRecord[];
+  images: { id: string; url: string }[];
   initialIndex: number;
   visible: boolean;
   onClose: () => void;
