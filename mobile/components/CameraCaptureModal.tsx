@@ -113,19 +113,12 @@ export function CameraCaptureModal({
     onClose();
   }
 
-  // Deleting mid-review keeps the viewer open: the list shifts the next shot
-  // into the current position, so only clamp the index (deleting the last
-  // shot) or close (deleting the only shot).
+  // Close the review viewer only when the last shot is gone; otherwise leave it
+  // open and let PhotoViewer re-seat itself on the remaining shots.
   function deleteShot(imageId: string) {
     const remaining = shots.filter((shot) => shot.uri !== imageId);
     setShots(remaining);
-    if (remaining.length === 0) {
-      setViewerIndex(null);
-    } else {
-      setViewerIndex((prev) =>
-        prev === null ? null : Math.min(prev, remaining.length - 1),
-      );
-    }
+    if (remaining.length === 0) setViewerIndex(null);
   }
 
   const lastShot = shots.at(-1);
