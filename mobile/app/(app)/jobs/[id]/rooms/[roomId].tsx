@@ -175,30 +175,17 @@ export default function RoomViewScreen() {
           title: roomName ?? "Room",
           headerLeft: () => <BackButton to={`/jobs/${jobId}`} label="Job" />,
           headerRight: () => (
-            <View style={{ flexDirection: "row" }}>
-              <Pressable
-                onPress={() => setCameraVisible(true)}
-                accessibilityLabel="Take Photo"
-                style={{ paddingHorizontal: 8, paddingVertical: 4 }}
-              >
-                <Ionicons
-                  name="camera-outline"
-                  size={20}
-                  color={colors.foreground}
-                />
-              </Pressable>
-              <Pressable
-                onPress={handleDeleteRoom}
-                accessibilityLabel="Delete Room"
-                style={{ paddingHorizontal: 8, paddingVertical: 4 }}
-              >
-                <Ionicons
-                  name="trash-outline"
-                  size={20}
-                  color={colors.foreground}
-                />
-              </Pressable>
-            </View>
+            <Pressable
+              onPress={handleDeleteRoom}
+              accessibilityLabel="Delete Room"
+              style={{ paddingHorizontal: 8, paddingVertical: 4 }}
+            >
+              <Ionicons
+                name="trash-outline"
+                size={20}
+                color={colors.foreground}
+              />
+            </Pressable>
           ),
         }}
       />
