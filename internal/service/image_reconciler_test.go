@@ -32,7 +32,7 @@ func (f *fakeImageReconcilerQueries) ListStalePendingImages(_ context.Context, p
 	return f.images, f.listErr
 }
 
-func (f *fakeImageReconcilerQueries) CompletePendingImage(_ context.Context, _ *store.CompletePendingImageParams) (*store.Image, error) {
+func (f *fakeImageReconcilerQueries) CompleteImage(_ context.Context, _ *store.CompleteImageParams) (*store.Image, error) {
 	f.completeCalls++
 	if f.completeErr != nil {
 		return nil, f.completeErr
@@ -40,7 +40,7 @@ func (f *fakeImageReconcilerQueries) CompletePendingImage(_ context.Context, _ *
 	return f.images[0], nil
 }
 
-func (f *fakeImageReconcilerQueries) DeletePendingImage(_ context.Context, _ pgtype.UUID) (int64, error) {
+func (f *fakeImageReconcilerQueries) DeletePendingImage(_ context.Context, _ *store.DeletePendingImageParams) (int64, error) {
 	f.deleteRowCalls++
 	if f.deleteErr == nil && f.deleteRows == 1 {
 		f.rowRemoved = true

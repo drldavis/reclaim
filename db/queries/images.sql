@@ -24,13 +24,11 @@ WHERE id = $1
   AND job_id = $2
   AND tenant_id = $3;
 
--- name: CompletePendingImage :one
+-- name: CompleteImage :one
 UPDATE images
 SET upload_status = 'COMPLETE'
 WHERE id = $1
-  AND job_id = $2
-  AND tenant_id = $3
-  AND upload_status = 'PENDING'
+  AND tenant_id = $2
 RETURNING *;
 
 -- name: ListStalePendingImages :many
@@ -43,6 +41,7 @@ LIMIT $2;
 -- name: DeletePendingImage :execrows
 DELETE FROM images
 WHERE id = $1
+  AND tenant_id = $2
   AND upload_status = 'PENDING';
 
 -- name: DeleteImage :exec

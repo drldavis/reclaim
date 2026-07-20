@@ -15,23 +15,20 @@ import (
 )
 
 type confirmRaceQueries struct {
-	reads       []*store.Image
-	readErrs    []error
-	readCalls   int
-	completeErr error
+	reads          []*store.Image
+	readCalls      int
+	completeResult *store.Image
+	completeErr    error
 }
 
 func (f *confirmRaceQueries) GetImageForJob(context.Context, *store.GetImageForJobParams) (*store.Image, error) {
 	call := f.readCalls
 	f.readCalls++
-	if call < len(f.readErrs) && f.readErrs[call] != nil {
-		return nil, f.readErrs[call]
-	}
 	return f.reads[call], nil
 }
 
-func (f *confirmRaceQueries) CompletePendingImage(context.Context, *store.CompletePendingImageParams) (*store.Image, error) {
-	return nil, f.completeErr
+func (f *confirmRaceQueries) CompleteImage(context.Context, *store.CompleteImageParams) (*store.Image, error) {
+	return f.completeResult, f.completeErr
 }
 
 func (f *confirmRaceQueries) GetJob(context.Context, *store.GetJobParams) (*store.Job, error) {
@@ -42,7 +39,7 @@ func (f *confirmRaceQueries) InsertPendingImage(context.Context, *store.InsertPe
 	panic("unexpected InsertPendingImage")
 }
 
-func (f *confirmRaceQueries) DeletePendingImage(context.Context, pgtype.UUID) (int64, error) {
+func (f *confirmRaceQueries) DeletePendingImage(context.Context, *store.DeletePendingImageParams) (int64, error) {
 	panic("unexpected DeletePendingImage")
 }
 
@@ -76,13 +73,13 @@ func (confirmRaceObjects) Delete(context.Context, string) error {
 	panic("unexpected Delete")
 }
 
-func TestImageConfirmRaceRereadOutcomes(t *testing.T) {
-	t.Run("completed by reconciler is idempotent success", func(t *testing.T) {
+func TestImageConfirmCompletionOutcomes(t *testing.T) {
+	t.Run("completion is idempotent when another actor completes first", func(t *testing.T) {
 		pending := confirmRaceImage("PENDING")
 		complete := confirmRaceImage("COMPLETE")
 		queries := &confirmRaceQueries{
-			reads:       []*store.Image{pending, complete},
-			completeErr: pgx.ErrNoRows,
+			reads:          []*store.Image{pending},
+			completeResult: complete,
 		}
 		svc := NewImageService(queries, confirmRaceObjects{})
 
@@ -90,13 +87,13 @@ func TestImageConfirmRaceRereadOutcomes(t *testing.T) {
 
 		require.NoError(t, err)
 		assert.Equal(t, confirmImageID, result.ID)
+		assert.Equal(t, 1, queries.readCalls)
 	})
 
 	t.Run("deleted binding is not found", func(t *testing.T) {
 		pending := confirmRaceImage("PENDING")
 		queries := &confirmRaceQueries{
 			reads:       []*store.Image{pending},
-			readErrs:    []error{nil, pgx.ErrNoRows},
 			completeErr: pgx.ErrNoRows,
 		}
 		svc := NewImageService(queries, confirmRaceObjects{})
@@ -105,6 +102,7 @@ func TestImageConfirmRaceRereadOutcomes(t *testing.T) {
 
 		require.Error(t, err)
 		assert.ErrorIs(t, err, ErrNotFound)
+		assert.Equal(t, 1, queries.readCalls)
 	})
 }
 

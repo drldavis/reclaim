@@ -20,8 +20,8 @@ const (
 
 type imageReconcilerQueries interface {
 	ListStalePendingImages(context.Context, *store.ListStalePendingImagesParams) ([]*store.Image, error)
-	CompletePendingImage(context.Context, *store.CompletePendingImageParams) (*store.Image, error)
-	DeletePendingImage(context.Context, pgtype.UUID) (int64, error)
+	CompleteImage(context.Context, *store.CompleteImageParams) (*store.Image, error)
+	DeletePendingImage(context.Context, *store.DeletePendingImageParams) (int64, error)
 }
 
 type imageReconcilerObjectStore interface {
@@ -96,7 +96,7 @@ func (r *ImageReconciler) Run(ctx context.Context) ImageReconcileStats {
 
 		metadata, headErr := r.objects.Head(ctx, img.ObjectKey)
 		if errors.Is(headErr, objectstore.ErrObjectNotFound) {
-			r.removePendingRow(ctx, img.ID, attrs, "missing", &stats)
+			r.removePendingRow(ctx, img.ID, img.TenantID, attrs, "missing", &stats)
 			continue
 		}
 		if headErr != nil {
@@ -107,8 +107,8 @@ func (r *ImageReconciler) Run(ctx context.Context) ImageReconcileStats {
 		}
 
 		if imageMetadataMatches(img, metadata) {
-			_, completeErr := r.q.CompletePendingImage(ctx, &store.CompletePendingImageParams{
-				ID: img.ID, JobID: img.JobID, TenantID: img.TenantID,
+			_, completeErr := r.q.CompleteImage(ctx, &store.CompleteImageParams{
+				ID: img.ID, TenantID: img.TenantID,
 			})
 			if completeErr == nil {
 				stats.Recovered++
@@ -135,7 +135,7 @@ func (r *ImageReconciler) Run(ctx context.Context) ImageReconcileStats {
 			continue
 		}
 
-		r.removePendingRow(ctx, img.ID, attrs, "invalid", &stats)
+		r.removePendingRow(ctx, img.ID, img.TenantID, attrs, "invalid", &stats)
 	}
 
 	r.logSummary(ctx, stats)
@@ -150,12 +150,14 @@ func imageMetadataMatches(img *store.Image, metadata *objectstore.ObjectMetadata
 
 func (r *ImageReconciler) removePendingRow(
 	ctx context.Context,
-	imageID pgtype.UUID,
+	imageID, tenantID pgtype.UUID,
 	attrs []any,
 	reason string,
 	stats *ImageReconcileStats,
 ) {
-	removed, err := r.q.DeletePendingImage(ctx, imageID)
+	removed, err := r.q.DeletePendingImage(ctx, &store.DeletePendingImageParams{
+		ID: imageID, TenantID: tenantID,
+	})
 	if err != nil {
 		stats.Failed++
 		slog.ErrorContext(ctx, "failed to remove pending image row",

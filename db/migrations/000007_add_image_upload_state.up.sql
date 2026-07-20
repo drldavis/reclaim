@@ -1,3 +1,6 @@
+-- expected_size records the signed Content-Length so confirmation and
+-- reconciliation can verify the R2 object. Existing COMPLETE rows predate
+-- that verification, so their expected size remains unknown.
 ALTER TABLE images
   ADD COLUMN upload_status TEXT NOT NULL DEFAULT 'COMPLETE',
   ADD COLUMN expected_size BIGINT;
