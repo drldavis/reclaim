@@ -11,6 +11,37 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const completeImage = `-- name: CompleteImage :one
+UPDATE images
+SET upload_status = 'COMPLETE'
+WHERE id = $1
+  AND tenant_id = $2
+RETURNING id, tenant_id, job_id, room_id, object_key, content_type, created_by, created_at, upload_status, expected_size
+`
+
+type CompleteImageParams struct {
+	ID       pgtype.UUID `json:"id"`
+	TenantID pgtype.UUID `json:"tenant_id"`
+}
+
+func (q *Queries) CompleteImage(ctx context.Context, arg *CompleteImageParams) (*Image, error) {
+	row := q.db.QueryRow(ctx, completeImage, arg.ID, arg.TenantID)
+	var i Image
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.JobID,
+		&i.RoomID,
+		&i.ObjectKey,
+		&i.ContentType,
+		&i.CreatedBy,
+		&i.CreatedAt,
+		&i.UploadStatus,
+		&i.ExpectedSize,
+	)
+	return &i, err
+}
+
 const deleteImage = `-- name: DeleteImage :exec
 DELETE FROM images
 WHERE id = $1
@@ -27,8 +58,28 @@ func (q *Queries) DeleteImage(ctx context.Context, arg *DeleteImageParams) error
 	return err
 }
 
+const deletePendingImage = `-- name: DeletePendingImage :execrows
+DELETE FROM images
+WHERE id = $1
+  AND tenant_id = $2
+  AND upload_status = 'PENDING'
+`
+
+type DeletePendingImageParams struct {
+	ID       pgtype.UUID `json:"id"`
+	TenantID pgtype.UUID `json:"tenant_id"`
+}
+
+func (q *Queries) DeletePendingImage(ctx context.Context, arg *DeletePendingImageParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deletePendingImage, arg.ID, arg.TenantID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const getImage = `-- name: GetImage :one
-SELECT id, tenant_id, job_id, room_id, object_key, content_type, created_by, created_at FROM images
+SELECT id, tenant_id, job_id, room_id, object_key, content_type, created_by, created_at, upload_status, expected_size FROM images
 WHERE id = $1
   AND tenant_id = $2
 `
@@ -50,33 +101,73 @@ func (q *Queries) GetImage(ctx context.Context, arg *GetImageParams) (*Image, er
 		&i.ContentType,
 		&i.CreatedBy,
 		&i.CreatedAt,
+		&i.UploadStatus,
+		&i.ExpectedSize,
 	)
 	return &i, err
 }
 
-const insertImage = `-- name: InsertImage :one
-INSERT INTO images (tenant_id, job_id, room_id, object_key, content_type, created_by)
-VALUES ($1, $2, $3, $4, $5, $6)
-RETURNING id, tenant_id, job_id, room_id, object_key, content_type, created_by, created_at
+const getImageForJob = `-- name: GetImageForJob :one
+SELECT id, tenant_id, job_id, room_id, object_key, content_type, created_by, created_at, upload_status, expected_size FROM images
+WHERE id = $1
+  AND job_id = $2
+  AND tenant_id = $3
 `
 
-type InsertImageParams struct {
-	TenantID    pgtype.UUID `json:"tenant_id"`
-	JobID       pgtype.UUID `json:"job_id"`
-	RoomID      string      `json:"room_id"`
-	ObjectKey   string      `json:"object_key"`
-	ContentType string      `json:"content_type"`
-	CreatedBy   pgtype.UUID `json:"created_by"`
+type GetImageForJobParams struct {
+	ID       pgtype.UUID `json:"id"`
+	JobID    pgtype.UUID `json:"job_id"`
+	TenantID pgtype.UUID `json:"tenant_id"`
 }
 
-func (q *Queries) InsertImage(ctx context.Context, arg *InsertImageParams) (*Image, error) {
-	row := q.db.QueryRow(ctx, insertImage,
+func (q *Queries) GetImageForJob(ctx context.Context, arg *GetImageForJobParams) (*Image, error) {
+	row := q.db.QueryRow(ctx, getImageForJob, arg.ID, arg.JobID, arg.TenantID)
+	var i Image
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.JobID,
+		&i.RoomID,
+		&i.ObjectKey,
+		&i.ContentType,
+		&i.CreatedBy,
+		&i.CreatedAt,
+		&i.UploadStatus,
+		&i.ExpectedSize,
+	)
+	return &i, err
+}
+
+const insertPendingImage = `-- name: InsertPendingImage :one
+INSERT INTO images (
+  id, tenant_id, job_id, room_id, object_key, content_type, created_by,
+  upload_status, expected_size
+)
+VALUES ($1, $2, $3, $4, $5, $6, $7, 'PENDING', $8)
+RETURNING id, tenant_id, job_id, room_id, object_key, content_type, created_by, created_at, upload_status, expected_size
+`
+
+type InsertPendingImageParams struct {
+	ID           pgtype.UUID `json:"id"`
+	TenantID     pgtype.UUID `json:"tenant_id"`
+	JobID        pgtype.UUID `json:"job_id"`
+	RoomID       string      `json:"room_id"`
+	ObjectKey    string      `json:"object_key"`
+	ContentType  string      `json:"content_type"`
+	CreatedBy    pgtype.UUID `json:"created_by"`
+	ExpectedSize pgtype.Int8 `json:"expected_size"`
+}
+
+func (q *Queries) InsertPendingImage(ctx context.Context, arg *InsertPendingImageParams) (*Image, error) {
+	row := q.db.QueryRow(ctx, insertPendingImage,
+		arg.ID,
 		arg.TenantID,
 		arg.JobID,
 		arg.RoomID,
 		arg.ObjectKey,
 		arg.ContentType,
 		arg.CreatedBy,
+		arg.ExpectedSize,
 	)
 	var i Image
 	err := row.Scan(
@@ -88,14 +179,17 @@ func (q *Queries) InsertImage(ctx context.Context, arg *InsertImageParams) (*Ima
 		&i.ContentType,
 		&i.CreatedBy,
 		&i.CreatedAt,
+		&i.UploadStatus,
+		&i.ExpectedSize,
 	)
 	return &i, err
 }
 
 const listImagesByJob = `-- name: ListImagesByJob :many
-SELECT id, tenant_id, job_id, room_id, object_key, content_type, created_by, created_at FROM images
+SELECT id, tenant_id, job_id, room_id, object_key, content_type, created_by, created_at, upload_status, expected_size FROM images
 WHERE job_id = $1
   AND tenant_id = $2
+  AND upload_status = 'COMPLETE'
 ORDER BY created_at ASC
 `
 
@@ -122,6 +216,52 @@ func (q *Queries) ListImagesByJob(ctx context.Context, arg *ListImagesByJobParam
 			&i.ContentType,
 			&i.CreatedBy,
 			&i.CreatedAt,
+			&i.UploadStatus,
+			&i.ExpectedSize,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, &i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listStalePendingImages = `-- name: ListStalePendingImages :many
+SELECT id, tenant_id, job_id, room_id, object_key, content_type, created_by, created_at, upload_status, expected_size FROM images
+WHERE upload_status = 'PENDING'
+  AND created_at < $1
+ORDER BY created_at ASC
+LIMIT $2
+`
+
+type ListStalePendingImagesParams struct {
+	CreatedAt pgtype.Timestamptz `json:"created_at"`
+	Limit     int32              `json:"limit"`
+}
+
+func (q *Queries) ListStalePendingImages(ctx context.Context, arg *ListStalePendingImagesParams) ([]*Image, error) {
+	rows, err := q.db.Query(ctx, listStalePendingImages, arg.CreatedAt, arg.Limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []*Image
+	for rows.Next() {
+		var i Image
+		if err := rows.Scan(
+			&i.ID,
+			&i.TenantID,
+			&i.JobID,
+			&i.RoomID,
+			&i.ObjectKey,
+			&i.ContentType,
+			&i.CreatedBy,
+			&i.CreatedAt,
+			&i.UploadStatus,
+			&i.ExpectedSize,
 		); err != nil {
 			return nil, err
 		}

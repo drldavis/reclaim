@@ -4,6 +4,7 @@ import { ActivityIndicator, Alert, Pressable, ScrollView, View } from "react-nat
 import { Ionicons } from "@expo/vector-icons";
 import * as ImagePicker from "expo-image-picker";
 import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
+import { CameraCaptureModal } from "../../../../../components/CameraCaptureModal";
 import { LineItemSheet } from "../../../../../components/LineItemSheet";
 import { PhotoGrid } from "../../../../../components/PhotoGrid";
 import { PhotoViewer } from "../../../../../components/PhotoViewer";
@@ -31,7 +32,6 @@ import {
 
 const PICKER_OPTIONS = {
   mediaTypes: ["images"],
-  quality: 0.7,
 } satisfies ImagePicker.ImagePickerOptions;
 
 // Library picks return the original file — the picker's `quality` re-encode
@@ -84,6 +84,7 @@ export default function RoomViewScreen() {
   const [sheetVisible, setSheetVisible] = useState(false);
   const [sheetItem, setSheetItem] = useState<RoomViewItem | null>(null);
   const [viewerIndex, setViewerIndex] = useState<number | null>(null);
+  const [cameraVisible, setCameraVisible] = useState(false);
 
   function handleDeleteRoom() {
     Alert.alert("Delete Room", `Remove "${roomName}" and all its items?`, [
@@ -103,25 +104,6 @@ export default function RoomViewScreen() {
         },
       },
     ]);
-  }
-
-  function uploadAssets(assets: ImagePicker.ImagePickerAsset[]) {
-    for (const asset of assets) {
-      uploadImage({ uri: asset.uri, mimeType: asset.mimeType ?? "image/jpeg" });
-    }
-  }
-
-  async function takePhoto() {
-    const permission = await ImagePicker.requestCameraPermissionsAsync();
-    if (!permission.granted) {
-      Alert.alert(
-        "Camera Access Needed",
-        "Enable camera access for Reclaim in Settings to take photos.",
-      );
-      return;
-    }
-    const result = await ImagePicker.launchCameraAsync(PICKER_OPTIONS);
-    if (!result.canceled) uploadAssets(result.assets);
   }
 
   async function chooseFromLibrary() {
@@ -146,16 +128,23 @@ export default function RoomViewScreen() {
 
   function handleAddPhoto() {
     Alert.alert("Add Photo", undefined, [
-      { text: "Take Photo", onPress: () => void takePhoto() },
+      {
+        text: "Take Photo",
+        onPress: () => setCameraVisible(true),
+      },
       { text: "Choose from Library", onPress: () => void chooseFromLibrary() },
       { text: "Cancel", style: "cancel" },
     ]);
   }
 
+  // Close the viewer only when the last photo is gone; otherwise leave it open
+  // and let PhotoViewer re-seat itself on the remaining photos. On failure the
+  // viewer stays put (error surfaces via the global mutation error handler).
   async function handleDeleteImage(imageId: string) {
-    setViewerIndex(null);
+    const wasLast = images.length <= 1;
     try {
       await deleteImage(imageId);
+      if (wasLast) setViewerIndex(null);
     } catch {
       // Failures are surfaced by the global mutation error handler.
     }
@@ -188,7 +177,7 @@ export default function RoomViewScreen() {
           headerRight: () => (
             <View style={{ flexDirection: "row" }}>
               <Pressable
-                onPress={() => void takePhoto()}
+                onPress={() => setCameraVisible(true)}
                 accessibilityLabel="Take Photo"
                 style={{ paddingHorizontal: 8, paddingVertical: 4 }}
               >
@@ -293,6 +282,16 @@ export default function RoomViewScreen() {
         onSave={saveValue}
         onDelete={removeItem}
         onClose={() => setSheetItem(null)}
+      />
+
+      <CameraCaptureModal
+        visible={cameraVisible}
+        onClose={() => setCameraVisible(false)}
+        onDone={(shots) => {
+          for (const shot of shots) {
+            uploadImage({ uri: shot.uri, mimeType: "image/jpeg" });
+          }
+        }}
       />
 
       <PhotoViewer

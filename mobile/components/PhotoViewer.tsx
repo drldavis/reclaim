@@ -2,10 +2,9 @@ import { Ionicons } from '@expo/vector-icons';
 import { Alert, Pressable, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import ImageViewing from 'react-native-image-viewing';
-import type { ImageRecord } from '../lib/hooks/useRoomImages';
 
 type PhotoViewerProps = {
-  images: ImageRecord[];
+  images: { id: string; url: string }[];
   initialIndex: number;
   visible: boolean;
   onClose: () => void;
@@ -18,8 +17,19 @@ type PhotoViewerProps = {
 export function PhotoViewer({ images, initialIndex, visible, onClose, onDelete }: PhotoViewerProps) {
   const insets = useSafeAreaInsets();
 
-  function confirmDelete(imageIndex: number) {
-    const image = images[imageIndex];
+  function confirmDelete(reportedIndex: number) {
+    // `reportedIndex` is react-native-image-viewing's own paging index. Every
+    // swipe re-derives it from the scroll position, so it normally matches the
+    // photo on screen and no clamping is needed. The library does NOT update it
+    // when `images` shrinks, though — so in the gap between a delete and the
+    // next swipe it can still point one past the new end (deleting the last
+    // photo, or deleting several in a row with no swipe between). There the
+    // pager falls back to showing the last remaining photo, so clamp to that
+    // index; the next swipe re-syncs and makes this a no-op. (We can't force a
+    // resync ourselves — remounting the pager mid-view via its key or
+    // imageIndex blanks its Modal, which is why the callers keep viewerIndex
+    // fixed while the viewer is open.)
+    const image = images[Math.min(reportedIndex, images.length - 1)];
     if (!image) return;
     Alert.alert('Delete Photo', 'Remove this photo from the room?', [
       { text: 'Cancel', style: 'cancel' },

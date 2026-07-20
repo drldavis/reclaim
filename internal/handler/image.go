@@ -1,7 +1,6 @@
 package handler
 
 import (
-	"io"
 	"net/http"
 
 	"github.com/drldavis/reclaim/internal/middleware"
@@ -17,40 +16,45 @@ func NewImageHandler(svc *service.ImageService) *ImageHandler {
 	return &ImageHandler{svc: svc}
 }
 
-func (h *ImageHandler) Upload(c echo.Context) error {
+func (h *ImageHandler) Presign(c echo.Context) error {
 	tenantID, _ := middleware.TenantIDFromCtx(c)
 	userID, _ := middleware.UserIDFromCtx(c)
-	jobID := c.Param("id")
+	jobID := c.Param("jobId")
 
-	fileHeader, err := c.FormFile("file")
-	if err != nil {
-		return echo.NewHTTPError(http.StatusBadRequest, "file is required")
+	var body struct {
+		RoomID        string `json:"room_id"`
+		ContentType   string `json:"content_type"`
+		ContentLength int64  `json:"content_length"`
 	}
-	roomID := c.FormValue("room_id")
-
-	file, err := fileHeader.Open()
-	if err != nil {
-		return echo.NewHTTPError(http.StatusBadRequest, "failed to open file")
-	}
-	defer file.Close() //nolint:errcheck
-
-	data, err := io.ReadAll(file)
-	if err != nil {
-		return echo.NewHTTPError(http.StatusBadRequest, "failed to read file")
+	if err := c.Bind(&body); err != nil {
+		return echo.NewHTTPError(http.StatusBadRequest, err.Error())
 	}
 
-	contentType := fileHeader.Header.Get("Content-Type")
-
-	img, err := h.svc.Upload(c.Request().Context(), tenantID, userID, jobID, roomID, contentType, data)
+	result, err := h.svc.Presign(
+		c.Request().Context(), tenantID, userID, jobID,
+		body.RoomID, body.ContentType, body.ContentLength,
+	)
 	if err != nil {
 		return mapServiceError(c, err)
 	}
-	return c.JSON(http.StatusCreated, img)
+	return c.JSON(http.StatusCreated, result)
+}
+
+func (h *ImageHandler) Confirm(c echo.Context) error {
+	tenantID, _ := middleware.TenantIDFromCtx(c)
+	jobID := c.Param("jobId")
+	imageID := c.Param("imageId")
+
+	img, err := h.svc.Confirm(c.Request().Context(), tenantID, jobID, imageID)
+	if err != nil {
+		return mapServiceError(c, err)
+	}
+	return c.JSON(http.StatusOK, img)
 }
 
 func (h *ImageHandler) List(c echo.Context) error {
 	tenantID, _ := middleware.TenantIDFromCtx(c)
-	jobID := c.Param("id")
+	jobID := c.Param("jobId")
 
 	images, err := h.svc.List(c.Request().Context(), tenantID, jobID)
 	if err != nil {
@@ -61,7 +65,7 @@ func (h *ImageHandler) List(c echo.Context) error {
 
 func (h *ImageHandler) Delete(c echo.Context) error {
 	tenantID, _ := middleware.TenantIDFromCtx(c)
-	imageID := c.Param("id")
+	imageID := c.Param("imageId")
 
 	if err := h.svc.Delete(c.Request().Context(), tenantID, imageID); err != nil {
 		return mapServiceError(c, err)

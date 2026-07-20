@@ -35,6 +35,10 @@ Screens/flows are defined in `scripts/screenshot.config.mjs`. The script (`scrip
 
 Prefer the Maestro CLI (`maestro --device <UDID> …`) for interaction and `xcrun simctl io <UDID> screenshot` for everyday verification captures — see the repo-root `drive-ui` command and the root `CLAUDE.md`'s "Interactive UI Driving" section (the Maestro MCP server was removed for silently driving the wrong simulator; don't re-add it). The scripts above stay for deterministic design comparison against `designs/`. When adding an icon-only control (no visible text), give it an `accessibilityLabel`, and never wrap screen content in an `accessible` container (`Pressable` with `onPress` defaults to `accessible={true}`; pass `accessible={false}` on wrapper/dismiss-layer Pressables and on `BottomSheetModal`) — otherwise the whole subtree collapses into one node for both VoiceOver and Maestro.
 
+### Authentication in Maestro
+
+Before creating any sign-in automation, reuse `maestro/sign-in.yaml`. Run it with the repository's test credentials via `EMAIL` and `PASSWORD` environment variables. Create a custom sign-in flow only after confirming that the existing flow cannot cover the needed authentication state; state why in the task update.
+
 When driving the UI with Maestro and a target element has no accessibility label (e.g. a text input that only exposes its placeholder as `hintText`, which is not a valid Maestro selector), **add an `accessibilityLabel` to the component instead of tapping by coordinates**. Coordinate taps silently break when the keyboard or other layout shifts move the element (taps land on nothing, typed text goes nowhere), and the label fixes VoiceOver at the same time.
 
 ## Architecture
