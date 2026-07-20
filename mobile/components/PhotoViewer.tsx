@@ -17,13 +17,18 @@ type PhotoViewerProps = {
 export function PhotoViewer({ images, initialIndex, visible, onClose, onDelete }: PhotoViewerProps) {
   const insets = useSafeAreaInsets();
 
-  function confirmDelete(imageIndex: number) {
-    // react-native-image-viewing tracks its own currentImageIndex and doesn't
-    // reset it when `images` shrinks (the component isn't remounted while
-    // visible), so the index handed to the header can point past the end of the
-    // array — e.g. after swiping then deleting down to one photo. The list
-    // still displays the last valid image, so clamp to match what's on screen.
-    const image = images[Math.min(imageIndex, images.length - 1)];
+  function confirmDelete(reportedIndex: number) {
+    // react-native-image-viewing keeps its own paging index and does not
+    // reconcile it when `images` shrinks under it (remounting it mid-view — by
+    // changing its key or imageIndex — leaves its Modal blank, so we can't force
+    // a resync). After deleting the photo you were on, its index therefore
+    // points one past the new end, and the pager falls back to displaying the
+    // last remaining photo. Clamp to that same last index so a delete always
+    // targets the photo actually on screen — including deleting several in a
+    // row. `initialIndex`/`viewerIndex` must stay fixed while open (see the
+    // callers) so the pager is never remounted out from under this.
+    const index = Math.min(Math.max(reportedIndex, 0), images.length - 1);
+    const image = images[index];
     if (!image) return;
     Alert.alert('Delete Photo', 'Remove this photo from the room?', [
       { text: 'Cancel', style: 'cancel' },
