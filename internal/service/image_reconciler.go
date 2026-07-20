@@ -18,7 +18,7 @@ const (
 	pendingImageBatchLimit = int32(100)
 )
 
-type imageReconcilerQueries interface {
+type imageReconcilerStore interface {
 	ListStalePendingImages(context.Context, *store.ListStalePendingImagesParams) ([]*store.Image, error)
 	CompleteImage(context.Context, *store.CompleteImageParams) (*store.Image, error)
 	DeletePendingImage(context.Context, *store.DeletePendingImageParams) (int64, error)
@@ -30,7 +30,7 @@ type imageReconcilerObjectStore interface {
 }
 
 type ImageReconciler struct {
-	q       imageReconcilerQueries
+	store   imageReconcilerStore
 	objects imageReconcilerObjectStore
 	now     func() time.Time
 }
@@ -43,8 +43,8 @@ type ImageReconcileStats struct {
 	Failed    int
 }
 
-func NewImageReconciler(q *store.Queries, objects imageReconcilerObjectStore) *ImageReconciler {
-	return &ImageReconciler{q: q, objects: objects, now: time.Now}
+func NewImageReconciler(imageStore *store.Queries, objects imageReconcilerObjectStore) *ImageReconciler {
+	return &ImageReconciler{store: imageStore, objects: objects, now: time.Now}
 }
 
 // RunLoop reconciles immediately, then once per interval until ctx is canceled.
@@ -68,7 +68,7 @@ func (r *ImageReconciler) RunLoop(ctx context.Context, interval time.Duration) {
 func (r *ImageReconciler) Run(ctx context.Context) ImageReconcileStats {
 	stats := ImageReconcileStats{}
 	cutoff := r.now().UTC().Add(-maxPendingImageAge)
-	images, err := r.q.ListStalePendingImages(ctx, &store.ListStalePendingImagesParams{
+	images, err := r.store.ListStalePendingImages(ctx, &store.ListStalePendingImagesParams{
 		CreatedAt: pgtype.Timestamptz{Time: cutoff, Valid: true},
 		Limit:     pendingImageBatchLimit,
 	})
@@ -107,7 +107,7 @@ func (r *ImageReconciler) Run(ctx context.Context) ImageReconcileStats {
 		}
 
 		if imageMetadataMatches(img, metadata) {
-			_, completeErr := r.q.CompleteImage(ctx, &store.CompleteImageParams{
+			_, completeErr := r.store.CompleteImage(ctx, &store.CompleteImageParams{
 				ID: img.ID, TenantID: img.TenantID,
 			})
 			if completeErr == nil {
@@ -158,7 +158,7 @@ func (r *ImageReconciler) removePendingRow(
 	reason string,
 	stats *ImageReconcileStats,
 ) {
-	removed, err := r.q.DeletePendingImage(ctx, &store.DeletePendingImageParams{
+	removed, err := r.store.DeletePendingImage(ctx, &store.DeletePendingImageParams{
 		ID: imageID, TenantID: tenantID,
 	})
 	if err != nil {
