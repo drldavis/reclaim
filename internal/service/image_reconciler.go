@@ -14,7 +14,7 @@ import (
 )
 
 const (
-	pendingImageAge        = 24 * time.Hour
+	maxPendingImageAge     = 24 * time.Hour
 	pendingImageBatchLimit = int32(100)
 )
 
@@ -67,7 +67,7 @@ func (r *ImageReconciler) RunLoop(ctx context.Context, interval time.Duration) {
 // conditional on PENDING so concurrent confirmation and reconcilers are safe.
 func (r *ImageReconciler) Run(ctx context.Context) ImageReconcileStats {
 	stats := ImageReconcileStats{}
-	cutoff := r.now().UTC().Add(-pendingImageAge)
+	cutoff := r.now().UTC().Add(-maxPendingImageAge)
 	images, err := r.q.ListStalePendingImages(ctx, &store.ListStalePendingImagesParams{
 		CreatedAt: pgtype.Timestamptz{Time: cutoff, Valid: true},
 		Limit:     pendingImageBatchLimit,
