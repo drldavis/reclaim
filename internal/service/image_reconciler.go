@@ -122,6 +122,9 @@ func (r *ImageReconciler) Run(ctx context.Context) ImageReconcileStats {
 			continue
 		}
 
+		// The upload URL expired long before this row became eligible for
+		// reconciliation. An object that still violates its signed metadata can
+		// never be confirmed, so remove it before deleting the pending row.
 		if deleteErr := r.objects.Delete(ctx, img.ObjectKey); deleteErr != nil {
 			stats.Failed++
 			slog.ErrorContext(ctx, "failed to delete invalid pending image object",
