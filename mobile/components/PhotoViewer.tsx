@@ -27,8 +27,7 @@ export function PhotoViewer({ images, initialIndex, visible, onClose, onDelete }
     // targets the photo actually on screen — including deleting several in a
     // row. `initialIndex`/`viewerIndex` must stay fixed while open (see the
     // callers) so the pager is never remounted out from under this.
-    const index = Math.min(Math.max(reportedIndex, 0), images.length - 1);
-    const image = images[index];
+    const image = images[Math.min(reportedIndex, images.length - 1)];
     if (!image) return;
     Alert.alert('Delete Photo', 'Remove this photo from the room?', [
       { text: 'Cancel', style: 'cancel' },
