@@ -128,7 +128,9 @@ func cleanupPendingImage(t *testing.T, imageID string) {
 		Bucket: aws.String(testObjectBucket), Key: aws.String(img.ObjectKey),
 	})
 	require.NoError(t, err)
-	rows, err := testQueries.DeletePendingImage(context.Background(), img.ID)
+	rows, err := testQueries.DeletePendingImage(context.Background(), &store.DeletePendingImageParams{
+		ID: img.ID, TenantID: img.TenantID,
+	})
 	require.NoError(t, err)
 	require.Equal(t, int64(1), rows)
 }

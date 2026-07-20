@@ -18,7 +18,8 @@ import (
 const (
 	imageDownloadPresignTTL = time.Hour
 	imageUploadPresignTTL   = 15 * time.Minute
-	maxImageUploadSize      = 15 * 1024 * 1024
+	// maxImageUploadSize is 15 MiB.
+	maxImageUploadSize = 15 * 1024 * 1024
 )
 
 // allowedImageContentTypes maps accepted upload content types to their object
@@ -40,9 +41,9 @@ type ImageObjectStore interface {
 type imageQueries interface {
 	GetJob(context.Context, *store.GetJobParams) (*store.Job, error)
 	InsertPendingImage(context.Context, *store.InsertPendingImageParams) (*store.Image, error)
-	DeletePendingImage(context.Context, pgtype.UUID) (int64, error)
+	DeletePendingImage(context.Context, *store.DeletePendingImageParams) (int64, error)
 	GetImageForJob(context.Context, *store.GetImageForJobParams) (*store.Image, error)
-	CompletePendingImage(context.Context, *store.CompletePendingImageParams) (*store.Image, error)
+	CompleteImage(context.Context, *store.CompleteImageParams) (*store.Image, error)
 	ListImagesByJob(context.Context, *store.ListImagesByJobParams) ([]*store.Image, error)
 	GetImage(context.Context, *store.GetImageParams) (*store.Image, error)
 	DeleteImage(context.Context, *store.DeleteImageParams) error
@@ -133,7 +134,9 @@ func (s *ImageService) Presign(ctx context.Context, tenantID, userID, jobID, roo
 
 	uploadURL, uploadHeaders, err := s.objects.PresignPut(ctx, key, contentType, contentLength, imageUploadPresignTTL)
 	if err != nil {
-		if _, deleteErr := s.q.DeletePendingImage(ctx, pgtype.UUID{Bytes: imageID, Valid: true}); deleteErr != nil {
+		if _, deleteErr := s.q.DeletePendingImage(ctx, &store.DeletePendingImageParams{
+			ID: pgtype.UUID{Bytes: imageID, Valid: true}, TenantID: tid,
+		}); deleteErr != nil {
 			slog.ErrorContext(ctx, "failed to remove pending image after presign failure",
 				"image_id", imageID.String(), "job_id", jobID, "key", key, "error", deleteErr)
 		}
@@ -178,6 +181,8 @@ func (s *ImageService) Confirm(ctx context.Context, tenantID, jobID, imageID str
 		return nil, fmt.Errorf("image %s has invalid upload state: %w", imageID, ErrConflict)
 	}
 
+	// Presign validates the requested metadata; HEAD verifies what R2 actually
+	// stored before the image becomes visible.
 	metadata, err := s.objects.Head(ctx, img.ObjectKey)
 	if err != nil {
 		if errors.Is(err, objectstore.ErrObjectNotFound) {
@@ -189,32 +194,16 @@ func (s *ImageService) Confirm(ctx context.Context, tenantID, jobID, imageID str
 		return nil, fmt.Errorf("image upload metadata does not match: %w", ErrConflict)
 	}
 
-	img, err = s.q.CompletePendingImage(ctx, &store.CompletePendingImageParams{
-		ID: iid, JobID: jid, TenantID: tid,
+	img, err = s.q.CompleteImage(ctx, &store.CompleteImageParams{
+		ID: iid, TenantID: tid,
 	})
-	if err == nil {
-		return s.toResult(ctx, img)
-	}
-	if !errors.Is(err, pgx.ErrNoRows) {
-		return nil, fmt.Errorf("complete image %s: %w", imageID, err)
-	}
-
-	// Confirmation may race another confirmer or the reconciler. Re-read the
-	// exact binding and return success when that actor completed it first.
-	img, getErr := s.q.GetImageForJob(ctx, params)
-	if getErr == nil && img.UploadStatus == "COMPLETE" {
-		return s.toResult(ctx, img)
-	}
-	if errors.Is(getErr, pgx.ErrNoRows) {
+	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, fmt.Errorf("image %s for job %s: %w", imageID, jobID, ErrNotFound)
 	}
-	if getErr != nil {
-		return nil, fmt.Errorf("re-read image %s: %w", imageID, getErr)
+	if err != nil {
+		return nil, fmt.Errorf("complete image %s: %w", imageID, err)
 	}
-	if img.UploadStatus == "PENDING" {
-		return nil, fmt.Errorf("image %s remained pending after completion", imageID)
-	}
-	return nil, fmt.Errorf("image %s has unexpected upload state after confirmation: %s", imageID, img.UploadStatus)
+	return s.toResult(ctx, img)
 }
 
 // List returns all images for the job with fresh presigned URLs.

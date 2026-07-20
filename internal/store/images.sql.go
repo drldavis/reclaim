@@ -11,24 +11,21 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-const completePendingImage = `-- name: CompletePendingImage :one
+const completeImage = `-- name: CompleteImage :one
 UPDATE images
 SET upload_status = 'COMPLETE'
 WHERE id = $1
-  AND job_id = $2
-  AND tenant_id = $3
-  AND upload_status = 'PENDING'
+  AND tenant_id = $2
 RETURNING id, tenant_id, job_id, room_id, object_key, content_type, created_by, created_at, upload_status, expected_size
 `
 
-type CompletePendingImageParams struct {
+type CompleteImageParams struct {
 	ID       pgtype.UUID `json:"id"`
-	JobID    pgtype.UUID `json:"job_id"`
 	TenantID pgtype.UUID `json:"tenant_id"`
 }
 
-func (q *Queries) CompletePendingImage(ctx context.Context, arg *CompletePendingImageParams) (*Image, error) {
-	row := q.db.QueryRow(ctx, completePendingImage, arg.ID, arg.JobID, arg.TenantID)
+func (q *Queries) CompleteImage(ctx context.Context, arg *CompleteImageParams) (*Image, error) {
+	row := q.db.QueryRow(ctx, completeImage, arg.ID, arg.TenantID)
 	var i Image
 	err := row.Scan(
 		&i.ID,
@@ -64,11 +61,17 @@ func (q *Queries) DeleteImage(ctx context.Context, arg *DeleteImageParams) error
 const deletePendingImage = `-- name: DeletePendingImage :execrows
 DELETE FROM images
 WHERE id = $1
+  AND tenant_id = $2
   AND upload_status = 'PENDING'
 `
 
-func (q *Queries) DeletePendingImage(ctx context.Context, id pgtype.UUID) (int64, error) {
-	result, err := q.db.Exec(ctx, deletePendingImage, id)
+type DeletePendingImageParams struct {
+	ID       pgtype.UUID `json:"id"`
+	TenantID pgtype.UUID `json:"tenant_id"`
+}
+
+func (q *Queries) DeletePendingImage(ctx context.Context, arg *DeletePendingImageParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deletePendingImage, arg.ID, arg.TenantID)
 	if err != nil {
 		return 0, err
 	}

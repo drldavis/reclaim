@@ -116,12 +116,16 @@ func (c *Client) PresignPut(ctx context.Context, key, contentType string, conten
 	return req.URL, headers, nil
 }
 
+// Head returns the stored object's content type and size without downloading
+// its body. A missing key is normalized to ErrObjectNotFound.
 func (c *Client) Head(ctx context.Context, key string) (*ObjectMetadata, error) {
 	result, err := c.s3.HeadObject(ctx, &s3.HeadObjectInput{
 		Bucket: aws.String(c.bucket),
 		Key:    aws.String(key),
 	})
 	if err != nil {
+		// HeadObject may return an unmodeled S3 error. Smithy's ResponseError is
+		// the AWS SDK transport error and reliably exposes its HTTP status.
 		var responseErr *smithyhttp.ResponseError
 		if errors.As(err, &responseErr) && responseErr.HTTPStatusCode() == 404 {
 			return nil, fmt.Errorf("%w: %s", ErrObjectNotFound, key)
