@@ -146,7 +146,7 @@ func TestImageReconcilerRun(t *testing.T) {
 				deleteRows:  tt.deleteRows,
 			}
 			objects := &fakeImageReconcilerObjects{heads: tt.heads, deleteErr: tt.objectDeleteErr}
-			reconciler := &ImageReconciler{q: queries, objects: objects, now: time.Now}
+			reconciler := &ImageReconciler{store: queries, objects: objects, now: time.Now}
 
 			got := reconciler.Run(context.Background())
 
@@ -162,7 +162,7 @@ func TestImageReconcilerRunUsesOldestHundredCutoff(t *testing.T) {
 	now := time.Date(2026, time.July, 17, 12, 0, 0, 0, time.UTC)
 	queries := &fakeImageReconcilerQueries{}
 	reconciler := &ImageReconciler{
-		q:       queries,
+		store:   queries,
 		objects: &fakeImageReconcilerObjects{},
 		now:     func() time.Time { return now },
 	}
@@ -221,7 +221,7 @@ func TestImageReconcilerTransientDatabaseFailuresRetainWork(t *testing.T) {
 			queries := &fakeImageReconcilerQueries{images: []*store.Image{pendingImageFixture()}}
 			tt.configure(queries)
 			objects := &fakeImageReconcilerObjects{heads: tt.heads}
-			reconciler := &ImageReconciler{q: queries, objects: objects, now: time.Now}
+			reconciler := &ImageReconciler{store: queries, objects: objects, now: time.Now}
 
 			stats := reconciler.Run(context.Background())
 

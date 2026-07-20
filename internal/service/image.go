@@ -38,7 +38,7 @@ type ImageObjectStore interface {
 	Delete(ctx context.Context, key string) error
 }
 
-type imageQueries interface {
+type imageStore interface {
 	GetJob(context.Context, *store.GetJobParams) (*store.Job, error)
 	InsertPendingImage(context.Context, *store.InsertPendingImageParams) (*store.Image, error)
 	DeletePendingImage(context.Context, *store.DeletePendingImageParams) (int64, error)
@@ -50,12 +50,12 @@ type imageQueries interface {
 }
 
 type ImageService struct {
-	q       imageQueries
+	store   imageStore
 	objects ImageObjectStore
 }
 
-func NewImageService(q imageQueries, objects ImageObjectStore) *ImageService {
-	return &ImageService{q: q, objects: objects}
+func NewImageService(store imageStore, objects ImageObjectStore) *ImageService {
+	return &ImageService{store: store, objects: objects}
 }
 
 type ImageResult struct {
@@ -103,7 +103,7 @@ func (s *ImageService) Presign(ctx context.Context, tenantID, userID, jobID, roo
 	}
 
 	// Verify the job belongs to this tenant
-	if _, err := s.q.GetJob(ctx, &store.GetJobParams{ID: jid, TenantID: tid}); err != nil {
+	if _, err := s.store.GetJob(ctx, &store.GetJobParams{ID: jid, TenantID: tid}); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, fmt.Errorf("job %s: %w", jobID, ErrNotFound)
 		}
@@ -118,7 +118,7 @@ func (s *ImageService) Presign(ctx context.Context, tenantID, userID, jobID, roo
 		ext,
 	)
 
-	_, err = s.q.InsertPendingImage(ctx, &store.InsertPendingImageParams{
+	_, err = s.store.InsertPendingImage(ctx, &store.InsertPendingImageParams{
 		ID:           pgtype.UUID{Bytes: imageID, Valid: true},
 		TenantID:     tid,
 		JobID:        jid,
@@ -134,7 +134,7 @@ func (s *ImageService) Presign(ctx context.Context, tenantID, userID, jobID, roo
 
 	uploadURL, uploadHeaders, err := s.objects.PresignPut(ctx, key, contentType, contentLength, imageUploadPresignTTL)
 	if err != nil {
-		if _, deleteErr := s.q.DeletePendingImage(ctx, &store.DeletePendingImageParams{
+		if _, deleteErr := s.store.DeletePendingImage(ctx, &store.DeletePendingImageParams{
 			ID: pgtype.UUID{Bytes: imageID, Valid: true}, TenantID: tid,
 		}); deleteErr != nil {
 			slog.ErrorContext(ctx, "failed to remove pending image after presign failure",
@@ -167,7 +167,7 @@ func (s *ImageService) Confirm(ctx context.Context, tenantID, jobID, imageID str
 	}
 
 	params := &store.GetImageForJobParams{ID: iid, JobID: jid, TenantID: tid}
-	img, err := s.q.GetImageForJob(ctx, params)
+	img, err := s.store.GetImageForJob(ctx, params)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, fmt.Errorf("image %s for job %s: %w", imageID, jobID, ErrNotFound)
@@ -194,7 +194,7 @@ func (s *ImageService) Confirm(ctx context.Context, tenantID, jobID, imageID str
 		return nil, fmt.Errorf("image upload metadata does not match: %w", ErrConflict)
 	}
 
-	img, err = s.q.CompleteImage(ctx, &store.CompleteImageParams{
+	img, err = s.store.CompleteImage(ctx, &store.CompleteImageParams{
 		ID: iid, TenantID: tid,
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -218,14 +218,14 @@ func (s *ImageService) List(ctx context.Context, tenantID, jobID string) ([]*Ima
 	}
 
 	// Verify the job belongs to this tenant
-	if _, err := s.q.GetJob(ctx, &store.GetJobParams{ID: jid, TenantID: tid}); err != nil {
+	if _, err := s.store.GetJob(ctx, &store.GetJobParams{ID: jid, TenantID: tid}); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, fmt.Errorf("job %s: %w", jobID, ErrNotFound)
 		}
 		return nil, fmt.Errorf("verify job %s: %w", jobID, err)
 	}
 
-	rows, err := s.q.ListImagesByJob(ctx, &store.ListImagesByJobParams{JobID: jid, TenantID: tid})
+	rows, err := s.store.ListImagesByJob(ctx, &store.ListImagesByJobParams{JobID: jid, TenantID: tid})
 	if err != nil {
 		return nil, fmt.Errorf("list images for job %s: %w", jobID, err)
 	}
@@ -253,7 +253,7 @@ func (s *ImageService) Delete(ctx context.Context, tenantID, imageID string) err
 		return fmt.Errorf("%w: invalid imageID", ErrNotFound)
 	}
 
-	img, err := s.q.GetImage(ctx, &store.GetImageParams{ID: iid, TenantID: tid})
+	img, err := s.store.GetImage(ctx, &store.GetImageParams{ID: iid, TenantID: tid})
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return fmt.Errorf("image %s: %w", imageID, ErrNotFound)
@@ -261,7 +261,7 @@ func (s *ImageService) Delete(ctx context.Context, tenantID, imageID string) err
 		return fmt.Errorf("get image %s: %w", imageID, err)
 	}
 
-	if err := s.q.DeleteImage(ctx, &store.DeleteImageParams{ID: iid, TenantID: tid}); err != nil {
+	if err := s.store.DeleteImage(ctx, &store.DeleteImageParams{ID: iid, TenantID: tid}); err != nil {
 		return fmt.Errorf("delete image %s: %w", imageID, err)
 	}
 
