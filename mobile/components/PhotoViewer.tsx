@@ -18,7 +18,12 @@ export function PhotoViewer({ images, initialIndex, visible, onClose, onDelete }
   const insets = useSafeAreaInsets();
 
   function confirmDelete(imageIndex: number) {
-    const image = images[imageIndex];
+    // react-native-image-viewing tracks its own currentImageIndex and doesn't
+    // reset it when `images` shrinks (the component isn't remounted while
+    // visible), so the index handed to the header can point past the end of the
+    // array — e.g. after swiping then deleting down to one photo. The list
+    // still displays the last valid image, so clamp to match what's on screen.
+    const image = images[Math.min(imageIndex, images.length - 1)];
     if (!image) return;
     Alert.alert('Delete Photo', 'Remove this photo from the room?', [
       { text: 'Cancel', style: 'cancel' },
