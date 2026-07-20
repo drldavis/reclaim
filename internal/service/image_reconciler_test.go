@@ -171,7 +171,7 @@ func TestImageReconcilerRunUsesOldestHundredCutoff(t *testing.T) {
 
 	require.NotNil(t, queries.listParams)
 	assert.Equal(t, pendingImageBatchLimit, queries.listParams.Limit)
-	assert.Equal(t, now.Add(-pendingImageAge), queries.listParams.CreatedAt.Time)
+	assert.Equal(t, now.Add(-maxPendingImageAge), queries.listParams.CreatedAt.Time)
 	assert.Equal(t, ImageReconcileStats{}, stats)
 }
 
