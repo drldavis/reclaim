@@ -2,6 +2,8 @@ package handler
 
 import (
 	"encoding/json"
+	"errors"
+	"fmt"
 	"io"
 	"net/http"
 
@@ -43,6 +45,12 @@ func (h *LineItemHandler) Create(c echo.Context) error {
 
 	item, err := h.svc.CreateLineItem(c.Request().Context(), jobID, tenantID, body.ItemName, body.ItemData)
 	if err != nil {
+		// Name the offending item: the client posts several items in parallel,
+		// so "one of them already exists" is not actionable on its own.
+		if errors.Is(err, service.ErrConflict) {
+			return echo.NewHTTPError(http.StatusConflict,
+				fmt.Sprintf("%q is already on this job", body.ItemName))
+		}
 		return mapServiceError(c, err)
 	}
 	return c.JSON(http.StatusCreated, item)

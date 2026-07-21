@@ -34,6 +34,8 @@ export function SelectItemSheet({
   const [search, setSearch] = useState('');
   const [localSelected, setLocalSelected] = useState<Set<string>>(() => new Set(selectedItems));
   const [footerHeight, setFooterHeight] = useState(0);
+  const isSubmittingRef = useRef(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const t = useTheme();
   const { bottom } = useSafeAreaInsets();
 
@@ -56,14 +58,21 @@ export function SelectItemSheet({
   }
 
   const handleDone = useCallback(async () => {
+    if (isSubmittingRef.current) return;
+
+    isSubmittingRef.current = true;
+    setIsSubmitting(true);
     try {
       await onConfirm([...localSelected]);
     } catch (err) {
       // User-facing feedback comes from the global mutation error handler; log
       // here so the failure isn't silently swallowed by the floating promise.
       logger.error('SelectItemSheet onConfirm failed', err);
+    } finally {
+      isSubmittingRef.current = false;
+      setIsSubmitting(false);
+      onClose();
     }
-    onClose();
   }, [localSelected, onConfirm, onClose]);
 
   const selectedCount = items.filter((i) => localSelected.has(i.name)).length;
@@ -87,11 +96,11 @@ export function SelectItemSheet({
           style={{ paddingBottom: Math.max(bottom, 24), backgroundColor: t.card }}
           onLayout={(e) => setFooterHeight(e.nativeEvent.layout.height)}
         >
-          <Button onPress={handleDone}>Done</Button>
+          <Button onPress={handleDone} disabled={isSubmitting}>Done</Button>
         </View>
       </BottomSheetFooter>
     ),
-    [bottom, handleDone, t.card],
+    [bottom, handleDone, isSubmitting, t.card],
   );
 
   return (

@@ -666,6 +666,74 @@ func TestAPI(t *testing.T) {
 		assert.Len(t, items, 1)
 	})
 
+	t.Run("POST duplicate line item returns 409 naming the item", func(t *testing.T) {
+		jobResp := doRequest(t, http.MethodPost, "/api/v1/jobs", map[string]interface{}{
+			"insured_first_name": "Duplicate",
+			"insured_last_name":  "Test",
+			"property_address":   "456 Conflict Ave",
+			"date_of_loss":       "2025-07-20",
+		})
+		defer jobResp.Body.Close()
+		require.Equal(t, http.StatusCreated, jobResp.StatusCode)
+
+		var job map[string]interface{}
+		readJSON(t, jobResp, &job)
+		duplicateJobID, ok := job["id"].(string)
+		require.True(t, ok, "id should be a string")
+		require.NotEmpty(t, duplicateJobID)
+
+		roomA := map[string]interface{}{
+			"count":      "24 SF",
+			"booleans":   map[string]interface{}{"After Hours": true},
+			"selections": map[string]interface{}{"Detach/Reset": "Detach"},
+		}
+		firstResp := doRequest(t, http.MethodPost, "/api/v1/jobs/"+duplicateJobID+"/line-items", map[string]interface{}{
+			"item_name": "X",
+			"item_data": map[string]interface{}{"roomA": roomA},
+		})
+		defer firstResp.Body.Close()
+		require.Equal(t, http.StatusCreated, firstResp.StatusCode)
+
+		// A second POST for the same item name conflicts with the unique index on
+		// (job_id, item_name). It must read as a client error naming the item —
+		// not a 500 — so the app can tell the user which item was already there.
+		duplicateResp := doRequest(t, http.MethodPost, "/api/v1/jobs/"+duplicateJobID+"/line-items", map[string]interface{}{
+			"item_name": "X",
+			"item_data": map[string]interface{}{
+				"job": map[string]interface{}{
+					"count":      "1 EA",
+					"booleans":   map[string]interface{}{},
+					"selections": map[string]interface{}{},
+				},
+			},
+		})
+		defer duplicateResp.Body.Close()
+		require.Equal(t, http.StatusConflict, duplicateResp.StatusCode)
+
+		var errBody map[string]interface{}
+		readJSON(t, duplicateResp, &errBody)
+		message, ok := errBody["message"].(string)
+		require.True(t, ok, "error body should carry a message")
+		assert.Contains(t, message, "X", "message should name the conflicting item")
+		assert.NotContains(t, message, "23505", "message should not leak the SQLSTATE")
+		assert.NotContains(t, message, "constraint", "message should not leak the constraint name")
+
+		// The rejected POST must not have disturbed the existing row.
+		listResp := doRequest(t, http.MethodGet, "/api/v1/jobs/"+duplicateJobID+"/line-items", nil)
+		defer listResp.Body.Close()
+		require.Equal(t, http.StatusOK, listResp.StatusCode)
+
+		var items []map[string]interface{}
+		readJSON(t, listResp, &items)
+		require.Len(t, items, 1)
+		assert.Equal(t, "X", items[0]["item_name"])
+
+		itemData, ok := items[0]["item_data"].(map[string]interface{})
+		require.True(t, ok, "item_data should be a JSON object")
+		assert.Equal(t, roomA, itemData["roomA"])
+		assert.NotContains(t, itemData, "job", "the rejected POST must not have merged its data")
+	})
+
 	// ---- PDF ----
 
 	t.Run("GET /jobs/:id/pdf returns 404 when none generated", func(t *testing.T) {

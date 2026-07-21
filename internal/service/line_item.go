@@ -73,6 +73,13 @@ func (s *LineItemService) CreateLineItem(ctx context.Context, jobID, tenantID, i
 		ItemData: []byte(values),
 	})
 	if err != nil {
+		// line_items has a unique index on (job_id, item_name): one row per item
+		// per job, with per-room values as keys inside item_data. A duplicate
+		// insert is a client mistake, not a server fault, so report it as a
+		// conflict rather than letting it surface as a 500.
+		if isUniqueViolation(err) {
+			return nil, fmt.Errorf("line item %q already exists for job %s: %w", itemName, jobID, ErrConflict)
+		}
 		return nil, fmt.Errorf("insert line item for job %s: %w", jobID, err)
 	}
 	return item, nil
