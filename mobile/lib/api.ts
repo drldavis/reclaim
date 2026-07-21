@@ -15,6 +15,9 @@ export class AuthError extends Error {
 export class ApiError extends Error {
   status: number;
   body: unknown;
+  /** The API's own message, when it sent one. Safe to show to the user for 4xx
+   *  responses, where the message describes what they did rather than a fault. */
+  detail: string | null;
 
   constructor(method: string, path: string, status: number, body: unknown) {
     const detail = extractMessage(body);
@@ -26,6 +29,7 @@ export class ApiError extends Error {
     this.name = 'ApiError';
     this.status = status;
     this.body = body;
+    this.detail = detail;
   }
 }
 

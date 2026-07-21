@@ -8,7 +8,7 @@ import * as SecureStore from 'expo-secure-store';
 import { useRef, useState } from 'react';
 import { ActivityIndicator, Alert, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
-import { AuthError } from '../lib/api';
+import { ApiError, AuthError } from '../lib/api';
 import { dark } from '../lib/colors';
 import { logger } from '../lib/logger';
 
@@ -63,12 +63,19 @@ function AuthedProviders({ children }: { children: React.ReactNode }) {
       return;
     }
     logger.error(`${kind} error`, error);
-    if (kind === 'mutation') {
-      Alert.alert(
-        'Something went wrong',
-        error instanceof Error ? error.message : 'Please try again.',
-      );
+    if (kind !== 'mutation') return;
+
+    // A 409 means the server rejected what was asked for, not that it broke —
+    // its message names the cause (e.g. an item already on the job), so show
+    // that instead of the "POST /path failed (409)" form built for logs.
+    if (error instanceof ApiError && error.status === 409 && error.detail) {
+      Alert.alert('Already added', error.detail);
+      return;
     }
+    Alert.alert(
+      'Something went wrong',
+      error instanceof Error ? error.message : 'Please try again.',
+    );
   };
 
   const [queryClient] = useState(
