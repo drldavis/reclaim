@@ -1,32 +1,22 @@
-import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect } from 'react';
 import { useForm } from 'react-hook-form';
-import { Alert, ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Alert, ActivityIndicator } from 'react-native';
 import { useQueryClient } from '@tanstack/react-query';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useApiClient } from '../../../../lib/api';
 import { logger } from '../../../../lib/logger';
 import { useJobDetail } from '../../../../lib/hooks/useJobDetail';
-import { BackButton, Text } from '../../../../components/ui';
-import { JobForm } from '../../../../components/JobForm';
+import { JobFormScreen } from '../../../../components/JobFormScreen';
 import {
   emptyJobFormValues,
   jobFormSchema,
   JobFormValues,
 } from '../../../../lib/jobFormSchema';
 
-const headerActionStyle = {
-  alignItems: 'center' as const,
-  justifyContent: 'center' as const,
-  minWidth: 80,
-  paddingHorizontal: 8,
-};
-
 export default function EditJobScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { job, isLoading } = useJobDetail(id);
-  const { bottom } = useSafeAreaInsets();
   const api = useApiClient();
   const queryClient = useQueryClient();
   const router = useRouter();
@@ -91,36 +81,15 @@ export default function EditJobScreen() {
   }
 
   return (
-    <>
-      <Stack.Screen
-        options={{
-          title: 'Edit Job',
-          headerLeft: () => <BackButton to={`/jobs/${id}`} label="Job" />,
-          headerRight: () => (
-            <Pressable
-              onPress={handleSubmit(onSubmit)}
-              disabled={isSubmitting}
-              style={headerActionStyle}
-            >
-              <Text className="text-primary font-semibold text-body text-center">
-                {isSubmitting ? 'Saving…' : 'Save'}
-              </Text>
-            </Pressable>
-          ),
-        }}
-      />
-      <KeyboardAvoidingView
-        className="flex-1 bg-background"
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      >
-        <ScrollView
-          contentContainerClassName="px-4"
-          contentContainerStyle={{ paddingBottom: bottom + 16 }}
-          keyboardShouldPersistTaps="handled"
-        >
-          <JobForm control={control} onSubmit={handleSubmit(onSubmit)} />
-        </ScrollView>
-      </KeyboardAvoidingView>
-    </>
+    <JobFormScreen
+      title="Edit Job"
+      backTo={`/jobs/${id}`}
+      backLabel="Job"
+      submitLabel="Save"
+      submittingLabel="Saving…"
+      control={control}
+      onSubmit={handleSubmit(onSubmit)}
+      isSubmitting={isSubmitting}
+    />
   );
 }
