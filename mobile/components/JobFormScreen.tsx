@@ -23,6 +23,7 @@ type JobFormScreenProps = {
   control: Control<JobFormValues>;
   onSubmit: () => void;
   isSubmitting: boolean;
+  isSubmitDisabled?: boolean;
 };
 
 /**
@@ -39,6 +40,7 @@ export function JobFormScreen({
   control,
   onSubmit,
   isSubmitting,
+  isSubmitDisabled = false,
 }: JobFormScreenProps) {
   const { bottom } = useSafeAreaInsets();
   const headerHeight = useHeaderHeight();
@@ -50,8 +52,14 @@ export function JobFormScreen({
           title,
           headerLeft: () => <BackButton to={backTo} label={backLabel} />,
           headerRight: () => (
-            <Pressable onPress={onSubmit} disabled={isSubmitting} style={headerActionStyle}>
-              <Text className="text-primary font-semibold text-body text-center">
+            <Pressable
+              onPress={onSubmit}
+              disabled={isSubmitting || isSubmitDisabled}
+              style={headerActionStyle}
+            >
+              <Text
+                className={`${isSubmitDisabled ? 'text-hint' : 'text-primary'} font-semibold text-body text-center`}
+              >
                 {isSubmitting ? submittingLabel : submitLabel}
               </Text>
             </Pressable>

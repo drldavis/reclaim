@@ -1,6 +1,6 @@
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
 import { useEffect } from 'react';
-import { useForm } from 'react-hook-form';
+import { useForm, useFormState } from 'react-hook-form';
 import { Alert, ActivityIndicator } from 'react-native';
 import { useQueryClient } from '@tanstack/react-query';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -19,19 +19,18 @@ export default function EditJobScreen() {
   const { job, isLoading } = useJobDetail(id);
   const api = useApiClient();
   const queryClient = useQueryClient();
-  const router = useRouter();
 
   const {
     control,
     handleSubmit,
     reset,
     trigger,
-    formState: { isSubmitting },
   } = useForm<JobFormValues>({
     mode: 'onChange',
     resolver: zodResolver(jobFormSchema),
     defaultValues: emptyJobFormValues,
   });
+  const { isDirty, isSubmitting } = useFormState({ control });
 
   useEffect(() => {
     if (!job) return;
@@ -69,7 +68,7 @@ export default function EditJobScreen() {
         adjuster_phone: values.adjusterPhone || null,
       });
       await queryClient.invalidateQueries({ queryKey: ['jobs'] });
-      router.back();
+      reset(values);
     } catch (err) {
       logger.error('failed to save job', err);
       Alert.alert('Error', err instanceof Error ? err.message : 'Failed to save job.');
@@ -90,6 +89,7 @@ export default function EditJobScreen() {
       control={control}
       onSubmit={handleSubmit(onSubmit)}
       isSubmitting={isSubmitting}
+      isSubmitDisabled={!isDirty}
     />
   );
 }
