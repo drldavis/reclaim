@@ -10,6 +10,8 @@ export type ImageRecord = {
   url: string;
   contentType: string;
   createdAt: string;
+  previewUri?: string;
+  renderKey?: string;
 };
 
 // Wire shape returned by the Go API (snake_case per its JSON convention).
@@ -31,6 +33,7 @@ export type PendingUpload = {
   localId: string;
   uri: string;
   status: 'uploading' | 'failed';
+  imageId?: string;
 };
 
 export type UploadAsset = {
@@ -58,19 +61,28 @@ export function useRoomImages(jobId: string, roomId: string) {
   // image ID available across renders without coupling parallel uploads.
   const pendingAttempts = useRef(new Map<string, RetriableUpload>());
   const uploadsInFlight = useRef(new Set<string>());
+  // Keep the already-rendered local file available while the completed tile
+  // loads its remote URL. Without it, swapping the pending tile for a new
+  // remote Image component briefly renders an empty tile.
+  const completedPreviews = useRef(new Map<string, { uri: string; renderKey: string }>());
   const nextLocalId = useRef(0);
 
   const imagesQuery = useQuery<ImageRecord[]>({
     queryKey: ['jobs', jobId, 'images'],
     queryFn: async () => {
       const raw = await api.get<ApiImage[]>(`/jobs/${jobId}/images`);
-      return raw.map((img) => ({
-        id: img.id,
-        roomId: img.room_id,
-        url: img.url,
-        contentType: img.content_type,
-        createdAt: img.created_at,
-      }));
+      return raw.map((img) => {
+        const preview = completedPreviews.current.get(img.id);
+        return {
+          id: img.id,
+          roomId: img.room_id,
+          url: img.url,
+          contentType: img.content_type,
+          createdAt: img.created_at,
+          previewUri: preview?.uri,
+          renderKey: preview?.renderKey,
+        };
+      });
     },
     enabled: !!jobId,
   });
@@ -144,10 +156,20 @@ export function useRoomImages(jobId: string, roomId: string) {
         prev.map((p) => (p.localId === localId ? { ...p, status: 'uploading' as const } : p)),
       );
       try {
-        await performUpload(upload);
+        const confirmed = await performUpload(upload);
+        completedPreviews.current.set(confirmed.id, {
+          uri: upload.asset.uri,
+          renderKey: localId,
+        });
+        setPending((prev) =>
+          prev.map((p) => (p.localId === localId ? { ...p, imageId: confirmed.id } : p)),
+        );
+        // Wait for the refetched list to include this image before dropping the
+        // pending record. The completed tile inherits localId as its render key,
+        // so React preserves the same tile and local image across the handoff.
+        await queryClient.invalidateQueries({ queryKey: ['jobs', jobId, 'images'] });
         pendingAttempts.current.delete(localId);
         setPending((prev) => prev.filter((p) => p.localId !== localId));
-        void queryClient.invalidateQueries({ queryKey: ['jobs', jobId, 'images'] });
       } catch {
         setPending((prev) =>
           prev.map((p) => (p.localId === localId ? { ...p, status: 'failed' as const } : p)),
