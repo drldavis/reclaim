@@ -65,11 +65,11 @@ The `QueryClient`'s `QueryCache`/`MutationCache` `onError` handlers specifically
 
 ### API client (`lib/api.ts`)
 
-`useApiClient()` returns `{ get<T>(), post<T>(), patch<T>(), del() }`, each pulling a fresh token from Clerk and prefixing requests with `${EXPO_PUBLIC_API_URL}/api/v1`. Throws `AuthError` on a missing token or a 401 response — this is what the root layout's error handlers key off, so don't swallow it in individual hooks.
+`useApiClient()` returns `{ get<T>(), post<T>(), put<T>(), patch<T>(), del() }`, each pulling a fresh token from Clerk and prefixing requests with `${EXPO_PUBLIC_API_URL}/api/v1`. Throws `AuthError` on a missing token or a 401 response — this is what the root layout's error handlers key off, so don't swallow it in individual hooks.
 
 ### Data hooks (`lib/hooks/`)
 
-Notable non-trivial one: `useRoomView(jobId, roomId)` — combines the line-items query and job-detail query and exposes mutations for save-value/add-item/remove-item/delete-room. Line item values (`LineItemValue`: count + booleans + selections) are edited as a draft inside `LineItemSheet` and PATCHed whole on Done — there is no dirty-tracking in the hook. The job detail screen reuses this hook with the `"job"` sentinel as the room ID for job-level items.
+Notable non-trivial one: `useRoomView(jobId, roomId)` — combines the line-items query and job-detail query and exposes mutations for save-value/add-item/remove-item/delete-room. Line item values (`LineItemValue`: count + booleans + selections) are edited as a draft inside `LineItemSheet` and PUT whole on Done — there is no dirty-tracking in the hook. The job detail screen reuses this hook with the `"job"` sentinel as the room ID for job-level items.
 
 ### Catalog (`lib/catalogItems.ts`)
 

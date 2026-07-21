@@ -115,22 +115,28 @@ func (q *Queries) ListLineItemsByJob(ctx context.Context, arg *ListLineItemsByJo
 	return items, nil
 }
 
-const updateLineItemValues = `-- name: UpdateLineItemValues :one
+const updateLineItemValue = `-- name: UpdateLineItemValue :one
 UPDATE line_items
 SET
-  item_data = item_data || $2::jsonb,
+  item_data = jsonb_set(
+    item_data,
+    ARRAY[$1::text],
+    $2::jsonb,
+    true
+  ),
   updated_at = NOW()
-WHERE id = $1
+WHERE id = $3
 RETURNING id, job_id, item_name, created_at, updated_at, item_data
 `
 
-type UpdateLineItemValuesParams struct {
-	ID      pgtype.UUID     `json:"id"`
-	Column2 json.RawMessage `json:"column_2"`
+type UpdateLineItemValueParams struct {
+	RoomID string          `json:"room_id"`
+	Value  json.RawMessage `json:"value"`
+	ID     pgtype.UUID     `json:"id"`
 }
 
-func (q *Queries) UpdateLineItemValues(ctx context.Context, arg *UpdateLineItemValuesParams) (*LineItem, error) {
-	row := q.db.QueryRow(ctx, updateLineItemValues, arg.ID, arg.Column2)
+func (q *Queries) UpdateLineItemValue(ctx context.Context, arg *UpdateLineItemValueParams) (*LineItem, error) {
+	row := q.db.QueryRow(ctx, updateLineItemValue, arg.RoomID, arg.Value, arg.ID)
 	var i LineItem
 	err := row.Scan(
 		&i.ID,

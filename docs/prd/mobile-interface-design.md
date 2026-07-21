@@ -166,7 +166,7 @@ function useRoomView(jobId: string, roomId: string): {
 }
 
 // Quantity strings are free-form ("24 SF", "12 LF", "AH").
-// Autosave on blur via PATCH /line-items/{id}.
+// Autosave on blur via PUT /line-items/{id}/values/{roomId}.
 // No explicit "save all" — each field saves independently.
 ```
 

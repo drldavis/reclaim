@@ -56,19 +56,33 @@ func (h *LineItemHandler) Create(c echo.Context) error {
 	return c.JSON(http.StatusCreated, item)
 }
 
-func (h *LineItemHandler) UpdateValues(c echo.Context) error {
+func (h *LineItemHandler) UpdateValue(c echo.Context) error {
 	tenantID, _ := middleware.TenantIDFromCtx(c)
 	lineItemID := c.Param("id")
+	roomID := c.Param("roomId")
 
-	raw, err := io.ReadAll(c.Request().Body)
-	if err != nil {
-		return echo.NewHTTPError(http.StatusBadRequest, "failed to read body")
+	var body struct {
+		Count      *string           `json:"count"`
+		Booleans   map[string]bool   `json:"booleans"`
+		Selections map[string]string `json:"selections"`
 	}
-	if !json.Valid(raw) {
-		return echo.NewHTTPError(http.StatusBadRequest, "invalid JSON")
+	decoder := json.NewDecoder(c.Request().Body)
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&body); err != nil {
+		return echo.NewHTTPError(http.StatusBadRequest, "invalid line item value")
+	}
+	if err := decoder.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
+		return echo.NewHTTPError(http.StatusBadRequest, "invalid line item value")
+	}
+	if body.Count == nil || body.Booleans == nil || body.Selections == nil {
+		return echo.NewHTTPError(http.StatusBadRequest, "count, booleans, and selections are required")
 	}
 
-	item, err := h.svc.UpdateLineItemValues(c.Request().Context(), lineItemID, tenantID, json.RawMessage(raw))
+	item, err := h.svc.UpdateLineItemValue(c.Request().Context(), lineItemID, tenantID, roomID, service.LineItemValue{
+		Count:      *body.Count,
+		Booleans:   body.Booleans,
+		Selections: body.Selections,
+	})
 	if err != nil {
 		return mapServiceError(c, err)
 	}

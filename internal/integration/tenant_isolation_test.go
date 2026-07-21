@@ -82,8 +82,8 @@ func TestTenantIsolation(t *testing.T) {
 		{http.MethodPatch, "/api/v1/jobs/" + jobID, map[string]interface{}{"insured_first_name": "Hacker"}},
 		{http.MethodDelete, "/api/v1/jobs/" + jobID, nil},
 		{http.MethodPost, "/api/v1/jobs/" + jobID + "/line-items", map[string]interface{}{"item_name": "Stolen Item"}},
-		{http.MethodPatch, "/api/v1/line-items/" + lineItemID, map[string]interface{}{
-			"room-1": map[string]interface{}{"count": "999 SF", "booleans": map[string]interface{}{}, "selections": map[string]interface{}{}},
+		{http.MethodPut, "/api/v1/line-items/" + lineItemID + "/values/room-1", map[string]interface{}{
+			"count": "999 SF", "booleans": map[string]interface{}{}, "selections": map[string]interface{}{},
 		}},
 		{http.MethodDelete, "/api/v1/line-items/" + lineItemID, nil},
 	}

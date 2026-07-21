@@ -158,7 +158,7 @@ func main() {
 	lineItemHandler := handler.NewLineItemHandler(service.NewLineItemService(queries))
 	api.GET("/jobs/:id/line-items", lineItemHandler.List)
 	api.POST("/jobs/:id/line-items", lineItemHandler.Create)
-	api.PATCH("/line-items/:id", lineItemHandler.UpdateValues)
+	api.PUT("/line-items/:id/values/:roomId", lineItemHandler.UpdateValue)
 	api.DELETE("/line-items/:id", lineItemHandler.Delete)
 
 	gotenbergClient := gotenberg.NewClient(os.Getenv("GOTENBERG_URL"))
