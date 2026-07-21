@@ -169,7 +169,7 @@ List endpoints use offset-based pagination (`limit`, `offset` query params).
 |--------|------|-------------|
 | `GET` | `/jobs/{id}/line-items` | List all line items for a job |
 | `POST` | `/jobs/{id}/line-items` | Create a line item with item_name and initial quantities |
-| `PATCH` | `/line-items/{id}` | Update quantities (shallow JSONB merge) |
+| `PUT` | `/line-items/{id}/values/{roomId}` | Replace one room's complete line-item value |
 | `DELETE` | `/line-items/{id}` | Delete a line item |
 
 ### PDF Generation

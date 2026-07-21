@@ -14,6 +14,12 @@ type LineItemService struct {
 	q *store.Queries
 }
 
+type LineItemValue struct {
+	Count      string            `json:"count"`
+	Booleans   map[string]bool   `json:"booleans"`
+	Selections map[string]string `json:"selections"`
+}
+
 func NewLineItemService(q *store.Queries) *LineItemService {
 	return &LineItemService{q: q}
 }
@@ -85,7 +91,7 @@ func (s *LineItemService) CreateLineItem(ctx context.Context, jobID, tenantID, i
 	return item, nil
 }
 
-func (s *LineItemService) UpdateLineItemValues(ctx context.Context, lineItemID, tenantID string, patch json.RawMessage) (*store.LineItem, error) {
+func (s *LineItemService) UpdateLineItemValue(ctx context.Context, lineItemID, tenantID, roomID string, value LineItemValue) (*store.LineItem, error) {
 	lid, err := parseUUID(lineItemID)
 	if err != nil {
 		return nil, fmt.Errorf("%w: invalid lineItemID", ErrNotFound)
@@ -102,9 +108,15 @@ func (s *LineItemService) UpdateLineItemValues(ctx context.Context, lineItemID, 
 		return nil, fmt.Errorf("verify line item %s: %w", lineItemID, err)
 	}
 
-	item, err := s.q.UpdateLineItemValues(ctx, &store.UpdateLineItemValuesParams{
-		ID:      lid,
-		Column2: []byte(patch),
+	encodedValue, err := json.Marshal(value)
+	if err != nil {
+		return nil, fmt.Errorf("encode line item %s value: %w", lineItemID, err)
+	}
+
+	item, err := s.q.UpdateLineItemValue(ctx, &store.UpdateLineItemValueParams{
+		ID:     lid,
+		RoomID: roomID,
+		Value:  encodedValue,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("update line item %s values: %w", lineItemID, err)

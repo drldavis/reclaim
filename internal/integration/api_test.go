@@ -227,7 +227,7 @@ func buildApp(queries *store.Queries, renderer service.PDFRenderer, objects *obj
 	liH := handler.NewLineItemHandler(service.NewLineItemService(queries))
 	api.GET("/jobs/:id/line-items", liH.List)
 	api.POST("/jobs/:id/line-items", liH.Create)
-	api.PATCH("/line-items/:id", liH.UpdateValues)
+	api.PUT("/line-items/:id/values/:roomId", liH.UpdateValue)
 	api.DELETE("/line-items/:id", liH.Delete)
 
 	pdfH := handler.NewPDFHandler(service.NewPDFService(queries, renderer, objects))
@@ -616,15 +616,13 @@ func TestAPI(t *testing.T) {
 		assert.Len(t, items, 2)
 	})
 
-	t.Run("PATCH /line-items/:id merges item_data", func(t *testing.T) {
+	t.Run("PUT /line-items/:id/values/:roomId replaces one room value", func(t *testing.T) {
 		require.NotEmpty(t, lineItemID)
 
-		resp := doRequest(t, http.MethodPatch, "/api/v1/line-items/"+lineItemID, map[string]interface{}{
-			"room-2": map[string]interface{}{
-				"count":      "36 SF",
-				"booleans":   map[string]interface{}{"After Hours": true},
-				"selections": map[string]interface{}{"Detach/Reset": "Detach"},
-			},
+		resp := doRequest(t, http.MethodPut, "/api/v1/line-items/"+lineItemID+"/values/room-2", map[string]interface{}{
+			"count":      "36 SF",
+			"booleans":   map[string]interface{}{"After Hours": true},
+			"selections": map[string]interface{}{"Detach/Reset": "Detach"},
 		})
 		defer resp.Body.Close()
 		assert.Equal(t, http.StatusOK, resp.StatusCode)
@@ -644,6 +642,62 @@ func TestAPI(t *testing.T) {
 		assert.Equal(t, "36 SF", room2["count"])
 		assert.Equal(t, map[string]interface{}{"After Hours": true}, room2["booleans"])
 		assert.Equal(t, map[string]interface{}{"Detach/Reset": "Detach"}, room2["selections"])
+
+		replaceResp := doRequest(t, http.MethodPut, "/api/v1/line-items/"+lineItemID+"/values/room-2", map[string]interface{}{
+			"count":      "12 SF",
+			"booleans":   map[string]interface{}{},
+			"selections": map[string]interface{}{},
+		})
+		defer replaceResp.Body.Close()
+		require.Equal(t, http.StatusOK, replaceResp.StatusCode)
+
+		var replacedItem map[string]interface{}
+		readJSON(t, replaceResp, &replacedItem)
+		replacedData := replacedItem["item_data"].(map[string]interface{})
+		assert.Equal(t, "24 SF", replacedData["room-1"].(map[string]interface{})["count"])
+		assert.Equal(t, map[string]interface{}{
+			"count": "12 SF", "booleans": map[string]interface{}{}, "selections": map[string]interface{}{},
+		}, replacedData["room-2"])
+	})
+
+	t.Run("PUT /line-items/:id/values/:roomId rejects malformed values without changing data", func(t *testing.T) {
+		require.NotEmpty(t, lineItemID)
+
+		invalidValues := []struct {
+			name string
+			body interface{}
+		}{
+			{name: "partial object", body: map[string]interface{}{"count": "5"}},
+			{name: "string", body: "garbage"},
+			{name: "array", body: []interface{}{1, 2}},
+		}
+		for _, tc := range invalidValues {
+			t.Run(tc.name, func(t *testing.T) {
+				resp := doRequest(t, http.MethodPut, "/api/v1/line-items/"+lineItemID+"/values/room-2", tc.body)
+				defer resp.Body.Close()
+				assert.Equal(t, http.StatusBadRequest, resp.StatusCode)
+			})
+		}
+
+		resp := doRequest(t, http.MethodGet, "/api/v1/jobs/"+jobID+"/line-items", nil)
+		defer resp.Body.Close()
+		require.Equal(t, http.StatusOK, resp.StatusCode)
+
+		var items []map[string]interface{}
+		readJSON(t, resp, &items)
+		var updatedItem map[string]interface{}
+		for _, item := range items {
+			if item["id"] == lineItemID {
+				updatedItem = item
+				break
+			}
+		}
+		require.NotNil(t, updatedItem)
+		itemData, ok := updatedItem["item_data"].(map[string]interface{})
+		require.True(t, ok, "item_data should remain a JSON object")
+		assert.Equal(t, map[string]interface{}{
+			"count": "12 SF", "booleans": map[string]interface{}{}, "selections": map[string]interface{}{},
+		}, itemData["room-2"])
 	})
 
 	t.Run("DELETE /line-items/:id removes a line item", func(t *testing.T) {

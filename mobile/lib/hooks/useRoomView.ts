@@ -31,7 +31,7 @@ export const EMPTY_VALUE: LineItemValue = { count: '', booleans: {}, selections:
 // upsertLineItemValue adds a room's (or the "job" sentinel's) value for an item.
 // line_items has a unique index on (job_id, item_name) — one row per item per
 // job, with per-room values as keys inside item_data. So if a row for this item
-// already exists (added via another room or at job level), we must PATCH the
+// already exists (added via another room or at job level), we must PUT the
 // room's value into it rather than POST a duplicate row.
 export async function upsertLineItemValue(
   api: ReturnType<typeof useApiClient>,
@@ -51,7 +51,7 @@ export async function upsertLineItemValue(
   }
   // Already has a value for this key — leave it alone rather than clobbering.
   if (key in existing.item_data) return;
-  await api.patch(`/line-items/${existing.id}`, { [key]: value });
+  await api.put(`/line-items/${existing.id}/values/${encodeURIComponent(key)}`, value);
 }
 
 export function useRoomView(jobId: string, roomId: string) {
@@ -72,7 +72,7 @@ export function useRoomView(jobId: string, roomId: string) {
 
   const saveMutation = useMutation({
     mutationFn: ({ lineItemId, value }: { lineItemId: string; value: LineItemValue }) =>
-      api.patch(`/line-items/${lineItemId}`, { [roomId]: value }),
+      api.put(`/line-items/${lineItemId}/values/${encodeURIComponent(roomId)}`, value),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['jobs', jobId, 'line-items'] });
     },

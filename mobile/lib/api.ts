@@ -109,6 +109,11 @@ export function useApiClient() {
     return res.json() as Promise<T>;
   }
 
+  async function put<T>(path: string, body: unknown): Promise<T> {
+    const res = await request('PUT', path, { body: JSON.stringify(body) });
+    return res.json() as Promise<T>;
+  }
+
   async function patch<T>(path: string, body: unknown): Promise<T> {
     const res = await request('PATCH', path, { body: JSON.stringify(body) });
     return res.json() as Promise<T>;
@@ -118,5 +123,5 @@ export function useApiClient() {
     await request('DELETE', path);
   }
 
-  return { get, post, patch, del };
+  return { get, post, put, patch, del };
 }

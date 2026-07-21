@@ -18,12 +18,17 @@ WHERE li.job_id = $1
   AND j.tenant_id = $2
 ORDER BY li.created_at ASC;
 
--- name: UpdateLineItemValues :one
+-- name: UpdateLineItemValue :one
 UPDATE line_items
 SET
-  item_data = item_data || $2::jsonb,
+  item_data = jsonb_set(
+    item_data,
+    ARRAY[sqlc.arg('room_id')::text],
+    sqlc.arg('value')::jsonb,
+    true
+  ),
   updated_at = NOW()
-WHERE id = $1
+WHERE id = sqlc.arg('id')
 RETURNING *;
 
 -- name: DeleteLineItem :exec
