@@ -51,6 +51,8 @@ Optimize code for the first-time reader. A reader should understand the public A
 
 ### Readability check before handoff
 
+For every nontrivial code change, read and run `.agents/skills/readability-review/SKILL.md` before pushing or reporting completion. Treat it as a required review gate, not an optional style pass.
+
 Before calling implementation complete, read the changed code from the caller inward and verify:
 
 1. Each exported value has one obvious meaning and is actually needed.
