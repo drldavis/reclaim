@@ -4,7 +4,7 @@
   "main": "index.js",
   "scripts": {
     "start": "expo start --dev-client",
-    "ai-start": "wt step tether -- sh -c 'set -a; . ./.env.development; set +a; expo start --dev-client --port \"$RCT_METRO_PORT\" < /dev/null'",
+    "ai-start": "wt step tether -- sh -c 'set -a; . ./.env.development; set +a; expo start --dev-client --port \"$RCT_METRO_PORT\"'",
     "localprod": "bash scripts/with-prod-env.sh expo start --dev-client --clear",
     "android": "expo run:android",
     "ios": "expo run:ios",

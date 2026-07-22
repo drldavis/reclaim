@@ -76,10 +76,11 @@ export default function RoomViewScreen() {
     deleteRoom,
   } = useRoomView(jobId ?? "", roomId ?? "");
 
-  const { images, pending, uploadImage, retry, deleteImage } = useRoomImages(
+  const { photos, uploadImage, retry, deleteImage } = useRoomImages(
     jobId ?? "",
     roomId ?? "",
   );
+  const images = photos.flatMap((photo) => (photo.status === "ready" ? [photo.image] : []));
 
   const [sheetVisible, setSheetVisible] = useState(false);
   const [sheetItem, setSheetItem] = useState<RoomViewItem | null>(null);
@@ -238,8 +239,7 @@ export default function RoomViewScreen() {
             Photos
           </Text>
           <PhotoGrid
-            images={images}
-            pending={pending}
+            photos={photos}
             onAdd={handleAddPhoto}
             onPressImage={(index) => setViewerIndex(index)}
             onRetry={retry}

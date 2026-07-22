@@ -4,11 +4,10 @@ import { useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 import { cn } from '../lib/cn';
 import { useTheme } from '../lib/theme-context';
-import type { ImageRecord, PendingUpload } from '../lib/hooks/useRoomImages';
+import type { RoomPhoto } from '../lib/hooks/useRoomImages';
 
 type PhotoGridProps = {
-  images: ImageRecord[];
-  pending: PendingUpload[];
+  photos: RoomPhoto[];
   onAdd: () => void;
   onPressImage: (index: number) => void;
   onRetry: (localId: string) => void;
@@ -24,25 +23,16 @@ function Tile({ children, className }: { children: React.ReactNode; className?: 
 }
 
 type PhotoTileProps = {
-  image?: ImageRecord;
+  photo: RoomPhoto;
   imageIndex?: number;
-  pending?: PendingUpload;
   onPressImage: (index: number) => void;
   onRetry: (localId: string) => void;
 };
 
-type GridPhotoTile = {
-  key: string;
-  image?: ImageRecord;
-  imageIndex?: number;
-  pending?: PendingUpload;
-};
-
-function PhotoTile({ image, imageIndex, pending, onPressImage, onRetry }: PhotoTileProps) {
+function PhotoTile({ photo, imageIndex, onPressImage, onRetry }: PhotoTileProps) {
   const colors = useTheme();
-  const localUri = pending?.uri ?? image?.previewUri;
-  const [remoteDisplayed, setRemoteDisplayed] = useState(!localUri);
-  const isFailed = pending?.status === 'failed';
+  const [remoteDisplayed, setRemoteDisplayed] = useState(!photo.localUri);
+  const image = photo.status === 'ready' ? photo.image : null;
 
   return (
     <Tile>
@@ -50,16 +40,15 @@ function PhotoTile({ image, imageIndex, pending, onPressImage, onRetry }: PhotoT
         onPress={
           image && imageIndex !== undefined
             ? () => onPressImage(imageIndex)
-            : isFailed
-              ? () => onRetry(pending.localId)
+            : photo.status === 'failed'
+              ? () => onRetry(photo.key)
               : undefined
         }
-        accessibilityLabel={isFailed ? 'Retry Upload' : undefined}
+        accessibilityLabel={photo.status === 'failed' ? 'Retry Upload' : undefined}
         className="flex-1"
       >
         {image ? (
           <Image
-            key="remote"
             source={{ uri: image.url, cacheKey: image.id }}
             style={StyleSheet.absoluteFill}
             contentFit="cover"
@@ -68,22 +57,21 @@ function PhotoTile({ image, imageIndex, pending, onPressImage, onRetry }: PhotoT
           />
         ) : null}
 
-        {localUri && !remoteDisplayed ? (
+        {photo.localUri && !remoteDisplayed ? (
           <Image
-            key="local"
-            source={{ uri: localUri }}
+            source={{ uri: photo.localUri }}
             style={StyleSheet.absoluteFill}
             contentFit="cover"
           />
         ) : null}
 
-        {pending?.status === 'uploading' ? (
+        {photo.status === 'uploading' ? (
           <View className="absolute inset-0 items-center justify-center bg-background/60">
             <ActivityIndicator color={colors.foreground} />
           </View>
         ) : null}
 
-        {isFailed ? (
+        {photo.status === 'failed' ? (
           <View className="absolute inset-0 items-center justify-center gap-1 bg-background/70">
             <Ionicons name="refresh-circle-outline" size={28} color={colors.destructive} />
           </View>
@@ -94,25 +82,14 @@ function PhotoTile({ image, imageIndex, pending, onPressImage, onRetry }: PhotoT
 }
 
 export function PhotoGrid({
-  images,
-  pending,
+  photos,
   onAdd,
   onPressImage,
   onRetry,
   className,
 }: PhotoGridProps) {
   const colors = useTheme();
-  const completedImageIds = new Set(images.map((image) => image.id));
-  const photoTiles: GridPhotoTile[] = [
-    ...images.map((image, imageIndex) => ({
-      key: image.renderKey ?? image.id,
-      image,
-      imageIndex,
-    })),
-    ...pending
-      .filter((upload) => !upload.imageId || !completedImageIds.has(upload.imageId))
-      .map((upload) => ({ key: upload.localId, pending: upload })),
-  ];
+  let imageIndex = 0;
 
   return (
     <View className={cn('flex-row flex-wrap -m-1', className)}>
@@ -126,16 +103,18 @@ export function PhotoGrid({
         </Pressable>
       </Tile>
 
-      {photoTiles.map((tile) => (
-        <PhotoTile
-          key={tile.key}
-          image={tile.image}
-          imageIndex={tile.imageIndex}
-          pending={tile.pending}
-          onPressImage={onPressImage}
-          onRetry={onRetry}
-        />
-      ))}
+      {photos.map((photo) => {
+        const currentImageIndex = photo.status === 'ready' ? imageIndex++ : undefined;
+        return (
+          <PhotoTile
+            key={photo.key}
+            photo={photo}
+            imageIndex={currentImageIndex}
+            onPressImage={onPressImage}
+            onRetry={onRetry}
+          />
+        );
+      })}
     </View>
   );
 }
