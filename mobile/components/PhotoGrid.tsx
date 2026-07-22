@@ -49,7 +49,7 @@ function PhotoTile({ photo, onPressImage, onRetryUpload }: PhotoTileProps) {
       >
         {photo.status === 'ready' ? (
           <Image
-            source={{ uri: photo.image.url, cacheKey: photo.image.id }}
+            source={{ uri: photo.imageRecord.url, cacheKey: photo.imageRecord.id }}
             style={StyleSheet.absoluteFill}
             contentFit="cover"
             transition={100}

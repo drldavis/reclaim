@@ -12,96 +12,104 @@ type ReadyRoomPhoto = {
   // may still be loading, so ready does not mean it is already visible.
   status: 'ready';
   localUri?: string;
-  image: ImageRecord;
+  imageRecord: ImageRecord;
 };
 
 export type LocalRoomPhoto = PendingRoomPhoto | ReadyRoomPhoto;
 
 export type RoomPhoto = PendingRoomPhoto | (ReadyRoomPhoto & { viewerIndex: number });
 
-export function getViewerImages(photos: RoomPhoto[]): ImageRecord[] {
-  return photos.reduce<ImageRecord[]>((images, photo) => {
-    if (photo.status === 'ready') images[photo.viewerIndex] = photo.image;
-    return images;
+export function selectViewerImageRecords(roomPhotos: RoomPhoto[]): ImageRecord[] {
+  return roomPhotos.reduce<ImageRecord[]>((imageRecords, roomPhoto) => {
+    if (roomPhoto.status === 'ready') {
+      imageRecords[roomPhoto.viewerIndex] = roomPhoto.imageRecord;
+    }
+    return imageRecords;
   }, []);
+}
+
+function assignViewerIndexes(roomPhotos: LocalRoomPhoto[]): RoomPhoto[] {
+  let viewerIndex = 0;
+  return roomPhotos.map((roomPhoto) => {
+    if (roomPhoto.status !== 'ready') return roomPhoto;
+    return { ...roomPhoto, viewerIndex: viewerIndex++ };
+  });
 }
 
 export type LocalRoomPhotoAction =
   | { type: 'photo-added'; localPhotoId: string; localUri: string }
   | { type: 'upload-started'; localPhotoId: string }
-  | { type: 'upload-succeeded'; localPhotoId: string; localUri: string; image: ImageRecord }
+  | {
+      type: 'upload-succeeded';
+      localPhotoId: string;
+      localUri: string;
+      imageRecord: ImageRecord;
+    }
   | { type: 'upload-failed'; localPhotoId: string }
-  | { type: 'photo-deleted'; imageId: string };
+  | { type: 'photo-deleted'; imageRecordId: string };
 
 export function localRoomPhotosReducer(
-  photos: LocalRoomPhoto[],
+  localRoomPhotos: LocalRoomPhoto[],
   action: LocalRoomPhotoAction,
 ): LocalRoomPhoto[] {
   switch (action.type) {
     case 'photo-added':
       return [
-        ...photos,
+        ...localRoomPhotos,
         { key: action.localPhotoId, localUri: action.localUri, status: 'uploading' },
       ];
     case 'upload-started':
-      return photos.map((photo) =>
-        photo.key === action.localPhotoId && photo.status !== 'ready'
-          ? { ...photo, status: 'uploading' }
-          : photo,
+      return localRoomPhotos.map((roomPhoto) =>
+        roomPhoto.key === action.localPhotoId && roomPhoto.status !== 'ready'
+          ? { ...roomPhoto, status: 'uploading' }
+          : roomPhoto,
       );
     case 'upload-succeeded':
-      return photos.map((photo) =>
-        photo.key === action.localPhotoId
+      return localRoomPhotos.map((roomPhoto) =>
+        roomPhoto.key === action.localPhotoId
           ? {
               key: action.localPhotoId,
               status: 'ready',
               localUri: action.localUri,
-              image: action.image,
+              imageRecord: action.imageRecord,
             }
-          : photo,
+          : roomPhoto,
       );
     case 'upload-failed':
-      return photos.map((photo) =>
-        photo.key === action.localPhotoId && photo.status !== 'ready'
-          ? { ...photo, status: 'failed' }
-          : photo,
+      return localRoomPhotos.map((roomPhoto) =>
+        roomPhoto.key === action.localPhotoId && roomPhoto.status !== 'ready'
+          ? { ...roomPhoto, status: 'failed' }
+          : roomPhoto,
       );
     case 'photo-deleted':
-      return photos.filter(
-        (photo) => photo.status !== 'ready' || photo.image.id !== action.imageId,
+      return localRoomPhotos.filter(
+        (roomPhoto) =>
+          roomPhoto.status !== 'ready' || roomPhoto.imageRecord.id !== action.imageRecordId,
       );
   }
 }
 
-export function buildRoomPhotos(
-  jobImageRecords: ImageRecord[],
-  roomId: string,
-  localPhotos: LocalRoomPhoto[],
+export function reconcileRoomPhotos(
+  roomImageRecords: ImageRecord[],
+  localRoomPhotos: LocalRoomPhoto[],
 ): RoomPhoto[] {
-  const localByImageId = new Map(
-    localPhotos.flatMap((photo) =>
-      photo.status === 'ready' ? ([[photo.image.id, photo]] as const) : [],
+  const localReadyPhotoByImageId = new Map(
+    localRoomPhotos.flatMap((roomPhoto) =>
+      roomPhoto.status === 'ready' ? ([[roomPhoto.imageRecord.id, roomPhoto]] as const) : [],
     ),
   );
-  const refreshedLocalImageIds = new Set<string>();
-  const serverPhotos: LocalRoomPhoto[] = jobImageRecords
-    .filter((image) => image.roomId === roomId)
-    .map((image) => {
-      const local = localByImageId.get(image.id);
-      if (!local) return { key: image.id, status: 'ready', image };
-
-      refreshedLocalImageIds.add(image.id);
-      return { ...local, image };
-    });
-  const mergedPhotos = [
-    ...serverPhotos,
-    ...localPhotos.filter(
-      (photo) => photo.status !== 'ready' || !refreshedLocalImageIds.has(photo.image.id),
-    ),
-  ];
-  let viewerIndex = 0;
-  return mergedPhotos.map((photo) => {
-    if (photo.status !== 'ready') return photo;
-    return { ...photo, viewerIndex: viewerIndex++ };
+  const fetchedImageRecordIds = new Set(roomImageRecords.map((imageRecord) => imageRecord.id));
+  const photosFromImageRecords: LocalRoomPhoto[] = roomImageRecords.map((imageRecord) => {
+    const localRoomPhoto = localReadyPhotoByImageId.get(imageRecord.id);
+    if (!localRoomPhoto) {
+      return { key: imageRecord.id, status: 'ready', imageRecord };
+    }
+    return { ...localRoomPhoto, imageRecord };
   });
+  const localOnlyRoomPhotos = localRoomPhotos.filter(
+    (roomPhoto) =>
+      roomPhoto.status !== 'ready' || !fetchedImageRecordIds.has(roomPhoto.imageRecord.id),
+  );
+  const reconciledRoomPhotos = [...photosFromImageRecords, ...localOnlyRoomPhotos];
+  return assignViewerIndexes(reconciledRoomPhotos);
 }

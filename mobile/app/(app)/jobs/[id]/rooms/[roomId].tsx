@@ -13,7 +13,7 @@ import {
   useRoomPhotos,
   type UploadAsset,
 } from "../../../../../lib/hooks/useRoomPhotos";
-import { getViewerImages } from "../../../../../lib/roomPhotos";
+import { selectViewerImageRecords } from "../../../../../lib/roomPhotos";
 import { useTheme } from "../../../../../lib/theme-context";
 import {
   ROOM_ITEMS,
@@ -77,11 +77,11 @@ export default function RoomViewScreen() {
     deleteRoom,
   } = useRoomView(jobId ?? "", roomId ?? "");
 
-  const { photos, addPhoto, retryPhotoUpload, deletePhoto } = useRoomPhotos(
+  const { roomPhotos, addPhoto, retryPhotoUpload, deletePhoto } = useRoomPhotos(
     jobId ?? "",
     roomId ?? "",
   );
-  const viewerImages = getViewerImages(photos);
+  const viewerImageRecords = selectViewerImageRecords(roomPhotos);
 
   const [sheetVisible, setSheetVisible] = useState(false);
   const [sheetItem, setSheetItem] = useState<RoomViewItem | null>(null);
@@ -142,7 +142,7 @@ export default function RoomViewScreen() {
   // Close the viewer only when the last photo is gone; otherwise leave it open
   // and let PhotoViewer re-seat itself on the remaining photos.
   async function handleDeletePhoto(imageId: string) {
-    const wasLast = viewerImages.length <= 1;
+    const wasLast = viewerImageRecords.length <= 1;
     try {
       await deletePhoto(imageId);
       if (wasLast) setViewerIndex(null);
@@ -239,7 +239,7 @@ export default function RoomViewScreen() {
             Photos
           </Text>
           <PhotoGrid
-            photos={photos}
+            photos={roomPhotos}
             onAdd={handleAddPhoto}
             onPressImage={(index) => setViewerIndex(index)}
             onRetryUpload={retryPhotoUpload}
@@ -282,7 +282,7 @@ export default function RoomViewScreen() {
       />
 
       <PhotoViewer
-        images={viewerImages}
+        images={viewerImageRecords}
         initialIndex={viewerIndex ?? 0}
         visible={viewerIndex !== null}
         onClose={() => setViewerIndex(null)}

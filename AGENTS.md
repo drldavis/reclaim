@@ -30,6 +30,7 @@ Optimize code for the first-time reader. A reader should understand the public A
 - Name operations for what they actually do. For example, an API call returning metadata is `fetchJobImageRecords`, not `fetchJobImages`, which implies downloading image bytes.
 - Do not give layered functions near-synonymous names such as `uploadImage`, `runUpload`, and `performUpload`. The name should reveal the layer or user intent, such as `addPhoto`, `submitPhoto`, and `submitImageUpload`.
 - Treat `And` in a function name as a design warning. Check whether the function owns multiple responsibilities that should be separated before accepting the name.
+- Read names as part of the complete statement, not only in isolation. If one line mixes scopes or representations—such as job image records, room reconciliation, and generic photos—split the transformation into named intermediate steps.
 - Avoid generic or overloaded identifiers in the same scope. Names such as `image`, `photo`, and `imageId` must refer to clearly distinct concepts or be made more specific.
 - Name booleans for the decision they control, such as `showLocalPreview`, rather than the event that happened, such as `remoteDisplayed`.
 - Give state labels a precise documented meaning. For example, `ready` may mean that the API supplied a confirmed remote record; it does not necessarily mean that the bitmap has painted on screen.

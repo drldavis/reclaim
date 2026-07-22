@@ -9,7 +9,7 @@ import {
   type ImageUploadAttempt,
   type UploadAsset,
 } from '../imageApi';
-import { buildRoomPhotos, localRoomPhotosReducer } from '../roomPhotos';
+import { localRoomPhotosReducer, reconcileRoomPhotos } from '../roomPhotos';
 
 export type { UploadAsset } from '../imageApi';
 
@@ -17,7 +17,7 @@ export function useRoomPhotos(jobId: string, roomId: string) {
   const api = useApiClient();
   const queryClient = useQueryClient();
 
-  const [localPhotos, dispatchLocalPhoto] = useReducer(localRoomPhotosReducer, []);
+  const [localRoomPhotos, dispatchLocalRoomPhoto] = useReducer(localRoomPhotosReducer, []);
   // A ref keeps each retryable attempt and presigned image ID tied to its local
   // photo without coupling parallel uploads to React renders.
   const uploadAttemptsByPhotoId = useRef(new Map<string, ImageUploadAttempt>());
@@ -31,11 +31,11 @@ export function useRoomPhotos(jobId: string, roomId: string) {
   });
 
   const deleteMutation = useMutation({
-    mutationFn: (imageId: string) => deleteStoredImage(api, imageId),
-    onSuccess: (_, imageId) => {
-      dispatchLocalPhoto({ type: 'photo-deleted', imageId });
+    mutationFn: (imageRecordId: string) => deleteStoredImage(api, imageRecordId),
+    onSuccess: (_, imageRecordId) => {
+      dispatchLocalRoomPhoto({ type: 'photo-deleted', imageRecordId });
       queryClient.setQueryData<ImageRecord[]>(['jobs', jobId, 'images'], (current) =>
-        current?.filter((image) => image.id !== imageId),
+        current?.filter((imageRecord) => imageRecord.id !== imageRecordId),
       );
       void queryClient.invalidateQueries({ queryKey: ['jobs', jobId, 'images'] });
     },
@@ -45,21 +45,21 @@ export function useRoomPhotos(jobId: string, roomId: string) {
     async (localPhotoId: string, attempt: ImageUploadAttempt) => {
       if (activePhotoUploadIds.current.has(localPhotoId)) return;
       activePhotoUploadIds.current.add(localPhotoId);
-      dispatchLocalPhoto({ type: 'upload-started', localPhotoId });
+      dispatchLocalRoomPhoto({ type: 'upload-started', localPhotoId });
       try {
-        const image = await submitImageUpload(api, jobId, roomId, attempt);
-        dispatchLocalPhoto({
+        const imageRecord = await submitImageUpload(api, jobId, roomId, attempt);
+        dispatchLocalRoomPhoto({
           type: 'upload-succeeded',
           localPhotoId,
           localUri: attempt.asset.uri,
-          image,
+          imageRecord,
         });
         uploadAttemptsByPhotoId.current.delete(localPhotoId);
         // A successful confirm response is the upload source of truth. Refresh
         // in the background; a failed refetch must not mark the upload failed.
         void queryClient.invalidateQueries({ queryKey: ['jobs', jobId, 'images'] });
       } catch {
-        dispatchLocalPhoto({ type: 'upload-failed', localPhotoId });
+        dispatchLocalRoomPhoto({ type: 'upload-failed', localPhotoId });
       } finally {
         activePhotoUploadIds.current.delete(localPhotoId);
       }
@@ -72,7 +72,7 @@ export function useRoomPhotos(jobId: string, roomId: string) {
       const localPhotoId = `local-${nextLocalPhotoId.current++}`;
       const attempt = { asset };
       uploadAttemptsByPhotoId.current.set(localPhotoId, attempt);
-      dispatchLocalPhoto({ type: 'photo-added', localPhotoId, localUri: asset.uri });
+      dispatchLocalRoomPhoto({ type: 'photo-added', localPhotoId, localUri: asset.uri });
       void submitPhoto(localPhotoId, attempt);
     },
     [submitPhoto],
@@ -87,10 +87,13 @@ export function useRoomPhotos(jobId: string, roomId: string) {
     [submitPhoto],
   );
 
-  const photos = buildRoomPhotos(jobImageRecordsQuery.data ?? [], roomId, localPhotos);
+  const roomImageRecords = (jobImageRecordsQuery.data ?? []).filter(
+    (imageRecord) => imageRecord.roomId === roomId,
+  );
+  const roomPhotos = reconcileRoomPhotos(roomImageRecords, localRoomPhotos);
 
   return {
-    photos,
+    roomPhotos,
     addPhoto,
     retryPhotoUpload,
     deletePhoto: deleteMutation.mutateAsync,
