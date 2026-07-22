@@ -13,6 +13,7 @@ import {
   useRoomPhotos,
   type UploadAsset,
 } from "../../../../../lib/hooks/useRoomPhotos";
+import { getViewerImages } from "../../../../../lib/roomPhotos";
 import { useTheme } from "../../../../../lib/theme-context";
 import {
   ROOM_ITEMS,
@@ -76,10 +77,11 @@ export default function RoomViewScreen() {
     deleteRoom,
   } = useRoomView(jobId ?? "", roomId ?? "");
 
-  const { photos, readyImages, addPhoto, retryPhotoUpload, deletePhoto } = useRoomPhotos(
+  const { photos, addPhoto, retryPhotoUpload, deletePhoto } = useRoomPhotos(
     jobId ?? "",
     roomId ?? "",
   );
+  const viewerImages = getViewerImages(photos);
 
   const [sheetVisible, setSheetVisible] = useState(false);
   const [sheetItem, setSheetItem] = useState<RoomViewItem | null>(null);
@@ -138,10 +140,9 @@ export default function RoomViewScreen() {
   }
 
   // Close the viewer only when the last photo is gone; otherwise leave it open
-  // and let PhotoViewer re-seat itself on the remaining photos. On failure the
-  // viewer stays put (error surfaces via the global mutation error handler).
+  // and let PhotoViewer re-seat itself on the remaining photos.
   async function handleDeletePhoto(imageId: string) {
-    const wasLast = readyImages.length <= 1;
+    const wasLast = viewerImages.length <= 1;
     try {
       await deletePhoto(imageId);
       if (wasLast) setViewerIndex(null);
@@ -281,7 +282,7 @@ export default function RoomViewScreen() {
       />
 
       <PhotoViewer
-        images={readyImages}
+        images={viewerImages}
         initialIndex={viewerIndex ?? 0}
         visible={viewerIndex !== null}
         onClose={() => setViewerIndex(null)}

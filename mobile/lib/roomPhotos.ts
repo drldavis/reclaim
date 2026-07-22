@@ -19,6 +19,13 @@ export type LocalRoomPhoto = PendingRoomPhoto | ReadyRoomPhoto;
 
 export type RoomPhoto = PendingRoomPhoto | (ReadyRoomPhoto & { viewerIndex: number });
 
+export function getViewerImages(photos: RoomPhoto[]): ImageRecord[] {
+  return photos.reduce<ImageRecord[]>((images, photo) => {
+    if (photo.status === 'ready') images[photo.viewerIndex] = photo.image;
+    return images;
+  }, []);
+}
+
 export type LocalRoomPhotoAction =
   | { type: 'photo-added'; localPhotoId: string; localUri: string }
   | { type: 'upload-started'; localPhotoId: string }
@@ -70,7 +77,7 @@ export function buildRoomPhotos(
   jobImages: ImageRecord[],
   roomId: string,
   localPhotos: LocalRoomPhoto[],
-): { photos: RoomPhoto[]; readyImages: ImageRecord[] } {
+): RoomPhoto[] {
   const localByImageId = new Map(
     localPhotos.flatMap((photo) =>
       photo.status === 'ready' ? ([[photo.image.id, photo]] as const) : [],
@@ -92,14 +99,9 @@ export function buildRoomPhotos(
       (photo) => photo.status !== 'ready' || !refreshedLocalImageIds.has(photo.image.id),
     ),
   ];
-  const readyImages: ImageRecord[] = [];
-  const photos: RoomPhoto[] = mergedPhotos.map((photo) => {
+  let viewerIndex = 0;
+  return mergedPhotos.map((photo) => {
     if (photo.status !== 'ready') return photo;
-
-    const viewerIndex = readyImages.length;
-    readyImages.push(photo.image);
-    return { ...photo, viewerIndex };
+    return { ...photo, viewerIndex: viewerIndex++ };
   });
-
-  return { photos, readyImages };
 }

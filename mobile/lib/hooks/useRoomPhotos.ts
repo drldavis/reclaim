@@ -87,11 +87,10 @@ export function useRoomPhotos(jobId: string, roomId: string) {
     [submitPhoto],
   );
 
-  const { photos, readyImages } = buildRoomPhotos(jobImagesQuery.data ?? [], roomId, localPhotos);
+  const photos = buildRoomPhotos(jobImagesQuery.data ?? [], roomId, localPhotos);
 
   return {
     photos,
-    readyImages,
     addPhoto,
     retryPhotoUpload,
     deletePhoto: deleteMutation.mutateAsync,
