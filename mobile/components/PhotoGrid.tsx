@@ -32,16 +32,18 @@ function PhotoTile({ photo, onPressImage, onRetry }: PhotoTileProps) {
   const colors = useTheme();
   const [showLocalPreview, setShowLocalPreview] = useState(!!photo.localUri);
 
+  function handlePress() {
+    if (photo.status === 'ready') {
+      onPressImage(photo.viewerIndex);
+    } else if (photo.status === 'failed') {
+      onRetry(photo.key);
+    }
+  }
+
   return (
     <Tile>
       <Pressable
-        onPress={
-          photo.status === 'ready'
-            ? () => onPressImage(photo.viewerIndex)
-            : photo.status === 'failed'
-              ? () => onRetry(photo.key)
-              : undefined
-        }
+        onPress={photo.status === 'uploading' ? undefined : handlePress}
         accessibilityLabel={photo.status === 'failed' ? 'Retry Upload' : undefined}
         className="flex-1"
       >
@@ -55,9 +57,8 @@ function PhotoTile({ photo, onPressImage, onRetry }: PhotoTileProps) {
           />
         ) : null}
 
-        {/* Confirmation can precede the remote image's first painted frame, so
-            keep the local preview mounted until onDisplay instead of switching
-            solely on upload status. */}
+        {/* The API can mark the upload ready before the remote image's first
+            painted frame, so keep the local preview mounted until onDisplay. */}
         {photo.localUri && showLocalPreview ? (
           <Image
             source={{ uri: photo.localUri }}

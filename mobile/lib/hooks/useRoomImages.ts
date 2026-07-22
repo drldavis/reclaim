@@ -35,6 +35,8 @@ type PendingRoomPhoto = {
 
 type ReadyRoomPhoto = {
   key: string;
+  // The API has supplied a confirmed remote image record. The remote bitmap
+  // may still be loading, so ready does not mean it is already visible.
   status: 'ready';
   localUri?: string;
   image: ImageRecord;
