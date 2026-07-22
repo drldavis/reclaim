@@ -8,6 +8,58 @@ This file provides guidance to Codex (Codex.ai/code) when working with code in t
 - Don't tell me to do something unless you can't reasonably do it yourself. For example, don't say "add this code snippet", just do it yourself unless you need to check with me first.
 - Do not create inline components without checking with me first unless they are very small and self-contained. For example, if you want to create a new button component, check with me first to make sure it fits with the overall design system and doesn't duplicate existing components.
 
+## Code Quality, Readability, and Style
+
+Optimize code for the first-time reader. A reader should understand the public API, the important state transitions, and the role of each function without stepping through every implementation.
+
+### Design the interface first
+
+- Start from the caller. Make exported hooks, functions, and components expose the smallest coherent API that the caller needs.
+- Expose one canonical representation of an entity or collection. Do not return parallel versions such as `photos` and `readyImages` when one is derived from the other. Put format adapters at the integration boundary that needs them.
+- Keep reconciliation with the state owner. Rendering components should receive a ready-to-render model and map it; they should not merge server and local lists, suppress duplicates, or reconstruct lifecycle state.
+- Preserve one stable identity across an entity's lifecycle. An uploading item that becomes ready should remain the same item and React key rather than being replaced by a second representation.
+- Separate transport, state transitions, and presentation. API/storage protocol belongs in an API module, local state transitions in a reducer or model module, and React hooks in orchestration.
+- Do not merely move complexity behind a renamed function. A refactor should produce boundaries with distinct responsibilities and make the main code path materially easier to read.
+
+### Name by meaning and responsibility
+
+- Use the repository's domain terms consistently. In mobile photo code:
+  - **photo** means the UI entity, including uploading, failed, and ready states;
+  - **image record** means API metadata such as ID, URL, content type, and timestamps;
+  - **image bytes**, **file**, or **asset** means binary/local media.
+- Name operations for what they actually do. For example, an API call returning metadata is `fetchJobImageRecords`, not `fetchJobImages`, which implies downloading image bytes.
+- Do not give layered functions near-synonymous names such as `uploadImage`, `runUpload`, and `performUpload`. The name should reveal the layer or user intent, such as `addPhoto`, `submitPhoto`, and `submitImageUpload`.
+- Treat `And` in a function name as a design warning. Check whether the function owns multiple responsibilities that should be separated before accepting the name.
+- Avoid generic or overloaded identifiers in the same scope. Names such as `image`, `photo`, and `imageId` must refer to clearly distinct concepts or be made more specific.
+- Name booleans for the decision they control, such as `showLocalPreview`, rather than the event that happened, such as `remoteDisplayed`.
+- Give state labels a precise documented meaning. For example, `ready` may mean that the API supplied a confirmed remote record; it does not necessarily mean that the bitmap has painted on screen.
+
+### Make control flow explicit
+
+- Prefer explicit handlers, early returns, and `if`/`switch` statements over nested ternaries.
+- Use discriminated unions or reducers when an entity has meaningful lifecycle transitions. Keep transition logic in one place rather than repeating array maps across a hook.
+- Derive ordering and indexes once. If two components must agree on an index, encode that relationship in the model or a shared adapter instead of maintaining matching counters independently.
+- Comments should explain a non-obvious invariant, timing constraint, or reason. Avoid ambiguous shorthand such as "confirmation" when "the confirm endpoint returned successfully" is what matters.
+- Remove dead or ceremonial mechanisms. A JSX `key` outside an array, duplicated dedupe layer, or unused hook return value makes the reader infer behavior that does not exist.
+
+### Preserve behavioral truth
+
+- Keep the primary operation's success separate from secondary refresh work. A successful mutation must not be reported as failed because a later query invalidation or refetch failed.
+- Model uncertain network outcomes explicitly. Preserve retry identifiers when a request may have reached storage, and rely on idempotent server operations to resolve uncertainty.
+- Keep PR scope intentional. If a correct but separate fix is present, explicitly decide with the user whether it stays in the PR; do not silently remove or relocate it.
+
+### Readability check before handoff
+
+Before calling implementation complete, read the changed code from the caller inward and verify:
+
+1. Each exported value has one obvious meaning and is actually needed.
+2. Function names distinguish user intent, orchestration, and transport without requiring body inspection.
+3. No function name hides multiple responsibilities behind `And` or a generic verb.
+4. State ownership, identity, and transitions are defined in one place.
+5. Components do not reconstruct or reconcile their inputs.
+6. Comments use concrete domain language and explain why the code exists.
+7. Secondary failures cannot rewrite the truth of a successful primary operation.
+
 ## Logging in for testing
 
 Use the following credentials if you ever need to login to the dev app:
