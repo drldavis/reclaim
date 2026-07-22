@@ -30,8 +30,7 @@ type PhotoTileProps = {
 
 function PhotoTile({ photo, onPressImage, onRetry }: PhotoTileProps) {
   const colors = useTheme();
-  const [remoteDisplayed, setRemoteDisplayed] = useState(!photo.localUri);
-  const image = photo.status === 'ready' ? photo.image : null;
+  const [showLocalPreview, setShowLocalPreview] = useState(!!photo.localUri);
 
   return (
     <Tile>
@@ -46,17 +45,20 @@ function PhotoTile({ photo, onPressImage, onRetry }: PhotoTileProps) {
         accessibilityLabel={photo.status === 'failed' ? 'Retry Upload' : undefined}
         className="flex-1"
       >
-        {image ? (
+        {photo.status === 'ready' ? (
           <Image
-            source={{ uri: image.url, cacheKey: image.id }}
+            source={{ uri: photo.image.url, cacheKey: photo.image.id }}
             style={StyleSheet.absoluteFill}
             contentFit="cover"
             transition={100}
-            onDisplay={() => setRemoteDisplayed(true)}
+            onDisplay={() => setShowLocalPreview(false)}
           />
         ) : null}
 
-        {photo.localUri && !remoteDisplayed ? (
+        {/* Confirmation can precede the remote image's first painted frame, so
+            keep the local preview mounted until onDisplay instead of switching
+            solely on upload status. */}
+        {photo.localUri && showLocalPreview ? (
           <Image
             source={{ uri: photo.localUri }}
             style={StyleSheet.absoluteFill}
