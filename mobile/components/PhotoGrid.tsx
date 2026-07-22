@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 import { cn } from '../lib/cn';
 import { useTheme } from '../lib/theme-context';
-import type { RoomPhoto } from '../lib/hooks/useRoomImages';
+import type { RoomPhoto } from '../lib/roomPhotos';
 
 type PhotoGridProps = {
   photos: RoomPhoto[];

@@ -10,9 +10,9 @@ import { PhotoGrid } from "../../../../../components/PhotoGrid";
 import { PhotoViewer } from "../../../../../components/PhotoViewer";
 import { useRoomView, type RoomViewItem } from "../../../../../lib/hooks/useRoomView";
 import {
-  useRoomImages,
+  useRoomPhotos,
   type UploadAsset,
-} from "../../../../../lib/hooks/useRoomImages";
+} from "../../../../../lib/hooks/useRoomPhotos";
 import { useTheme } from "../../../../../lib/theme-context";
 import {
   ROOM_ITEMS,
@@ -76,7 +76,7 @@ export default function RoomViewScreen() {
     deleteRoom,
   } = useRoomView(jobId ?? "", roomId ?? "");
 
-  const { photos, readyImages, addPhoto, retryPhotoUpload, deletePhoto } = useRoomImages(
+  const { photos, readyImages, addPhoto, retryPhotoUpload, deletePhoto } = useRoomPhotos(
     jobId ?? "",
     roomId ?? "",
   );
