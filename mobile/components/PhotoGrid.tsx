@@ -24,12 +24,11 @@ function Tile({ children, className }: { children: React.ReactNode; className?: 
 
 type PhotoTileProps = {
   photo: RoomPhoto;
-  imageIndex?: number;
   onPressImage: (index: number) => void;
   onRetry: (localId: string) => void;
 };
 
-function PhotoTile({ photo, imageIndex, onPressImage, onRetry }: PhotoTileProps) {
+function PhotoTile({ photo, onPressImage, onRetry }: PhotoTileProps) {
   const colors = useTheme();
   const [remoteDisplayed, setRemoteDisplayed] = useState(!photo.localUri);
   const image = photo.status === 'ready' ? photo.image : null;
@@ -38,8 +37,8 @@ function PhotoTile({ photo, imageIndex, onPressImage, onRetry }: PhotoTileProps)
     <Tile>
       <Pressable
         onPress={
-          image && imageIndex !== undefined
-            ? () => onPressImage(imageIndex)
+          photo.status === 'ready'
+            ? () => onPressImage(photo.viewerIndex)
             : photo.status === 'failed'
               ? () => onRetry(photo.key)
               : undefined
@@ -89,7 +88,6 @@ export function PhotoGrid({
   className,
 }: PhotoGridProps) {
   const colors = useTheme();
-  let imageIndex = 0;
 
   return (
     <View className={cn('flex-row flex-wrap -m-1', className)}>
@@ -103,18 +101,14 @@ export function PhotoGrid({
         </Pressable>
       </Tile>
 
-      {photos.map((photo) => {
-        const currentImageIndex = photo.status === 'ready' ? imageIndex++ : undefined;
-        return (
-          <PhotoTile
-            key={photo.key}
-            photo={photo}
-            imageIndex={currentImageIndex}
-            onPressImage={onPressImage}
-            onRetry={onRetry}
-          />
-        );
-      })}
+      {photos.map((photo) => (
+        <PhotoTile
+          key={photo.key}
+          photo={photo}
+          onPressImage={onPressImage}
+          onRetry={onRetry}
+        />
+      ))}
     </View>
   );
 }

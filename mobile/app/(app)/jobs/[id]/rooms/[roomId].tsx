@@ -76,11 +76,10 @@ export default function RoomViewScreen() {
     deleteRoom,
   } = useRoomView(jobId ?? "", roomId ?? "");
 
-  const { photos, uploadImage, retry, deleteImage } = useRoomImages(
+  const { photos, readyImages, uploadImage, retry, deleteImage } = useRoomImages(
     jobId ?? "",
     roomId ?? "",
   );
-  const images = photos.flatMap((photo) => (photo.status === "ready" ? [photo.image] : []));
 
   const [sheetVisible, setSheetVisible] = useState(false);
   const [sheetItem, setSheetItem] = useState<RoomViewItem | null>(null);
@@ -142,7 +141,7 @@ export default function RoomViewScreen() {
   // and let PhotoViewer re-seat itself on the remaining photos. On failure the
   // viewer stays put (error surfaces via the global mutation error handler).
   async function handleDeleteImage(imageId: string) {
-    const wasLast = images.length <= 1;
+    const wasLast = readyImages.length <= 1;
     try {
       await deleteImage(imageId);
       if (wasLast) setViewerIndex(null);
@@ -282,7 +281,7 @@ export default function RoomViewScreen() {
       />
 
       <PhotoViewer
-        images={images}
+        images={readyImages}
         initialIndex={viewerIndex ?? 0}
         visible={viewerIndex !== null}
         onClose={() => setViewerIndex(null)}

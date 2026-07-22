@@ -27,18 +27,22 @@ type PresignedUpload = {
   upload_headers: Record<string, string>;
 };
 
-export type RoomPhoto =
-  | {
-      key: string;
-      status: 'uploading' | 'failed';
-      localUri: string;
-    }
-  | {
-      key: string;
-      status: 'ready';
-      localUri?: string;
-      image: ImageRecord;
-    };
+type PendingRoomPhoto = {
+  key: string;
+  status: 'uploading' | 'failed';
+  localUri: string;
+};
+
+type ReadyRoomPhoto = {
+  key: string;
+  status: 'ready';
+  localUri?: string;
+  image: ImageRecord;
+};
+
+type LocalRoomPhoto = PendingRoomPhoto | ReadyRoomPhoto;
+
+export type RoomPhoto = PendingRoomPhoto | (ReadyRoomPhoto & { viewerIndex: number });
 
 export type UploadAsset = {
   uri: string;
@@ -70,7 +74,7 @@ export function useRoomImages(jobId: string, roomId: string) {
   const api = useApiClient();
   const queryClient = useQueryClient();
 
-  const [localPhotos, setLocalPhotos] = useState<RoomPhoto[]>([]);
+  const [localPhotos, setLocalPhotos] = useState<LocalRoomPhoto[]>([]);
   // Upload attempts for retry, keyed by localId. A ref keeps each presigned
   // image ID available across renders without coupling parallel uploads.
   const pendingAttempts = useRef(new Map<string, RetriableUpload>());
@@ -221,16 +225,39 @@ export function useRoomImages(jobId: string, roomId: string) {
     [runUpload],
   );
 
-  const localImageIds = new Set(
-    localPhotos.flatMap((photo) => (photo.status === 'ready' ? [photo.image.id] : [])),
+  const localByImageId = new Map(
+    localPhotos.flatMap((photo) =>
+      photo.status === 'ready' ? ([[photo.image.id, photo]] as const) : [],
+    ),
   );
-  const serverPhotos: RoomPhoto[] = (imagesQuery.data ?? [])
-    .filter((image) => image.roomId === roomId && !localImageIds.has(image.id))
-    .map((image) => ({ key: image.id, status: 'ready', image }));
-  const photos = [...serverPhotos, ...localPhotos];
+  const refreshedLocalImageIds = new Set<string>();
+  const serverPhotos: LocalRoomPhoto[] = (imagesQuery.data ?? [])
+    .filter((image) => image.roomId === roomId)
+    .map((image) => {
+      const local = localByImageId.get(image.id);
+      if (!local) return { key: image.id, status: 'ready', image };
+
+      refreshedLocalImageIds.add(image.id);
+      return { ...local, image };
+    });
+  const photoStates = [
+    ...serverPhotos,
+    ...localPhotos.filter(
+      (photo) => photo.status !== 'ready' || !refreshedLocalImageIds.has(photo.image.id),
+    ),
+  ];
+  const readyImages: ImageRecord[] = [];
+  const photos: RoomPhoto[] = photoStates.map((photo) => {
+    if (photo.status !== 'ready') return photo;
+
+    const viewerIndex = readyImages.length;
+    readyImages.push(photo.image);
+    return { ...photo, viewerIndex };
+  });
 
   return {
     photos,
+    readyImages,
     isLoading: imagesQuery.isLoading,
     error: imagesQuery.error,
     uploadImage,
