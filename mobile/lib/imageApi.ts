@@ -56,9 +56,12 @@ function canReplaceAttempt(error: unknown): error is ApiError {
   return error instanceof ApiError && (error.status === 404 || error.status === 409);
 }
 
-export async function fetchJobImages(api: ApiClient, jobId: string): Promise<ImageRecord[]> {
-  const images = await api.get<ApiImage[]>(`/jobs/${jobId}/images`);
-  return images.map(toImageRecord);
+export async function fetchJobImageRecords(
+  api: ApiClient,
+  jobId: string,
+): Promise<ImageRecord[]> {
+  const records = await api.get<ApiImage[]>(`/jobs/${jobId}/images`);
+  return records.map(toImageRecord);
 }
 
 export async function deleteStoredImage(api: ApiClient, imageId: string): Promise<void> {

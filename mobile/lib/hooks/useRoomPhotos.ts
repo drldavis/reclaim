@@ -3,7 +3,7 @@ import { useCallback, useReducer, useRef } from 'react';
 import { useApiClient } from '../api';
 import {
   deleteStoredImage,
-  fetchJobImages,
+  fetchJobImageRecords,
   submitImageUpload,
   type ImageRecord,
   type ImageUploadAttempt,
@@ -24,9 +24,9 @@ export function useRoomPhotos(jobId: string, roomId: string) {
   const activePhotoUploadIds = useRef(new Set<string>());
   const nextLocalPhotoId = useRef(0);
 
-  const jobImagesQuery = useQuery<ImageRecord[]>({
+  const jobImageRecordsQuery = useQuery<ImageRecord[]>({
     queryKey: ['jobs', jobId, 'images'],
-    queryFn: () => fetchJobImages(api, jobId),
+    queryFn: () => fetchJobImageRecords(api, jobId),
     enabled: !!jobId,
   });
 
@@ -87,7 +87,7 @@ export function useRoomPhotos(jobId: string, roomId: string) {
     [submitPhoto],
   );
 
-  const photos = buildRoomPhotos(jobImagesQuery.data ?? [], roomId, localPhotos);
+  const photos = buildRoomPhotos(jobImageRecordsQuery.data ?? [], roomId, localPhotos);
 
   return {
     photos,

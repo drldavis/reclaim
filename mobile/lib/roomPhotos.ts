@@ -74,7 +74,7 @@ export function localRoomPhotosReducer(
 }
 
 export function buildRoomPhotos(
-  jobImages: ImageRecord[],
+  jobImageRecords: ImageRecord[],
   roomId: string,
   localPhotos: LocalRoomPhoto[],
 ): RoomPhoto[] {
@@ -84,7 +84,7 @@ export function buildRoomPhotos(
     ),
   );
   const refreshedLocalImageIds = new Set<string>();
-  const serverPhotos: LocalRoomPhoto[] = jobImages
+  const serverPhotos: LocalRoomPhoto[] = jobImageRecords
     .filter((image) => image.roomId === roomId)
     .map((image) => {
       const local = localByImageId.get(image.id);
