@@ -10,7 +10,7 @@ type PhotoGridProps = {
   photos: RoomPhoto[];
   onAdd: () => void;
   onPressImage: (index: number) => void;
-  onRetry: (localId: string) => void;
+  onRetryUpload: (localPhotoId: string) => void;
   className?: string;
 };
 
@@ -25,10 +25,10 @@ function Tile({ children, className }: { children: React.ReactNode; className?: 
 type PhotoTileProps = {
   photo: RoomPhoto;
   onPressImage: (index: number) => void;
-  onRetry: (localId: string) => void;
+  onRetryUpload: (localPhotoId: string) => void;
 };
 
-function PhotoTile({ photo, onPressImage, onRetry }: PhotoTileProps) {
+function PhotoTile({ photo, onPressImage, onRetryUpload }: PhotoTileProps) {
   const colors = useTheme();
   const [showLocalPreview, setShowLocalPreview] = useState(!!photo.localUri);
 
@@ -36,7 +36,7 @@ function PhotoTile({ photo, onPressImage, onRetry }: PhotoTileProps) {
     if (photo.status === 'ready') {
       onPressImage(photo.viewerIndex);
     } else if (photo.status === 'failed') {
-      onRetry(photo.key);
+      onRetryUpload(photo.key);
     }
   }
 
@@ -87,7 +87,7 @@ export function PhotoGrid({
   photos,
   onAdd,
   onPressImage,
-  onRetry,
+  onRetryUpload,
   className,
 }: PhotoGridProps) {
   const colors = useTheme();
@@ -109,7 +109,7 @@ export function PhotoGrid({
           key={photo.key}
           photo={photo}
           onPressImage={onPressImage}
-          onRetry={onRetry}
+          onRetryUpload={onRetryUpload}
         />
       ))}
     </View>

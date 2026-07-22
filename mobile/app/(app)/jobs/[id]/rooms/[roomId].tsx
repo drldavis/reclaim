@@ -76,7 +76,7 @@ export default function RoomViewScreen() {
     deleteRoom,
   } = useRoomView(jobId ?? "", roomId ?? "");
 
-  const { photos, readyImages, uploadImage, retry, deleteImage } = useRoomImages(
+  const { photos, readyImages, addPhoto, retryPhotoUpload, deletePhoto } = useRoomImages(
     jobId ?? "",
     roomId ?? "",
   );
@@ -121,7 +121,7 @@ export default function RoomViewScreen() {
     });
     if (!result.canceled) {
       for (const asset of result.assets) {
-        uploadImage(await toJpegAsset(asset));
+        addPhoto(await toJpegAsset(asset));
       }
     }
   }
@@ -140,10 +140,10 @@ export default function RoomViewScreen() {
   // Close the viewer only when the last photo is gone; otherwise leave it open
   // and let PhotoViewer re-seat itself on the remaining photos. On failure the
   // viewer stays put (error surfaces via the global mutation error handler).
-  async function handleDeleteImage(imageId: string) {
+  async function handleDeletePhoto(imageId: string) {
     const wasLast = readyImages.length <= 1;
     try {
-      await deleteImage(imageId);
+      await deletePhoto(imageId);
       if (wasLast) setViewerIndex(null);
     } catch {
       // Failures are surfaced by the global mutation error handler.
@@ -241,7 +241,7 @@ export default function RoomViewScreen() {
             photos={photos}
             onAdd={handleAddPhoto}
             onPressImage={(index) => setViewerIndex(index)}
-            onRetry={retry}
+            onRetryUpload={retryPhotoUpload}
           />
         </View>
       </ScrollView>
@@ -275,7 +275,7 @@ export default function RoomViewScreen() {
         onClose={() => setCameraVisible(false)}
         onDone={(shots) => {
           for (const shot of shots) {
-            uploadImage({ uri: shot.uri, mimeType: "image/jpeg" });
+            addPhoto({ uri: shot.uri, mimeType: "image/jpeg" });
           }
         }}
       />
@@ -285,7 +285,7 @@ export default function RoomViewScreen() {
         initialIndex={viewerIndex ?? 0}
         visible={viewerIndex !== null}
         onClose={() => setViewerIndex(null)}
-        onDelete={(imageId) => void handleDeleteImage(imageId)}
+        onDelete={(imageId) => void handleDeletePhoto(imageId)}
       />
     </View>
   );

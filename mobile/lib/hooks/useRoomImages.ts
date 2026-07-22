@@ -51,10 +51,10 @@ export type UploadAsset = {
   mimeType?: string;
 };
 
-type RetriableUpload = {
+type PhotoUploadAttempt = {
   asset: UploadAsset;
-  // Kept until confirmation succeeds or the API says the attempt is absent or
-  // unusable. A failed tile retries this ID before creating another row.
+  // Kept until the confirm endpoint succeeds or the API says the attempt is
+  // absent or unusable. A failed tile retries this ID before creating a row.
   presignedImageId?: string;
 };
 
@@ -77,13 +77,13 @@ export function useRoomImages(jobId: string, roomId: string) {
   const queryClient = useQueryClient();
 
   const [localPhotos, setLocalPhotos] = useState<LocalRoomPhoto[]>([]);
-  // Upload attempts for retry, keyed by localId. A ref keeps each presigned
-  // image ID available across renders without coupling parallel uploads.
-  const pendingAttempts = useRef(new Map<string, RetriableUpload>());
-  const uploadsInFlight = useRef(new Set<string>());
-  const nextLocalId = useRef(0);
+  // A ref keeps each retryable attempt and presigned image ID tied to its local
+  // photo without coupling parallel uploads to React renders.
+  const uploadAttemptsByPhotoId = useRef(new Map<string, PhotoUploadAttempt>());
+  const activePhotoUploadIds = useRef(new Set<string>());
+  const nextLocalPhotoId = useRef(0);
 
-  const imagesQuery = useQuery<ImageRecord[]>({
+  const jobImagesQuery = useQuery<ImageRecord[]>({
     queryKey: ['jobs', jobId, 'images'],
     queryFn: async () => {
       const raw = await api.get<ApiImage[]>(`/jobs/${jobId}/images`);
@@ -92,25 +92,25 @@ export function useRoomImages(jobId: string, roomId: string) {
     enabled: !!jobId,
   });
 
-  const performUpload = useCallback(
-    async (upload: RetriableUpload) => {
-      const confirm = (imageId: string) =>
+  const uploadAndConfirmImage = useCallback(
+    async (attempt: PhotoUploadAttempt) => {
+      const confirmImage = (imageId: string) =>
         api.post<ApiImage>(`/jobs/${jobId}/images/${imageId}/confirm`, {});
 
       // A retry always resolves the previous attempt first. Transient failures
-      // leave imageId intact; 404/409 authoritatively establish that it is safe
-      // to request a replacement presign.
-      if (upload.presignedImageId) {
+      // preserve the presigned image ID; 404/409 establish that it is safe to
+      // request a replacement presign.
+      if (attempt.presignedImageId) {
         try {
-          return await confirm(upload.presignedImageId);
+          return await confirmImage(attempt.presignedImageId);
         } catch (error) {
           if (!canReplaceUploadAttempt(error)) throw error;
-          upload.presignedImageId = undefined;
+          attempt.presignedImageId = undefined;
         }
       }
 
-      const file = new File(upload.asset.uri);
-      const contentType = upload.asset.mimeType || file.type || 'image/jpeg';
+      const file = new File(attempt.asset.uri);
+      const contentType = attempt.asset.mimeType || file.type || 'image/jpeg';
       const presigned = await api.post<PresignedUpload>(`/jobs/${jobId}/images/presign`, {
         room_id: roomId,
         content_type: contentType,
@@ -118,9 +118,9 @@ export function useRoomImages(jobId: string, roomId: string) {
       });
 
       // Store the ID before starting the unauthenticated request. Even if the
-      // PUT outcome is uncertain, confirmation (now or on tile retry) can
-      // recover an object that reached R2.
-      upload.presignedImageId = presigned.image_id;
+      // PUT outcome is uncertain, the confirm endpoint (now or on tile retry)
+      // can recover an object that reached R2.
+      attempt.presignedImageId = presigned.image_id;
 
       try {
         // Expo fetch understands expo-file-system File bodies and streams their
@@ -133,13 +133,13 @@ export function useRoomImages(jobId: string, roomId: string) {
         });
       } catch {
         // A network exception does not tell us whether R2 committed the body.
-        // Confirmation below is the source of truth.
+        // The confirm endpoint below is the source of truth.
       }
 
       try {
-        return await confirm(presigned.image_id);
+        return await confirmImage(presigned.image_id);
       } catch (error) {
-        if (canReplaceUploadAttempt(error)) upload.presignedImageId = undefined;
+        if (canReplaceUploadAttempt(error)) attempt.presignedImageId = undefined;
         throw error;
       }
     },
@@ -159,72 +159,71 @@ export function useRoomImages(jobId: string, roomId: string) {
     },
   });
 
-  const runUpload = useCallback(
-    async (localId: string, upload: RetriableUpload) => {
-      if (uploadsInFlight.current.has(localId)) return;
-      uploadsInFlight.current.add(localId);
+  const uploadPhotoAndTrackStatus = useCallback(
+    async (localPhotoId: string, attempt: PhotoUploadAttempt) => {
+      if (activePhotoUploadIds.current.has(localPhotoId)) return;
+      activePhotoUploadIds.current.add(localPhotoId);
       setLocalPhotos((current) =>
         current.map((photo) =>
-          photo.key === localId && photo.status !== 'ready'
+          photo.key === localPhotoId && photo.status !== 'ready'
             ? { ...photo, status: 'uploading' as const }
             : photo,
         ),
       );
       try {
-        const confirmed = await performUpload(upload);
+        const confirmedImage = await uploadAndConfirmImage(attempt);
         setLocalPhotos((current) =>
           current.map((photo) =>
-            photo.key === localId
+            photo.key === localPhotoId
               ? {
-                  key: localId,
+                  key: localPhotoId,
                   status: 'ready' as const,
-                  localUri: upload.asset.uri,
-                  image: toImageRecord(confirmed),
+                  localUri: attempt.asset.uri,
+                  image: toImageRecord(confirmedImage),
                 }
               : photo,
           ),
         );
-        pendingAttempts.current.delete(localId);
-        // Confirmation is the upload source of truth. Refresh the server list in
-        // the background; a failed refetch must not turn a completed upload into
-        // a failed tile.
+        uploadAttemptsByPhotoId.current.delete(localPhotoId);
+        // A successful confirm response is the upload source of truth. Refresh
+        // in the background; a failed refetch must not mark the upload failed.
         void queryClient.invalidateQueries({ queryKey: ['jobs', jobId, 'images'] });
       } catch {
         setLocalPhotos((current) =>
           current.map((photo) =>
-            photo.key === localId && photo.status !== 'ready'
+            photo.key === localPhotoId && photo.status !== 'ready'
               ? { ...photo, status: 'failed' as const }
               : photo,
           ),
         );
       } finally {
-        uploadsInFlight.current.delete(localId);
+        activePhotoUploadIds.current.delete(localPhotoId);
       }
     },
-    [jobId, performUpload, queryClient],
+    [jobId, queryClient, uploadAndConfirmImage],
   );
 
-  const uploadImage = useCallback(
+  const addPhoto = useCallback(
     (asset: UploadAsset) => {
-      const localId = `local-${nextLocalId.current++}`;
-      const upload = { asset };
-      pendingAttempts.current.set(localId, upload);
+      const localPhotoId = `local-${nextLocalPhotoId.current++}`;
+      const attempt = { asset };
+      uploadAttemptsByPhotoId.current.set(localPhotoId, attempt);
       setLocalPhotos((current) => [
         ...current,
-        { key: localId, localUri: asset.uri, status: 'uploading' },
+        { key: localPhotoId, localUri: asset.uri, status: 'uploading' },
       ]);
-      void runUpload(localId, upload);
+      void uploadPhotoAndTrackStatus(localPhotoId, attempt);
     },
-    [runUpload],
+    [uploadPhotoAndTrackStatus],
   );
 
-  const retry = useCallback(
-    (localId: string) => {
-      const upload = pendingAttempts.current.get(localId);
-      if (!upload) return;
-      void runUpload(localId, upload);
+  const retryPhotoUpload = useCallback(
+    (localPhotoId: string) => {
+      const attempt = uploadAttemptsByPhotoId.current.get(localPhotoId);
+      if (!attempt) return;
+      void uploadPhotoAndTrackStatus(localPhotoId, attempt);
     },
-    [runUpload],
+    [uploadPhotoAndTrackStatus],
   );
 
   const localByImageId = new Map(
@@ -233,7 +232,7 @@ export function useRoomImages(jobId: string, roomId: string) {
     ),
   );
   const refreshedLocalImageIds = new Set<string>();
-  const serverPhotos: LocalRoomPhoto[] = (imagesQuery.data ?? [])
+  const serverPhotos: LocalRoomPhoto[] = (jobImagesQuery.data ?? [])
     .filter((image) => image.roomId === roomId)
     .map((image) => {
       const local = localByImageId.get(image.id);
@@ -260,11 +259,11 @@ export function useRoomImages(jobId: string, roomId: string) {
   return {
     photos,
     readyImages,
-    isLoading: imagesQuery.isLoading,
-    error: imagesQuery.error,
-    uploadImage,
-    retry,
-    deleteImage: deleteMutation.mutateAsync,
-    isDeleting: deleteMutation.isPending,
+    isLoading: jobImagesQuery.isLoading,
+    error: jobImagesQuery.error,
+    addPhoto,
+    retryPhotoUpload,
+    deletePhoto: deleteMutation.mutateAsync,
+    isDeletingPhoto: deleteMutation.isPending,
   };
 }
