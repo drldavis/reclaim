@@ -52,7 +52,6 @@ function PhotoTile({ photo, onOpenPhoto, onRetryUpload }: PhotoTileProps) {
             source={{ uri: photo.imageRecord.url, cacheKey: photo.imageRecord.id }}
             style={StyleSheet.absoluteFill}
             contentFit="cover"
-            transition={100}
             onDisplay={() => setShowLocalPreview(false)}
           />
         ) : null}

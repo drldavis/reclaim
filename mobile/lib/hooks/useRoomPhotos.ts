@@ -34,10 +34,12 @@ export function useRoomPhotos(jobId: string, roomId: string) {
     mutationFn: (imageRecordId: string) => deleteStoredImage(api, imageRecordId),
     onSuccess: (_, imageRecordId) => {
       dispatchSessionRoomPhoto({ type: 'photo-deleted', imageRecordId });
+      // Drop the deleted record from the cache directly. Re-fetching would
+      // re-presign every remaining image URL, and a changed URL makes
+      // expo-image reload thumbnails that are already on screen (a flash).
       queryClient.setQueryData<ImageRecord[]>(['jobs', jobId, 'images'], (current) =>
         current?.filter((imageRecord) => imageRecord.id !== imageRecordId),
       );
-      void queryClient.invalidateQueries({ queryKey: ['jobs', jobId, 'images'] });
     },
   });
 
@@ -55,9 +57,15 @@ export function useRoomPhotos(jobId: string, roomId: string) {
           imageRecord,
         });
         uploadAttemptsByLocalPhotoId.current.delete(localPhotoId);
-        // A successful confirm response is the upload source of truth. Refresh
-        // in the background; a failed refetch must not mark the upload failed.
-        void queryClient.invalidateQueries({ queryKey: ['jobs', jobId, 'images'] });
+        // The confirm response is the upload source of truth, so write it
+        // straight into the cache. Re-fetching would re-presign every image
+        // URL, and a changed URL makes expo-image reload thumbnails that are
+        // already on screen (a visible flash).
+        queryClient.setQueryData<ImageRecord[]>(['jobs', jobId, 'images'], (current) => {
+          const imageRecords = current ?? [];
+          if (imageRecords.some((record) => record.id === imageRecord.id)) return imageRecords;
+          return [...imageRecords, imageRecord];
+        });
       } catch {
         dispatchSessionRoomPhoto({ type: 'upload-failed', localPhotoId });
       } finally {
