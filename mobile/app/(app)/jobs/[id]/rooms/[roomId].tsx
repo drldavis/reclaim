@@ -139,6 +139,13 @@ export default function RoomViewScreen() {
     ]);
   }
 
+  function handleOpenPhoto(imageRecordId: string) {
+    const selectedViewerIndex = viewerImageRecords.findIndex(
+      (imageRecord) => imageRecord.id === imageRecordId,
+    );
+    if (selectedViewerIndex !== -1) setViewerIndex(selectedViewerIndex);
+  }
+
   // Close the viewer only when the last photo is gone; otherwise leave it open
   // and let PhotoViewer re-seat itself on the remaining photos.
   async function handleDeletePhoto(imageId: string) {
@@ -241,7 +248,7 @@ export default function RoomViewScreen() {
           <PhotoGrid
             photos={roomPhotos}
             onAdd={handleAddPhoto}
-            onPressImage={(index) => setViewerIndex(index)}
+            onOpenPhoto={handleOpenPhoto}
             onRetryUpload={retryPhotoUpload}
           />
         </View>

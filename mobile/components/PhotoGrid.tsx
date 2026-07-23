@@ -9,7 +9,7 @@ import type { RoomPhoto } from '../lib/roomPhotos';
 type PhotoGridProps = {
   photos: RoomPhoto[];
   onAdd: () => void;
-  onPressImage: (index: number) => void;
+  onOpenPhoto: (imageRecordId: string) => void;
   onRetryUpload: (localPhotoId: string) => void;
   className?: string;
 };
@@ -24,17 +24,17 @@ function Tile({ children, className }: { children: React.ReactNode; className?: 
 
 type PhotoTileProps = {
   photo: RoomPhoto;
-  onPressImage: (index: number) => void;
+  onOpenPhoto: (imageRecordId: string) => void;
   onRetryUpload: (localPhotoId: string) => void;
 };
 
-function PhotoTile({ photo, onPressImage, onRetryUpload }: PhotoTileProps) {
+function PhotoTile({ photo, onOpenPhoto, onRetryUpload }: PhotoTileProps) {
   const colors = useTheme();
   const [showLocalPreview, setShowLocalPreview] = useState(!!photo.localUri);
 
   function handlePress() {
     if (photo.status === 'ready') {
-      onPressImage(photo.viewerIndex);
+      onOpenPhoto(photo.imageRecord.id);
     } else if (photo.status === 'failed') {
       onRetryUpload(photo.key);
     }
@@ -86,7 +86,7 @@ function PhotoTile({ photo, onPressImage, onRetryUpload }: PhotoTileProps) {
 export function PhotoGrid({
   photos,
   onAdd,
-  onPressImage,
+  onOpenPhoto,
   onRetryUpload,
   className,
 }: PhotoGridProps) {
@@ -108,7 +108,7 @@ export function PhotoGrid({
         <PhotoTile
           key={photo.key}
           photo={photo}
-          onPressImage={onPressImage}
+          onOpenPhoto={onOpenPhoto}
           onRetryUpload={onRetryUpload}
         />
       ))}

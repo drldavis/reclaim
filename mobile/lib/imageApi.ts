@@ -52,7 +52,7 @@ function toImageRecord(image: ApiImage): ImageRecord {
   };
 }
 
-function canReplaceAttempt(error: unknown): error is ApiError {
+function isReplaceableUploadError(error: unknown): error is ApiError {
   return error instanceof ApiError && (error.status === 404 || error.status === 409);
 }
 
@@ -85,7 +85,7 @@ export async function submitImageUpload(
     try {
       return await confirmImage(attempt.presignedImageId);
     } catch (error) {
-      if (!canReplaceAttempt(error)) throw error;
+      if (!isReplaceableUploadError(error)) throw error;
       attempt.presignedImageId = undefined;
     }
   }
@@ -117,7 +117,7 @@ export async function submitImageUpload(
   try {
     return await confirmImage(presigned.image_id);
   } catch (error) {
-    if (canReplaceAttempt(error)) attempt.presignedImageId = undefined;
+    if (isReplaceableUploadError(error)) attempt.presignedImageId = undefined;
     throw error;
   }
 }
