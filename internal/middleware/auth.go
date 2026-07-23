@@ -13,6 +13,7 @@ import (
 
 	clerk "github.com/clerk/clerk-sdk-go/v2"
 	clerkjwt "github.com/clerk/clerk-sdk-go/v2/jwt"
+	clerkorg "github.com/clerk/clerk-sdk-go/v2/organization"
 	clerkuser "github.com/clerk/clerk-sdk-go/v2/user"
 	"github.com/drldavis/reclaim/internal/store"
 	"github.com/jackc/pgx/v5"
@@ -172,28 +173,12 @@ func Auth(q *store.Queries) echo.MiddlewareFunc {
 
 			clerkUserID := claims.Subject
 			clerkOrgID := claims.ActiveOrganizationID
-			orgSlug := claims.ActiveOrganizationSlug
 
-			// Use org ID as name placeholder if slug is absent; user email/name
-			// is not in the JWT and will be enriched via webhooks later.
-			tenantName := orgSlug
-			if tenantName == "" {
-				tenantName = clerkOrgID
-			}
-			if tenantName == "" {
-				tenantName = clerkUserID
-			}
-
-			tenantClerkID := clerkOrgID
-			if tenantClerkID == "" {
-				tenantClerkID = clerkUserID
-			}
-
-			tenantID, userID, err := resolveIdentity(ctx, q, clerkUserID, tenantClerkID, tenantName)
+			tenantID, userID, err := resolveIdentity(ctx, q, clerkUserID, clerkOrgID)
 			if err != nil {
 				slog.ErrorContext(ctx, "failed to resolve identity",
 					"clerk_user_id", clerkUserID,
-					"clerk_org_id", tenantClerkID,
+					"clerk_org_id", clerkOrgID,
 					"error", err,
 				)
 				return echo.NewHTTPError(http.StatusInternalServerError, "failed to resolve identity")
@@ -212,7 +197,14 @@ func Auth(q *store.Queries) echo.MiddlewareFunc {
 // tenant for this request's active org, the stored IDs are returned without any
 // write. Only a missing user or a changed active org falls through to the
 // upsert path that provisions the rows.
-func resolveIdentity(ctx context.Context, q *store.Queries, clerkUserID, tenantClerkID, tenantName string) (tenantID, userID string, err error) {
+func resolveIdentity(ctx context.Context, q *store.Queries, clerkUserID, clerkOrgID string) (tenantID, userID string, err error) {
+	// A tenant's stable Clerk identity is its org ID when the user has an active
+	// organization, and the user's own ID for a personal (org-less) account.
+	tenantClerkID := clerkOrgID
+	if tenantClerkID == "" {
+		tenantClerkID = clerkUserID
+	}
+
 	row, err := q.GetUserWithTenantByClerkID(ctx, clerkUserID)
 	switch {
 	case err == nil && row.ClerkOrgID == tenantClerkID:
@@ -226,6 +218,16 @@ func resolveIdentity(ctx context.Context, q *store.Queries, clerkUserID, tenantC
 	// it gates the Clerk profile fetch below so we only pay for it when actually
 	// provisioning a new user, not on every org switch.
 	userExists := err == nil
+
+	// The JWT carries the org's ID but not its display name, so fetch the real
+	// company name from the Clerk Backend API when provisioning. A personal
+	// account has no organization and no company name, so it's left blank. Like
+	// the profile fetch below, this only runs on the provisioning/org-switch
+	// path — never on the steady-state hot path served by the read above.
+	var tenantName string
+	if clerkOrgID != "" {
+		tenantName = fetchClerkOrgName(ctx, clerkOrgID)
+	}
 
 	// First request for this user, or the active org changed since we last saw
 	// them — provision (or re-point) the tenant and user rows.
@@ -275,6 +277,23 @@ func fetchClerkProfile(ctx context.Context, clerkUserID string) (email, name str
 		return "", ""
 	}
 	return extractClerkProfile(u)
+}
+
+// fetchClerkOrgName best-effort fetches an organization's display name from the
+// Clerk Backend API. Like fetchClerkProfile, it only runs when provisioning a
+// tenant, so the round-trip happens once per tenant (or org switch) rather than
+// per request. Any failure is logged and yields an empty name rather than
+// blocking sign-in — an unnamed tenant is preferable to a failed auth.
+func fetchClerkOrgName(ctx context.Context, clerkOrgID string) string {
+	org, err := clerkorg.Get(ctx, clerkOrgID)
+	if err != nil {
+		slog.WarnContext(ctx, "failed to fetch clerk organization; provisioning with empty company name",
+			"clerk_org_id", clerkOrgID,
+			"error", err,
+		)
+		return ""
+	}
+	return org.Name
 }
 
 // extractClerkProfile pulls the primary email and display name out of a Clerk
