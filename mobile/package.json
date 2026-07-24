@@ -14,10 +14,7 @@
     "web": "expo start --web",
     "storybook": "EXPO_PUBLIC_STORYBOOK_ENABLED=true expo start --dev-client",
     "lint": "expo lint",
-    "typecheck": "tsc --noEmit",
-    "screenshot": "node scripts/screenshot.mjs screen",
-    "screenshot:flow": "node scripts/screenshot.mjs flow",
-    "screenshot:all": "node scripts/screenshot.mjs all"
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "@clerk/clerk-expo": "^2.19.31",

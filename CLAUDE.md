@@ -74,35 +74,17 @@ npm run storybook     # Storybook with dev client
 
 ### Screenshot Verification (Mobile)
 
-After making UI changes, always take a screenshot to verify the change before reporting it as done. Use this to compare against the design in `docs/planning/mobile-interface-design.md`.
+After making UI changes, always take a screenshot to verify the change before reporting it as done. Compare against the design in `docs/planning/mobile-interface-design.md`.
 
-**Prefer `xcrun simctl io <UDID> screenshot <path>.png`** (then Read the file) for everyday captures — it is per-device and instant. Use the Maestro CLI (`drive-ui` command) when you need to navigate to the screen first. Use the `npm run screenshot` scripts below when you need deterministic, consistently-framed captures for pixel comparison against `designs/*.png` (the `verify-ui`/`match-design` workflows).
+**Always capture with an explicit UDID:** `xcrun simctl io <UDID> screenshot <path>.png`, then Read the file. It is per-device and instant. In this multi-worktree setup several simulators are booted at once, so a capture that targets `booted` (or the frontmost Simulator window) can silently grab a different worktree's app — always name the UDID. This worktree's simulator is `SIMULATOR_UDID` in `mobile/.env.development`.
 
-```bash
-cd mobile
-npm run screenshot <screen>          # single screen
-npm run screenshot:flow <flow>        # multi-step journey
-npm run screenshot:all                # every screen
-```
+To navigate to a screen before capturing — deep-link to it or drive it — use the Maestro CLI via the `drive-ui` command (always `--device <UDID>`). Deep-link scheme: `reclaim:///jobs/<id>/rooms/<roomId>` via `xcrun simctl openurl <UDID> "<url>"` (iOS shows an "Open in Reclaim?" dialog — confirm it, e.g. `tapOn: "Open"` in a Maestro flow).
 
-**Screens:** `sign-in`, `jobs`, `job-new`, `job-detail`, `job-edit`, `room-new`, `room-detail`
-
-**Flows:** `jobs` (list → detail → edit), `room` (detail → new room → room detail)
-
-Dynamic screens (`job-detail`, `job-edit`, `room-new`, `room-detail`) auto-resolve IDs from Postgres. Pass flags to override:
-
-```bash
-npm run screenshot -- job-detail --id <uuid>
-npm run screenshot -- room-detail --id <uuid> --room-id <uuid>
-```
-
-Screenshots are saved to `mobile/screenshots/` (gitignored, ephemeral). Read them with the Read tool.
-
-**Prerequisites:** Simulator must be running (`npm run ios`) and signed in. Postgres must be running (`make docker-up`) for auto ID resolution.
+**Before trusting any screenshot, confirm the app is loading THIS worktree's bundle** — the dev-client launcher lists Metro servers; pick the one matching this worktree's `RCT_METRO_PORT` (`mobile/.env.development`), not `localhost:8081` unless that IS this worktree's port. See `mobile/CLAUDE.md` for the full worktree run sequence (`make ai-dev` → `npm run ai-start` → `npm run ai-build`).
 
 ### Interactive UI Driving (Maestro)
 
-To make the app *do* something — tap a button, fill a form, verify navigation — use the Maestro CLI via the `drive-ui` command (`.claude/commands/drive-ui.md`); always pass `--device <UDID>`. Requires the `maestro` CLI on PATH (`brew install mobile-dev-inc/tap/maestro`, validated against 2.6.1). Do NOT re-add the Maestro MCP server: it holds a single driver session bound to one device and ignores `device_id`, silently driving the wrong simulator when several are booted (see `drive-ui.md` for details). The `npm run screenshot` scripts remain the tool for deterministic design comparison against `designs/*.png`.
+To make the app *do* something — tap a button, fill a form, verify navigation — use the Maestro CLI via the `drive-ui` command (`.claude/commands/drive-ui.md`); always pass `--device <UDID>`. Requires the `maestro` CLI on PATH (`brew install mobile-dev-inc/tap/maestro`, validated against 2.6.1). Do NOT re-add the Maestro MCP server: it holds a single driver session bound to one device and ignores `device_id`, silently driving the wrong simulator when several are booted (see `drive-ui.md` for details).
 
 ## Architecture
 
@@ -140,7 +122,7 @@ reclaim/
 │   │   ├── hooks/            # TanStack Query hooks for all server state
 │   │   └── store.ts          # Zustand: ephemeral UI state only
 │   ├── designs/              # Reference PNGs for every screen
-│   └── scripts/              # Screenshot automation (screenshot.mjs)
+│   └── scripts/              # Build/release helpers (launch-sim, release-ios)
 ├── docs/planning/            # PRDs, design specs, user flows
 ├── .github/workflows/        # CI (ci.yml) + Deploy (deploy.yml)
 ├── Makefile
@@ -238,7 +220,7 @@ app/
 
 **Catalog:** 84 hardcoded demolition items in `lib/catalogItems.ts`, transcribed from the paper demo sheet (`docs/images/demo_sheet.png`). Each item defines its unit (SF/LF/HR), boolean flags (every item has After Hours), and pick-one selection groups. Room-scoped vs job-level via `isJobLevel`. No backend catalog management in MVP.
 
-See `mobile/CLAUDE.md` for mobile-specific architecture detail (provider/auth gating, design system, screenshot tooling).
+See `mobile/CLAUDE.md` for mobile-specific architecture detail (provider/auth gating, design system, screenshot verification).
 
 ### CI/CD
 
