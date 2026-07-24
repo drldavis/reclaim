@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useCallback, useReducer, useRef } from 'react';
+import { useCallback, useReducer, useRef, useState } from 'react';
 import { useApiClient } from '../api';
 import {
   deleteStoredImage,
@@ -18,6 +18,22 @@ export function useRoomPhotos(jobId: string, roomId: string) {
   const queryClient = useQueryClient();
 
   const [sessionRoomPhotos, dispatchSessionRoomPhoto] = useReducer(sessionRoomPhotosReducer, []);
+  // IDs deleted optimistically. reconcileRoomPhotos hides these so the thumbnail
+  // disappears the instant the user taps delete; a failed delete drops the ID
+  // back out and the photo reappears — no snapshot/restore of the sources.
+  const [deletedImageRecordIds, setDeletedImageRecordIds] = useState<Set<string>>(new Set());
+
+  const markImageDeleted = useCallback((imageRecordId: string) => {
+    setDeletedImageRecordIds((current) => new Set(current).add(imageRecordId));
+  }, []);
+
+  const unmarkImageDeleted = useCallback((imageRecordId: string) => {
+    setDeletedImageRecordIds((current) => {
+      const next = new Set(current);
+      next.delete(imageRecordId);
+      return next;
+    });
+  }, []);
   // A ref keeps each retryable attempt and presigned image ID tied to its local
   // photo without coupling parallel uploads to React renders.
   const uploadAttemptsByLocalPhotoId = useRef(new Map<string, ImageUploadAttempt>());
@@ -32,6 +48,10 @@ export function useRoomPhotos(jobId: string, roomId: string) {
 
   const deleteMutation = useMutation({
     mutationFn: (imageRecordId: string) => deleteStoredImage(api, imageRecordId),
+    // Hide the photo immediately; the server round-trip includes a synchronous
+    // object-storage delete, so waiting for it to finish is what felt slow.
+    onMutate: (imageRecordId) => markImageDeleted(imageRecordId),
+    onError: (_error, imageRecordId) => unmarkImageDeleted(imageRecordId),
     onSuccess: (_, imageRecordId) => {
       dispatchSessionRoomPhoto({ type: 'photo-deleted', imageRecordId });
       // Drop the deleted record from the cache directly. Re-fetching would
@@ -40,6 +60,8 @@ export function useRoomPhotos(jobId: string, roomId: string) {
       queryClient.setQueryData<ImageRecord[]>(['jobs', jobId, 'images'], (current) =>
         current?.filter((imageRecord) => imageRecord.id !== imageRecordId),
       );
+      // The photo is now gone from both sources, so it no longer needs hiding.
+      unmarkImageDeleted(imageRecordId);
     },
   });
 
@@ -98,7 +120,7 @@ export function useRoomPhotos(jobId: string, roomId: string) {
   const roomImageRecords = (jobImageRecordsQuery.data ?? []).filter(
     (imageRecord) => imageRecord.roomId === roomId,
   );
-  const roomPhotos = reconcileRoomPhotos(roomImageRecords, sessionRoomPhotos);
+  const roomPhotos = reconcileRoomPhotos(roomImageRecords, sessionRoomPhotos, deletedImageRecordIds);
 
   return {
     roomPhotos,
