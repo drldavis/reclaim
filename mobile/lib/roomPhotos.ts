@@ -77,36 +77,38 @@ export function sessionRoomPhotosReducer(
 }
 
 export function reconcileRoomPhotos(
-  roomImageRecords: ImageRecord[],
-  sessionRoomPhotos: RoomPhoto[],
+  serverImageRecords: ImageRecord[],
+  sessionPhotos: RoomPhoto[],
   // IDs the user has optimistically deleted. We hide them here rather than
   // removing them from either source, so a failed delete can reappear by
   // simply dropping the ID from this set — no state to snapshot or restore.
   deletedImageRecordIds: Set<string>,
 ): RoomPhoto[] {
-  const visibleImageRecords = roomImageRecords.filter(
+  const remainingServerRecords = serverImageRecords.filter(
     (imageRecord) => !deletedImageRecordIds.has(imageRecord.id),
   );
-  const visibleSessionRoomPhotos = sessionRoomPhotos.filter(
-    (roomPhoto) =>
-      roomPhoto.status !== 'ready' || !deletedImageRecordIds.has(roomPhoto.imageRecord.id),
+  const remainingSessionPhotos = sessionPhotos.filter(
+    (sessionPhoto) =>
+      sessionPhoto.status !== 'ready' || !deletedImageRecordIds.has(sessionPhoto.imageRecord.id),
   );
-  const sessionReadyPhotoByImageRecordId = new Map(
-    visibleSessionRoomPhotos.flatMap((roomPhoto) =>
-      roomPhoto.status === 'ready' ? ([[roomPhoto.imageRecord.id, roomPhoto]] as const) : [],
+  const sessionPhotoByServerId = new Map(
+    remainingSessionPhotos.flatMap((sessionPhoto) =>
+      sessionPhoto.status === 'ready'
+        ? ([[sessionPhoto.imageRecord.id, sessionPhoto]] as const)
+        : [],
     ),
   );
-  const fetchedImageRecordIds = new Set(visibleImageRecords.map((imageRecord) => imageRecord.id));
-  const photosFromImageRecords: RoomPhoto[] = visibleImageRecords.map((imageRecord) => {
-    const sessionRoomPhoto = sessionReadyPhotoByImageRecordId.get(imageRecord.id);
-    if (!sessionRoomPhoto) {
+  const serverRecordIds = new Set(remainingServerRecords.map((imageRecord) => imageRecord.id));
+  const serverBackedPhotos: RoomPhoto[] = remainingServerRecords.map((imageRecord) => {
+    const sessionPhoto = sessionPhotoByServerId.get(imageRecord.id);
+    if (!sessionPhoto) {
       return { key: imageRecord.id, status: 'ready', imageRecord };
     }
-    return { ...sessionRoomPhoto, imageRecord };
+    return { ...sessionPhoto, imageRecord };
   });
-  const sessionOnlyRoomPhotos = visibleSessionRoomPhotos.filter(
-    (roomPhoto) =>
-      roomPhoto.status !== 'ready' || !fetchedImageRecordIds.has(roomPhoto.imageRecord.id),
+  const sessionOnlyPhotos = remainingSessionPhotos.filter(
+    (sessionPhoto) =>
+      sessionPhoto.status !== 'ready' || !serverRecordIds.has(sessionPhoto.imageRecord.id),
   );
-  return [...photosFromImageRecords, ...sessionOnlyRoomPhotos];
+  return [...serverBackedPhotos, ...sessionOnlyPhotos];
 }
