@@ -21,11 +21,12 @@ screen.
   the destination screen renders via deep link).
 - Filling a form (including line-item quantities/checkboxes/selections in the
   bottom sheets), scrolling a list, then checking the result.
-- Any interaction `npm run screenshot` can't exercise because it only
-  deep-links and captures.
+- Any interaction beyond a static capture — a plain `xcrun simctl io <UDID>
+  screenshot` only grabs whatever is currently on screen.
 
-Use `npm run screenshot` instead when you only need a static, pixel-comparable
-capture against `mobile/designs/*.png` — see the coexistence note below.
+For a static capture of a single screen you can reach by deep link, you don't
+need Maestro at all: `xcrun simctl openurl <UDID> "<url>"` then
+`xcrun simctl io <UDID> screenshot <path>.png`.
 
 ## Prerequisites
 
@@ -67,7 +68,7 @@ capture against `mobile/designs/*.png` — see the coexistence note below.
    file. Don't screenshot through Maestro; simctl is per-device and instant.
 5. Never pass `clearState: true` — it signs the Clerk session out.
 6. Prefer deep links to jump somewhere before interacting:
-   `- openLink: "reclaim:///jobs/<id>"` (same scheme as the screenshot tool).
+   `- openLink: "reclaim:///jobs/<id>"`.
    iOS shows an "Open in “Reclaim”?" system dialog — follow with
    `- tapOn: "Open"`. If the app cold-starts into the dev-client launcher
    instead, tap the entry for this worktree's Metro port first.
@@ -108,11 +109,3 @@ VoiceOver for that screen, and changes zero pixels).
 Icon-only controls (settings gear, camera/trash header buttons) need an
 `accessibilityLabel` to be text-selectable — see the labels added for these;
 flag any unlabeled one you find rather than positional-tapping around it.
-
-## Coexistence with `npm run screenshot`
-
-Prefer the Maestro CLI for interaction and `xcrun simctl io <UDID> screenshot`
-for everyday verification captures. Reach for `npm run screenshot` when the
-capture needs to be deterministic and pixel-comparable against
-`mobile/designs/*.png` (the `verify-ui` / `match-design` design-comparison
-workflows).

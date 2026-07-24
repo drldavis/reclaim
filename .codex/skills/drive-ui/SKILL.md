@@ -14,7 +14,7 @@ Use the project-local `maestro` MCP server for interactive iOS simulator work. U
 - Scroll and verify resulting UI state.
 - Capture an everyday verification screenshot after interacting with the app.
 
-For deterministic, pixel-comparable design verification, use `cd mobile && npm run screenshot <screen> --reload` instead. The screenshot scripts are also the fallback when Maestro is unavailable.
+For a static capture of a single screen you can reach by deep link, Maestro is not required: `xcrun simctl openurl <UDID> "<url>"` then `xcrun simctl io <UDID> screenshot <path>.png`. Always pass the explicit UDID — with several worktree simulators booted, a capture aimed at `booted` or the frontmost window can grab another worktree's app.
 
 ## Prerequisites
 
@@ -53,7 +53,7 @@ Icon-only controls must have an `accessibilityLabel`. Flag missing labels rather
 
 ## Captures And Failures
 
-Prefer Maestro screenshots for interactive verification because the image is immediately available in context. Use `npm run screenshot` when exact, repeatable framing is needed for comparison against `mobile/designs/*.png`.
+Capture with `xcrun simctl io <UDID> screenshot <path>.png` (per-device and instant), then Read the file. Maestro's own screenshot works too, but simctl with an explicit UDID is the reliable default.
 
 - Sign-in screen instead of the destination: the simulator session expired; sign in again.
 - Stale result: reconnect the dev client to this worktree's Metro port and confirm a fresh `iOS Bundled` log entry.

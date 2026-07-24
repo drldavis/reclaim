@@ -17,23 +17,25 @@ npm run lint             # expo lint (ESLint, flat config + eslint-config-expo)
 npm run storybook        # dev client with on-device Storybook enabled (EXPO_PUBLIC_STORYBOOK_ENABLED=true)
 ```
 
-There is no Jest/unit test setup in this app — verification is via Storybook (component states) and the screenshot scripts (full-screen visual checks against `designs/`).
+There is no Jest/unit test setup in this app — verification is via Storybook (component states) and full-screen screenshot checks against `designs/`.
 
 ### Screenshot verification
 
-Required after any UI change (see project CLAUDE.md at repo root). Needs the iOS simulator running and signed in, and `make docker-up` running so the script can resolve job/room IDs from Postgres directly via `DATABASE_URL` (read from `.env.local`).
+Required after any UI change (see project CLAUDE.md at repo root). Because several worktree simulators are booted at once, **always target an explicit UDID** — a capture aimed at `booted` or the frontmost Simulator window can silently grab another worktree's app. This worktree's simulator UDID and Metro port are in `.env.development` (`SIMULATOR_UDID`, `RCT_METRO_PORT`).
+
+The run sequence for this worktree's stack (see the Commands section for the tethered `ai-*` variants): `make ai-dev` (API, auto-migrates the worktree DB) → `npm run ai-start` (Metro on `RCT_METRO_PORT`) → `npm run ai-build` (build/install onto `SIMULATOR_UDID`). A fresh worktree DB is empty and the app starts signed out — sign in (credentials in root `CLAUDE.md`) and seed a job/room before there's anything to navigate to.
+
+Then capture:
 
 ```bash
-npm run screenshot <screen>            # single screen, e.g. job-detail
-npm run screenshot:flow <flow>          # multi-step journey, e.g. jobs
-npm run screenshot:all                  # every screen
-npm run screenshot -- job-detail --id <uuid>             # override auto-resolved IDs
-npm run screenshot -- room-detail --id <uuid> --room-id <uuid>
+# jump to a screen, then screenshot it — always with the UDID
+xcrun simctl openurl <UDID> "reclaim:///jobs/<id>/rooms/<roomId>"   # confirm the "Open in Reclaim?" dialog
+xcrun simctl io <UDID> screenshot /tmp/shot.png                     # then Read the file
 ```
 
-Screens/flows are defined in `scripts/screenshot.config.mjs`. The script (`scripts/screenshot.mjs`) drives the simulator via `osascript`/`xcrun simctl` — reloads the app, opens a `reclaim://` deep link, waits for render, then captures to `mobile/screenshots/` (gitignored). Compare results against the mockups in `designs/`.
+`xcrun simctl io <UDID> screenshot` is per-device and instant. For anything beyond a static capture — tapping, forms, multi-step navigation, dismissing the deep-link dialog — drive the app with the Maestro CLI (`maestro --device <UDID> …`); see the repo-root `drive-ui` command (the Maestro MCP server was removed for silently driving the wrong simulator; don't re-add it). **Confirm the app is loading THIS worktree's bundle** (dev-client launcher → the entry matching `RCT_METRO_PORT`, not `localhost:8081` unless that is this worktree's port) before trusting any capture.
 
-Prefer the Maestro CLI (`maestro --device <UDID> …`) for interaction and `xcrun simctl io <UDID> screenshot` for everyday verification captures — see the repo-root `drive-ui` command and the root `CLAUDE.md`'s "Interactive UI Driving" section (the Maestro MCP server was removed for silently driving the wrong simulator; don't re-add it). The scripts above stay for deterministic design comparison against `designs/`. When adding an icon-only control (no visible text), give it an `accessibilityLabel`, and never wrap screen content in an `accessible` container (`Pressable` with `onPress` defaults to `accessible={true}`; pass `accessible={false}` on wrapper/dismiss-layer Pressables and on `BottomSheetModal`) — otherwise the whole subtree collapses into one node for both VoiceOver and Maestro.
+When adding an icon-only control (no visible text), give it an `accessibilityLabel`, and never wrap screen content in an `accessible` container (`Pressable` with `onPress` defaults to `accessible={true}`; pass `accessible={false}` on wrapper/dismiss-layer Pressables and on `BottomSheetModal`) — otherwise the whole subtree collapses into one node for both VoiceOver and Maestro.
 
 ### Authentication in Maestro
 

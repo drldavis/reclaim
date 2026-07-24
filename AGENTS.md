@@ -79,29 +79,20 @@ npm run storybook     # Storybook with dev client
 
 ### Screenshot Verification (Mobile)
 
-After making UI changes, always take a screenshot to verify the change before reporting it as done. Use this to compare against the design in `docs/planning/mobile-interface-design.md`.
+After making UI changes, always take a screenshot to verify the change before reporting it as done. Compare against the design in `docs/planning/mobile-interface-design.md`.
+
+**Always capture with an explicit UDID:** `xcrun simctl io <UDID> screenshot <path>.png`, then Read the file. In this multi-worktree setup several simulators are booted at once, so a capture aimed at `booted` (or the frontmost Simulator window) can silently grab a different worktree's app. This worktree's simulator UDID and Metro port are in `mobile/.env.development` (`SIMULATOR_UDID`, `RCT_METRO_PORT`).
+
+To reach a screen before capturing, deep-link to it:
 
 ```bash
-cd mobile
-npm run screenshot <screen>          # single screen
-npm run screenshot:flow <flow>        # multi-step journey
-npm run screenshot:all                # every screen
+xcrun simctl openurl <UDID> "reclaim:///jobs/<id>/rooms/<roomId>"   # confirm the "Open in Reclaim?" dialog
+xcrun simctl io <UDID> screenshot /tmp/shot.png                     # then Read the file
 ```
 
-**Screens:** `sign-in`, `jobs`, `job-new`, `job-detail`, `job-edit`, `room-new`, `room-detail`
+For anything beyond a static capture — tapping, forms, multi-step navigation, dismissing the deep-link dialog — drive the app with the Maestro CLI (`maestro --device <UDID> …`); see the `drive-ui` skill.
 
-**Flows:** `jobs` (list → detail → edit), `room` (detail → new room → room detail)
-
-Dynamic screens (`job-detail`, `job-edit`, `room-new`, `room-detail`) auto-resolve IDs from Postgres. Pass flags to override:
-
-```bash
-npm run screenshot -- job-detail --id <uuid>
-npm run screenshot -- room-detail --id <uuid> --room-id <uuid>
-```
-
-Screenshots are saved to `mobile/screenshots/` (gitignored, ephemeral). Read them with the Read tool.
-
-**Prerequisites:** Simulator must be running (`npm run ios`) and signed in. Postgres must be running (`make docker-up`) for auto ID resolution.
+**Prerequisites:** this worktree's stack up (`make ai-dev` → `cd mobile && npm run ai-start` → `npm run ai-build`) and the app signed in (credentials in root `CLAUDE.md`). A fresh worktree DB is empty — seed a job/room before there's anything to navigate to. Confirm the app is loading THIS worktree's bundle (dev-client launcher → the entry matching `RCT_METRO_PORT`) before trusting any capture.
 
 ## Architecture
 
@@ -139,7 +130,7 @@ reclaim/
 │   │   ├── hooks/            # TanStack Query hooks for all server state
 │   │   └── store.ts          # Zustand: ephemeral UI state only
 │   ├── designs/              # Reference PNGs for every screen
-│   └── scripts/              # Screenshot automation (screenshot.mjs)
+│   └── scripts/              # Build/release helpers (launch-sim, release-ios)
 ├── docs/planning/            # PRDs, design specs, user flows
 ├── .github/workflows/        # CI (ci.yml) + Deploy (deploy.yml)
 ├── Makefile
