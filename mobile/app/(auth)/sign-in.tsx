@@ -1,13 +1,8 @@
 import { useSignIn } from "@clerk/clerk-expo";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useState } from "react";
-import {
-  View,
-  KeyboardAvoidingView,
-  Keyboard,
-  Platform,
-  Pressable,
-} from "react-native";
+import { View, Keyboard, Pressable } from "react-native";
+import { KeyboardAvoider } from "../../components/KeyboardAvoider";
 import { Button, Input, Text } from "../../components/ui";
 import { useFieldFocus } from "../../lib/useFieldFocus";
 
@@ -49,17 +44,17 @@ export default function SignInScreen() {
     }
   }
 
+  // KeyboardAvoider (not RN's KeyboardAvoidingView): holds a steady offset
+  // while the keyboard stays open, so switching between the email and secure
+  // password fields doesn't re-center this form on every keyboard-frame change
+  // — the flash in REC-22. See components/KeyboardAvoider.tsx.
   return (
-    <KeyboardAvoidingView
-      className="flex-1 bg-background"
-      behavior={Platform.OS === "ios" ? "padding" : undefined}
-    >
+    <KeyboardAvoider>
       <Pressable
-        className="flex-1 px-6 justify-center"
+        className="flex-1 bg-background px-6 justify-center"
         onPress={Keyboard.dismiss}
         accessible={false}
       >
-        {/* Form content */}
         <View className="mb-8">
           <Text className="text-4xl font-bold text-primary">reclaim</Text>
           <Text className="text-footnote text-muted-foreground mt-1 mb-6">
@@ -72,6 +67,8 @@ export default function SignInScreen() {
               placeholder="jtech@company.com"
               accessibilityLabel="Email"
               autoCapitalize="none"
+              autoCorrect={false}
+              spellCheck={false}
               keyboardType="email-address"
               value={email}
               onChangeText={setEmail}
@@ -105,6 +102,6 @@ export default function SignInScreen() {
           </Text>
         </View>
       </Pressable>
-    </KeyboardAvoidingView>
+    </KeyboardAvoider>
   );
 }
