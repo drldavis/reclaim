@@ -21,10 +21,9 @@ import {
   unitForValue,
 } from "../../../../../lib/catalogItems";
 import { SelectItemSheet } from "../../../../../components/SelectItemSheet";
-import { FAB } from "../../../../../components/ui/fab";
 import {
   BackButton,
-  EmptyState,
+  Button,
   ListCard,
   ListItem,
   Separator,
@@ -198,20 +197,13 @@ export default function RoomViewScreen() {
         }}
       />
 
-      <ScrollView contentContainerStyle={{ flexGrow: 1, paddingBottom: 100 }}>
-        {/* Line items */}
-        {items.length === 0 ? (
-          <View className="flex-1 items-center justify-center">
-            <EmptyState
-              title="No items"
-              subtitle="No items added to this room."
-            />
-          </View>
-        ) : (
-          <View className="px-4 pt-2">
-            <Text className="text-micro font-semibold text-hint uppercase tracking-widest mb-2">
-              Line Items
-            </Text>
+      <ScrollView contentContainerStyle={{ paddingBottom: 40 }}>
+        {/* LINE ITEMS */}
+        <View className="px-4 pt-4">
+          <Text className="text-micro font-semibold text-hint uppercase tracking-widest mb-2">
+            Line Items
+          </Text>
+          {items.length > 0 && (
             <ListCard>
               {items.map((item, index) => {
                 const catalogItem = findCatalogItem(item.itemName);
@@ -237,11 +229,21 @@ export default function RoomViewScreen() {
                 );
               })}
             </ListCard>
+          )}
+          <View className="py-3">
+            <Button
+              variant="outline"
+              size="sm"
+              className="self-start"
+              onPress={() => setSheetVisible(true)}
+            >
+              + Add Items
+            </Button>
           </View>
-        )}
+        </View>
 
-        {/* Photos */}
-        <View className="px-4 pt-6">
+        {/* PHOTOS */}
+        <View className="px-4 pt-4">
           <Text className="text-micro font-semibold text-hint uppercase tracking-widest mb-2">
             Photos
           </Text>
@@ -253,8 +255,6 @@ export default function RoomViewScreen() {
           />
         </View>
       </ScrollView>
-
-      <FAB label="Add Items" onPress={() => setSheetVisible(true)} />
 
       <SelectItemSheet
         visible={sheetVisible}
