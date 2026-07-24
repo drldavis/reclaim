@@ -10,6 +10,7 @@
     "ios": "expo run:ios",
     "ai-build": "wt step tether -- sh -c 'set -a; . ./.env.development; set +a; expo run:ios --device \"$SIMULATOR_UDID\" --no-bundler'",
     "ai-launch": "sh scripts/launch-sim.sh",
+    "ai-up": "sh scripts/dev-up.sh",
     "localprodios": "bash scripts/with-prod-env.sh expo run:ios",
     "web": "expo start --web",
     "storybook": "EXPO_PUBLIC_STORYBOOK_ENABLED=true expo start --dev-client",

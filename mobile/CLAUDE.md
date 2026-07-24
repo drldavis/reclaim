@@ -11,6 +11,8 @@ npm start              # expo start --dev-client
 npm run ai-start         # same as `npm start`, tethered to the current worktree (`wt step tether`) so it's auto-killed if the worktree is removed — use this instead of `npm start` when starting Metro yourself
 npm run ios             # build & run on iOS simulator (dev client)
 npm run ai-build         # same as `npm run ios`, tethered to the current worktree
+npm run ai-launch        # (re)launch the installed dev client on THIS worktree's sim, pinned to its Metro — see "Cold-start on a worktree simulator" below
+npm run ai-up            # frontend one-shot: Metro + build-if-needed + launch, held in the foreground (Ctrl-C stops Metro); start the backend (make ai-dev) separately — see "Cold-start on a worktree simulator" below
 npm run android         # build & run on Android
 npm run web              # Expo web bundle
 npm run lint             # expo lint (ESLint, flat config + eslint-config-expo)
@@ -18,6 +20,19 @@ npm run storybook        # dev client with on-device Storybook enabled (EXPO_PUB
 ```
 
 There is no Jest/unit test setup in this app — verification is via Storybook (component states) and full-screen screenshot checks against `designs/`.
+
+### Cold-start on a worktree simulator
+
+Getting this worktree's app running on its own simulator, from nothing. Each worktree has its own ports and sim, read from `mobile/.env.development` (`RCT_METRO_PORT`, `SIMULATOR_UDID`) and the repo-root `.env.local` (`PORT` for the API). Don't assume `8080`/`8081` — those belong to other worktrees.
+
+**One command (frontend):** `npm run ai-up` ([scripts/dev-up.sh](scripts/dev-up.sh)) starts Metro, waits for it to serve, builds only if the app isn't installed, then launches — held in the foreground; Ctrl-C stops Metro. It deliberately does **not** start the backend (step 1): run `make ai-dev` in a separate shell so the API's logs stay separate from Metro's. Prefer `ai-up` for the frontend side of an interactive cold start; the manual steps below are the fallback and the reference for what each piece does.
+
+1. **Backend** (repo root): `make ai-dev` — API on `PORT`, auto-migrates.
+2. **Metro**: `npm run ai-start` — bundler on `RCT_METRO_PORT`.
+3. **Build & install** (only if the app isn't already installed on `$SIMULATOR_UDID`): `npm run ai-build`. Check first with `xcrun simctl listapps "$SIMULATOR_UDID" | grep construction.reclaim`.
+4. **Launch**: `npm run ai-launch`.
+
+Step 4 is mandatory and easy to miss: `expo run:ios` (what `ai-build` wraps) opens its own launch deep link on the **default booted device at Metro `8081`**, ignoring this worktree's `SIMULATOR_UDID`/`RCT_METRO_PORT` — so after a build the app either doesn't appear on your sim or connects to the wrong Metro. `ai-launch` ([scripts/launch-sim.sh](scripts/launch-sim.sh)) boots the right sim and opens `exp+reclaim://expo-development-client/?url=http://localhost:$RCT_METRO_PORT` on it. Use it any time the app is installed but not showing/connected — no rebuild needed. If the sim shows an "Open in Reclaim?" dialog, confirm it (first launch only).
 
 ### Screenshot verification
 
