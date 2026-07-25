@@ -74,9 +74,15 @@ func main() {
 	// Initialize Clerk SDK
 	clerk.SetKey(os.Getenv("CLERK_SECRET_KEY"))
 
-	// Structured logging: pretty colored output in dev, JSON in prod
+	// Deployed environments (staging, production) leave APP_ENV set; local dev
+	// leaves it unset (or "development"). Deployed envs use JSON logs and run
+	// migrations as a CI pre-deploy step, never at startup.
+	appEnv := os.Getenv("APP_ENV")
+	isLocalDev := appEnv == "" || appEnv == "development"
+
+	// Structured logging: pretty colored output in local dev, JSON when deployed
 	var logHandler slog.Handler
-	if os.Getenv("APP_ENV") != "production" {
+	if isLocalDev {
 		logHandler = tint.NewHandler(os.Stdout, &tint.Options{
 			Level:      slog.LevelInfo,
 			TimeFormat: "15:04:05",
@@ -88,8 +94,8 @@ func main() {
 	}
 	slog.SetDefault(slog.New(logHandler))
 
-	// Auto-migrate in dev; prod migrations run via CI (task 8)
-	if os.Getenv("APP_ENV") != "production" {
+	// Auto-migrate in local dev only; deployed envs migrate via CI pre-deploy
+	if isLocalDev {
 		runMigrations(os.Getenv("DATABASE_URL"))
 	}
 

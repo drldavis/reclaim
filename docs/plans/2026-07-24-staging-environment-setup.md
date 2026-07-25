@@ -70,16 +70,17 @@ before committing.
 None of this is code; it's account/dashboard provisioning I can't do without your
 credentials. I've written it as a checklist you can work top-to-bottom.
 
-### 1a. Clerk — staging instance **⚑ YOU**
-- Decide: reuse the existing **Development** Clerk instance for staging, **or**
-  create a dedicated staging instance. Recommendation: a **dedicated staging
-  instance** so local dev and staging don't share a user pool (cleaner test data,
-  and you can wipe staging users freely).
-- From that instance, copy:
+### 1a. Clerk — reuse the dev instance **⚑ YOU**
+- **Decided:** staging reuses the existing **Development** Clerk instance (no
+  dedicated instance). Simpler and stays on the free tier; the only trade-off is a
+  shared user/org pool between local dev and staging, which is fine at this stage.
+- From the dev instance, copy:
   - `CLERK_SECRET_KEY` (`sk_test_…`) → backend
   - `CLERK_PUBLISHABLE_KEY` (`pk_test_…`) → mobile
-- Create the login test user in this instance (mirror the
-  `claude_clerk_test@test.com` credentials from `CLAUDE.md` so I can drive staging).
+- The `claude_clerk_test@test.com` test user already lives in this instance, so I
+  can drive staging with the credentials in `CLAUDE.md` — no new user needed.
+- Add the staging origins/redirect URLs to this instance's allowed list (the
+  staging API domain + the mobile OAuth callback) so it serves both dev and staging.
 
 ### 1b. Cloudflare R2 — staging bucket **⚑ YOU**
 - Create a new bucket, e.g. `reclaim-staging`.
@@ -156,35 +157,44 @@ but:
 This mirrors prod's "migrate → deploy" ordering, so staging exercises the exact
 pre-deploy migration flow before prod ever does.
 
-### 3b. Branch strategy (**decision needed — ⚑ YOU to confirm**)
-I recommend a long-lived **`staging` branch**:
+### 3b. Branch strategy (**decided:** long-lived `staging` branch)
+`deploy-staging.yml` triggers on push to a long-lived **`staging` branch**:
 - Feature branch → PR → merge to `staging` → auto-deploys to staging → verify →
   PR/merge `staging` → `main` → prod.
 - CI (`ci.yml`) already runs on all branches/PRs, so tests still gate everything.
+- **⚑ YOU** (one-time): create the `staging` branch off `main` and push it so the
+  workflow has something to fire on:
+  `git checkout main && git pull && git checkout -b staging && git push -u origin staging`.
 
-Alternatives I can wire instead if you prefer: deploy staging on every `main`
-merge and promote to prod manually, or a manual `workflow_dispatch` trigger. Tell
-me which and I'll implement it — the workflow file is the only thing that changes.
+If you'd rather deploy staging on every `main` merge or via manual
+`workflow_dispatch`, say so — the trigger block in `deploy-staging.yml` is the only
+change.
 
 ---
 
-## Phase 4 — Mobile staging target (I do this; **⚑ YOU** for the store/build account)
+## Phase 4 — Mobile staging target (DONE in repo; **⚑ YOU** to fill values)
 
-1. Add `mobile/.env.staging` (gitignored, so I'll add a
-   `mobile/.env.staging.example` template and you fill the real one **⚑ YOU**):
-   ```
-   EXPO_PUBLIC_API_URL=https://staging.reclaim.construction   # or Railway URL
-   EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY=pk_test_…                 # staging Clerk
-   ```
-2. Add an EAS **`staging`** build profile (internal distribution) in a new
-   `mobile/eas.json`, plus a `staging`/`localstaging` npm script mirroring the
-   existing `localprod` pattern in `mobile/package.json`, so we can build/run the
-   app against staging on a simulator or a TestFlight internal group.
-3. **⚑ YOU** — any EAS/Apple credentials for an internal-distribution staging build
-   (if you want it on a real device rather than just the simulator).
+The project doesn't use EAS Build — deployed backends are targeted via the
+wrapper-script pattern (`with-prod-env.sh` + `localprod`), and release builds go
+through the native `scripts/release-ios.sh`. So staging mirrors that exact pattern
+rather than introducing EAS:
 
-Note: the mobile app is a native client with no CORS dependency, so no backend
-origin config is needed — only the two env vars above.
+1. **`mobile/.env.staging`** — committed (public `EXPO_PUBLIC_` values, like
+   `.env.production`), currently holding placeholders. **⚑ YOU:** replace the two
+   values once staging is provisioned:
+   ```
+   EXPO_PUBLIC_API_URL=https://<staging-url>          # Railway URL or staging.reclaim.construction
+   EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY=pk_test_…         # the dev instance's publishable key
+   ```
+2. **`mobile/scripts/with-staging-env.sh`** — mirrors `with-prod-env.sh`, sourcing
+   `.env.staging`.
+3. **npm scripts** — `localstaging` (Metro) and `localstagingios` (simulator build)
+   mirror `localprod` / `localprodios`.
+
+Run the app against staging with `npm run localstaging` (or `localstagingios`).
+The mobile app is a native client with no CORS dependency — only the two env vars
+above matter. A TestFlight/device staging build can reuse `release-ios.sh` with the
+staging env later if desired; not needed for simulator verification.
 
 ---
 
@@ -213,11 +223,18 @@ device/dashboard access):
    add the `staging.reclaim.construction` domain. *(Phase 1c)*
 4. **GitHub:** create the `staging` environment and add `STAGING_DATABASE_URL` +
    `RAILWAY_TOKEN` secrets. *(Phase 2)*
-5. **Confirm branch strategy** (long-lived `staging` branch recommended). *(Phase 3b)*
-6. **Mobile:** fill `mobile/.env.staging`; provide EAS/Apple creds if you want a
-   device build. *(Phase 4)*
+5. **Create the `staging` branch** off `main` and push it so `deploy-staging.yml`
+   has a branch to fire on. *(Phase 3b)*
+6. **Mobile:** fill the two real values in `mobile/.env.staging`. *(Phase 4)*
 7. **(Optional)** Sentry staging DSN/tag. *(Phase 1d)*
 
-**What I'll do in the repo:** the Phase 0 `main.go` change, `deploy-staging.yml`,
-`mobile/eas.json` + `.env.staging.example` + npm script, and this doc — each as
-reviewable commits once you confirm the branch strategy in item 5.
+**Done in the repo (this branch):**
+- ✅ Phase 0 — `cmd/api/main.go`: deployed envs (staging/prod) skip startup
+  auto-migration and use JSON logs; local dev unchanged. `go build`/`go vet` pass.
+- ✅ Phase 3 — `.github/workflows/deploy-staging.yml` (push to `staging` →
+  migrate `STAGING_DATABASE_URL` → `railway up --service reclaim-staging`).
+- ✅ Phase 4 — `mobile/.env.staging` (placeholders), `scripts/with-staging-env.sh`,
+  and `localstaging` / `localstagingios` npm scripts.
+- ✅ This plan doc.
+
+Everything in the **⚑ YOU** list above is what remains to make staging live.
