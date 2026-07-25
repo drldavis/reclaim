@@ -3,7 +3,7 @@ import { Control } from 'react-hook-form';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useHeaderHeight } from '@react-navigation/elements';
-import { BackButton, Text } from './ui';
+import { Text } from './ui';
 import { JobForm } from './JobForm';
 import { JobFormValues } from '../lib/jobFormSchema';
 
@@ -16,10 +16,6 @@ const headerActionStyle = {
 
 type JobFormScreenProps = {
   title: string;
-  fallbackBackButton?: {
-    fallbackTo: string;
-    label: string;
-  };
   submitLabel: string;
   submittingLabel: string;
   control: Control<JobFormValues>;
@@ -31,12 +27,10 @@ type JobFormScreenProps = {
 /**
  * Screen shell shared by the create- and edit-job routes: header with a back
  * button and a submit action, wrapping the job form in a keyboard-aware scroll
- * view. Routes can provide a fallback back button when they must support
- * navigation without stack history; otherwise the native stack renders it.
+ * view. The native stack owns back navigation.
  */
 export function JobFormScreen({
   title,
-  fallbackBackButton,
   submitLabel,
   submittingLabel,
   control,
@@ -52,14 +46,6 @@ export function JobFormScreen({
       <Stack.Screen
         options={{
           title,
-          headerLeft: fallbackBackButton
-            ? () => (
-                <BackButton
-                  to={fallbackBackButton.fallbackTo}
-                  label={fallbackBackButton.label}
-                />
-              )
-            : undefined,
           headerRight: () => (
             <Pressable
               onPress={onSubmit}
