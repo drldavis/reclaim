@@ -82,8 +82,7 @@ export default function EditJobScreen() {
   return (
     <JobFormScreen
       title="Edit Job"
-      backTo={`/jobs/${id}`}
-      backLabel="Job"
+      fallbackBackButton={{ fallbackTo: `/jobs/${id}`, label: 'Job' }}
       submitLabel="Save"
       submittingLabel="Saving…"
       control={control}
