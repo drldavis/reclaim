@@ -7,6 +7,7 @@ import (
 
 	"github.com/drldavis/reclaim/internal/store"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -14,10 +15,10 @@ import (
 
 type removeRoomFakeStore struct {
 	job               *store.Job
+	removeRoomError   error
 	objectKeys        []string
 	deleteImagesError error
 	deleteImagesArgs  *store.DeleteImagesByRoomParams
-	events            []string
 }
 
 func (*removeRoomFakeStore) ListJobsByTenant(context.Context, *store.ListJobsByTenantParams) ([]*store.Job, error) {
@@ -45,7 +46,9 @@ func (*removeRoomFakeStore) AppendRoom(context.Context, *store.AppendRoomParams)
 }
 
 func (f *removeRoomFakeStore) RemoveRoom(context.Context, *store.RemoveRoomParams) (*store.Job, error) {
-	f.events = append(f.events, "remove-room")
+	if f.removeRoomError != nil {
+		return nil, f.removeRoomError
+	}
 	return f.job, nil
 }
 
@@ -54,7 +57,6 @@ func (*removeRoomFakeStore) DeleteJob(context.Context, *store.DeleteJobParams) (
 }
 
 func (f *removeRoomFakeStore) DeleteImagesByRoom(_ context.Context, arg *store.DeleteImagesByRoomParams) ([]string, error) {
-	f.events = append(f.events, "delete-images")
 	f.deleteImagesArgs = arg
 	if f.deleteImagesError != nil {
 		return nil, f.deleteImagesError
@@ -84,11 +86,27 @@ func TestRemoveRoomDeletesImageRowsThenObjects(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.Same(t, fakeStore.job, job)
-	assert.Equal(t, []string{"remove-room", "delete-images"}, fakeStore.events)
+	require.NotNil(t, fakeStore.deleteImagesArgs)
 	assert.Equal(t, "room-1", fakeStore.deleteImagesArgs.RoomID)
 	assert.Equal(t, fakeStore.job.ID, fakeStore.deleteImagesArgs.JobID)
 	assert.Equal(t, fakeStore.job.TenantID, fakeStore.deleteImagesArgs.TenantID)
 	assert.Equal(t, fakeStore.objectKeys, objects.deleted)
+}
+
+func TestRemoveRoomKeepsImagesWhenRoomRemovalFails(t *testing.T) {
+	fakeStore := newRemoveRoomFakeStore()
+	fakeStore.removeRoomError = pgx.ErrNoRows
+	objects := &removeRoomFakeObjects{}
+	svc := NewJobService(fakeStore, objects)
+
+	job, err := svc.RemoveRoom(
+		context.Background(), exportJobID, exportTenantID, "room-1",
+	)
+
+	require.ErrorIs(t, err, ErrNotFound)
+	assert.Nil(t, job)
+	assert.Nil(t, fakeStore.deleteImagesArgs)
+	assert.Empty(t, objects.deleted)
 }
 
 func TestRemoveRoomContinuesAfterObjectDeleteFailure(t *testing.T) {
@@ -120,7 +138,7 @@ func TestRemoveRoomKeepsSuccessfulRoomRemovalWhenImageRowDeleteFails(t *testing.
 
 	require.NoError(t, err)
 	assert.Same(t, fakeStore.job, job)
-	assert.Equal(t, []string{"remove-room", "delete-images"}, fakeStore.events)
+	assert.NotNil(t, fakeStore.deleteImagesArgs)
 	assert.Empty(t, objects.deleted)
 }
 
