@@ -13,8 +13,8 @@ ZIP routes, export service, export button, or room-photo cascade.
 Job detail screen
   → GET export-status
   → show Export Photos when complete photos exist
-  → warn if uploads are pending
   → authenticated GET images.zip
+  → on 409, fetch the pending count and ask whether to continue
   → API prepares folder/file names
   → API streams R2 objects through a ZIP writer
   → mobile opens the iOS share sheet
@@ -54,7 +54,9 @@ considered abandoned and do not block exporting.
 
 ### 2. Mobile asks before omitting uploads in flight
 
-If `pending_count > 0`, the app asks whether to export anyway.
+If the ZIP request returns `409`, the app refreshes `pending_count` and asks
+whether to export anyway. The ZIP request is the authoritative check because a
+status response can become stale before the export starts.
 
 If the user continues, it requests:
 
@@ -76,7 +78,7 @@ The PDF flow currently receives a presigned public URL and downloads it directly
 [`index.tsx`](../../../mobile/app/(app)/jobs/[id]/index.tsx). The ZIP endpoint is
 different: it is an authenticated API route.
 
-Therefore, the plan adds `api.download(path, file)` to
+Therefore, the plan adds `api.downloadFile(path, directory)` to
 [`api.ts`](../../../mobile/lib/api.ts). That helper obtains the current Clerk JWT
 and sends it as an `Authorization` header while `expo-file-system` writes the
 response directly into a cache file.
@@ -180,7 +182,7 @@ Names are made safe for ZIP paths by:
    with `_`.
 2. Truncating to 60 Unicode runes.
 3. Trimming surrounding whitespace and periods.
-4. Falling back to `Room` if nothing remains.
+4. Falling back to `Unnamed Room` if nothing remains.
 
 Truncation uses runes rather than bytes so a multibyte character is not split into
 invalid UTF-8.

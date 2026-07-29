@@ -168,7 +168,8 @@ produces wrong output that the tests in this plan are written to catch:
    **after** truncation: truncating first can expose a trailing space or dot, and
    Windows Explorer's built-in extractor rejects or mangles path components ending in
    either — the carrier cannot open the folder.
-4. If the result is empty, return `"Room"`.
+4. If the result is empty, let the caller choose a context-specific fallback.
+   Room folders use `"Unnamed Room"`; job filenames use the job ID fallback.
 
 **Entry naming (FR-7):**
 
@@ -366,11 +367,11 @@ transaction (`WithTx` exists but is unused, and the pool lives only in `main.go`
 **File:** `mobile/lib/api.ts`
 
 `useApiClient()` exposes no raw token, and `mobile/CLAUDE.md` forbids reading Clerk
-state directly when the client already handles it. Add a `download` method to the
+state directly when the client already handles it. Add a `downloadFile` method to the
 returned object:
 
 ```ts
-async function download(path: string, directory: Directory): Promise<File>
+async function downloadFile(path: string, directory: Directory): Promise<File>
 ```
 
 **The signature matters.** It takes a `Directory` and **returns** the resulting
@@ -420,7 +421,7 @@ TanStack Query hook on key `['jobs', id, 'export-status']` calling
 `GET /jobs/${id}/images/export-status`, typed
 `{photo_count: number; pending_count: number}`. The hook is used **only** for FR-2
 gating and the NFR-5 warning, both of which read `photo_count`. `pending_count` is read
-only via the direct uncached fetch in Step 8.2.
+only from a forced refetch in Step 8.2.
 
 **File:** `mobile/app/(app)/jobs/[id]/index.tsx`
 
@@ -440,7 +441,7 @@ In the EXPORT section (~line 411-441), beside the PDF buttons:
   reintroducing the exact silent drop FR-11 exists to prevent, and breaking success
   criterion 6.
 
-  1. `await api.download(`/jobs/${id}/images.zip`, new Directory(Paths.cache))` — no
+  1. ``await api.downloadFile(`/jobs/${id}/images.zip`, new Directory(Paths.cache))`` — no
      override flag.
   2. **On a 409** (detected from the status code — the error body is unreachable, see
      Step 7), fetch the count with a **fresh, uncached** `GET
@@ -449,12 +450,13 @@ In the EXPORT section (~line 411-441), beside the PDF buttons:
      Export Anyway. Cancel aborts (FR-11). On confirm, retry the download once with
      `?acknowledge_pending=true` (FR-12: *proceed despite*, never *include*).
 
-     Use a direct `api.get`, not the cached `useJobExportStatus` hook — a stale value
-     here would display the wrong number. If this fetch fails, still show the dialog
-     with generic wording rather than blocking the export; the count is cosmetic and
-     the 409 has already established that something is pending.
+     Force a fresh `exportStatus.refetch()` and use the returned response, never the
+     previously cached value — a stale value here would display the wrong number. If
+     this refresh fails, still show the dialog with generic wording rather than
+     blocking the export; the count is cosmetic and the 409 has already established
+     that something is pending.
   3. `Sharing.shareAsync(file.uri, { mimeType: 'application/zip', UTI: 'public.zip-archive' })`
-     using the `File` returned by `download`, then **delete the cached file in a
+     using the `File` returned by `downloadFile`, then **delete the cached file in a
      `finally`**. The zip is named after the insured rather than the export, so
      `idempotent: true` only ever overwrites the *same job's* file — exporting several
      jobs would otherwise accumulate one cached zip per job, each potentially hundreds
@@ -533,7 +535,8 @@ is why the split exists.
    `image/png` yields `.png` (FR-7).
 8. Numbering passes 09→10 correctly with 10+ photos in one room.
 9. Sanitization: a room named `Kitchen/Bath` does not create a nested path; control
-   characters are replaced; a name that sanitizes to empty falls back to `Room`;
+   characters are replaced; a room name that sanitizes to empty falls back to
+   `Unnamed Room`;
    over-long names are truncated (FR-10).
 9b. **Truncation boundary:** a name longer than 60 runes whose 60th character is a
    space, and one whose 60th is a `.`, both yield a folder with no trailing space or
@@ -612,7 +615,7 @@ visible with photos, the ≥10 warning line, and the updated room-delete dialog.
 | R2 fetch fails mid-stream | Status 200 is already committed and cannot be changed. Close the current body, log, abandon **without** calling `zw.Close()`, then `panic(http.ErrAbortHandler)` so the connection closes without its terminating chunk and the client's download rejects. Both halves are required: skipping `Close()` alone still yields a well-formed 200 that `downloadFileAsync` resolves. |
 | Hundreds of object bodies | Close each explicitly per iteration via a helper function. `defer` inside the loop would pin every connection open until the function returned. |
 | Room name with `/` | Sanitized to `_`, so it cannot create nested zip paths or escape the folder. |
-| Room name sanitizing to empty | Falls back to `Room`, then through normal duplicate disambiguation. |
+| Room name sanitizing to empty | Falls back to `Unnamed Room`, then through normal duplicate disambiguation. |
 | Duplicate room names | ` (2)`, ` (3)` in JSONB array order (FR-6). |
 | Real room named "Unassigned" | Keeps the plain name; the orphan bucket is disambiguated to `Unassigned (2)`. |
 | Job with no insured name | `job-<first 8 of uuid>-images.zip` (assumption 10). |

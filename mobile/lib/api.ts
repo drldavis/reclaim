@@ -130,7 +130,7 @@ export function useApiClient() {
     await request('DELETE', path);
   }
 
-  async function download(path: string, directory: Directory): Promise<File> {
+  async function downloadFile(path: string, directory: Directory): Promise<File> {
     async function downloadWithToken(token: string): Promise<File> {
       const downloaded = await File.downloadFileAsync(`${BASE_URL}${path}`, directory, {
         headers: { Authorization: `Bearer ${token}` },
@@ -159,5 +159,5 @@ export function useApiClient() {
     }
   }
 
-  return { get, post, put, patch, del, download };
+  return { get, post, put, patch, del, downloadFile };
 }

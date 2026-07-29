@@ -381,7 +381,7 @@ func TestImages(t *testing.T) {
 		assert.Equal(t, http.StatusNotFound, deletedAgain.StatusCode)
 	})
 
-	t.Run("export status zip and room deletion cascade", func(t *testing.T) {
+	t.Run("exports complete photos, reports pending uploads, and deletes room photos", func(t *testing.T) {
 		exportJobID := mustCreate(t, http.MethodPost, "/api/v1/jobs", map[string]interface{}{
 			"insured_first_name": "Export",
 			"insured_last_name":  "Owner",

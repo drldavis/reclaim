@@ -39,10 +39,7 @@ import {
 } from "../../../../lib/hooks/useGenerateJobPdf";
 import { useDeleteJob } from "../../../../lib/hooks/useDeleteJob";
 import { useJobDetail } from "../../../../lib/hooks/useJobDetail";
-import {
-  useJobExportStatus,
-  type JobExportStatus,
-} from "../../../../lib/hooks/useJobExportStatus";
+import { useJobExportStatus } from "../../../../lib/hooks/useJobExportStatus";
 import { useJobLineItemSummary } from "../../../../lib/hooks/useJobLineItemSummary";
 import {
   useRoomView,
@@ -58,6 +55,16 @@ const headerActionStyle = {
   paddingHorizontal: 8,
   paddingVertical: 4,
 };
+
+function pendingExportMessage(pendingCount: number | null) {
+  if (pendingCount === null || pendingCount < 1) {
+    return "Photos are still uploading. Export anyway?";
+  }
+
+  const noun = pendingCount === 1 ? "photo" : "photos";
+  const verb = pendingCount === 1 ? "is" : "are";
+  return `${pendingCount} ${noun} ${verb} still uploading. Export anyway?`;
+}
 
 export default function JobDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -119,15 +126,10 @@ export default function JobDetailScreen() {
   }
 
   function confirmPendingExport(pendingCount: number | null) {
-    const message =
-      pendingCount !== null && pendingCount > 0
-        ? `${pendingCount} photo${pendingCount === 1 ? "" : "s"} ${pendingCount === 1 ? "is" : "are"} still uploading. Export anyway?`
-        : "Photos are still uploading. Export anyway?";
-
     return new Promise<boolean>((resolve) => {
       Alert.alert(
         "Photos Still Uploading",
-        message,
+        pendingExportMessage(pendingCount),
         [
           {
             text: "Cancel",
@@ -144,48 +146,68 @@ export default function JobDetailScreen() {
     });
   }
 
+  function downloadPhotoExport(acknowledgePending = false) {
+    const acknowledgement = acknowledgePending
+      ? "?acknowledge_pending=true"
+      : "";
+    return api.downloadFile(
+      `/jobs/${id}/images.zip${acknowledgement}`,
+      new Directory(Paths.cache),
+    );
+  }
+
+  async function refreshPendingPhotoCount() {
+    try {
+      const refreshedStatus = await exportStatus.refetch();
+      if (refreshedStatus.error) {
+        logger.error(
+          "failed to fetch pending photo count",
+          refreshedStatus.error,
+        );
+        return null;
+      }
+      return refreshedStatus.data?.pending_count ?? null;
+    } catch (statusError) {
+      logger.error("failed to fetch pending photo count", statusError);
+      return null;
+    }
+  }
+
+  async function downloadConfirmedPhotoExport() {
+    try {
+      return await downloadPhotoExport();
+    } catch (err) {
+      if (!(err instanceof ApiError) || err.status !== 409) throw err;
+
+      const pendingCount = await refreshPendingPhotoCount();
+      if (!(await confirmPendingExport(pendingCount))) return null;
+      return downloadPhotoExport(true);
+    }
+  }
+
+  async function sharePhotoExport(file: File) {
+    try {
+      // Opens the native share sheet and waits until the user finishes or
+      // dismisses it, so the downloaded archive remains available throughout.
+      await Sharing.shareAsync(file.uri, {
+        mimeType: "application/zip",
+        UTI: "public.zip-archive",
+      });
+    } finally {
+      // The zip is named after the insured, not the export, so idempotent
+      // downloads only ever overwrite the same job's file — exporting several
+      // jobs would otherwise leave a cached zip per job, each potentially
+      // hundreds of MB. iOS copies the file during the share itself, so it is
+      // safe to drop once shareAsync settles.
+      if (file.exists) file.delete();
+    }
+  }
+
   async function handleExportPhotos() {
     setIsExportingPhotos(true);
     try {
-      let file;
-      try {
-        file = await api.download(
-          `/jobs/${id}/images.zip`,
-          new Directory(Paths.cache),
-        );
-      } catch (err) {
-        if (!(err instanceof ApiError) || err.status !== 409) throw err;
-
-        let pendingCount: number | null = null;
-        try {
-          const freshStatus = await api.get<JobExportStatus>(
-            `/jobs/${id}/images/export-status`,
-          );
-          pendingCount = freshStatus.pending_count;
-        } catch (statusError) {
-          logger.error("failed to fetch pending photo count", statusError);
-        }
-
-        if (!(await confirmPendingExport(pendingCount))) return;
-        file = await api.download(
-          `/jobs/${id}/images.zip?acknowledge_pending=true`,
-          new Directory(Paths.cache),
-        );
-      }
-
-      try {
-        await Sharing.shareAsync(file.uri, {
-          mimeType: "application/zip",
-          UTI: "public.zip-archive",
-        });
-      } finally {
-        // The zip is named after the insured, not the export, so idempotent
-        // downloads only ever overwrite the same job's file — exporting several
-        // jobs would otherwise leave a cached zip per job, each potentially
-        // hundreds of MB. iOS copies the file during the share itself, so it is
-        // safe to drop once shareAsync settles.
-        if (file.exists) file.delete();
-      }
+      const file = await downloadConfirmedPhotoExport();
+      if (file) await sharePhotoExport(file);
     } catch (err) {
       logger.error("failed to export photos", err);
       Alert.alert(
@@ -233,7 +255,7 @@ export default function JobDetailScreen() {
   const displayStatus = pendingStatus ?? job?.status ?? "active";
   const roomCount = job?.rooms.length ?? 0;
   const hasPdf = !!job?.pdf_generated_at;
-  const photoCount = exportStatus.data?.photo_count ?? 0;
+  const exportingPhotoCount = exportStatus.data?.photo_count ?? 0;
 
   return (
     <View className="flex-1 bg-background">
@@ -506,9 +528,10 @@ export default function JobDetailScreen() {
                     {new Date(job.pdf_generated_at!).toLocaleString()}
                   </Text>
                 )}
-                {photoCount >= 10 && (
+                {exportingPhotoCount >= 10 && (
                   <Text className="text-footnote text-muted-foreground mb-3">
-                    Exporting {photoCount} photos — this may take a few minutes.
+                    Exporting {exportingPhotoCount} photos — this may take a few
+                    minutes.
                   </Text>
                 )}
                 <View className="flex-row flex-wrap gap-3">
@@ -529,7 +552,7 @@ export default function JobDetailScreen() {
                       View / Share PDF
                     </Button>
                   )}
-                  {photoCount > 0 && (
+                  {exportingPhotoCount > 0 && (
                     <Button
                       size="sm"
                       loading={isExportingPhotos}

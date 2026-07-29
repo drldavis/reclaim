@@ -34,6 +34,12 @@ type ExportStatus struct {
 	PendingCount int64 `json:"pending_count"`
 }
 
+type exportJobScope struct {
+	tenantID pgtype.UUID
+	jobID    pgtype.UUID
+	job      *store.Job
+}
+
 // PendingUploadsError reports uploads still in flight.
 type PendingUploadsError struct {
 	Count int
@@ -66,15 +72,15 @@ func (s *ImageService) PrepareExport(
 	jobID string,
 	acknowledgePending bool,
 ) (*ExportPlan, error) {
-	tid, jid, job, err := s.getExportJob(ctx, tenantID, jobID)
+	jobScope, err := s.loadExportJob(ctx, tenantID, jobID)
 	if err != nil {
 		return nil, err
 	}
 
 	if !acknowledgePending {
 		pendingCount, err := s.store.CountRecentPendingImagesByJob(ctx, &store.CountRecentPendingImagesByJobParams{
-			JobID:    jid,
-			TenantID: tid,
+			JobID:    jobScope.jobID,
+			TenantID: jobScope.tenantID,
 			CreatedAt: pgtype.Timestamptz{
 				Time:  time.Now().UTC().Add(-imageUploadPresignTTL),
 				Valid: true,
@@ -89,7 +95,7 @@ func (s *ImageService) PrepareExport(
 	}
 
 	images, err := s.store.ListImagesByJob(ctx, &store.ListImagesByJobParams{
-		JobID: jid, TenantID: tid,
+		JobID: jobScope.jobID, TenantID: jobScope.tenantID,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("list images for job %s: %w", jobID, err)
@@ -102,50 +108,50 @@ func (s *ImageService) PrepareExport(
 		ID   string `json:"id"`
 		Name string `json:"name"`
 	}
-	if err := json.Unmarshal(job.Rooms, &rooms); err != nil {
+	if err := json.Unmarshal(jobScope.job.Rooms, &rooms); err != nil {
 		return nil, fmt.Errorf("decode rooms for job %s: %w", jobID, err)
 	}
 
 	type exportBucket struct {
 		name   string
 		images []*store.Image
-		orphan bool
 	}
 
-	buckets := make([]exportBucket, len(rooms))
-	roomBucketByID := make(map[string]int, len(rooms))
-	for i, room := range rooms {
-		buckets[i].name = room.Name
-		roomBucketByID[room.ID] = i
+	knownRoomIDs := make(map[string]struct{}, len(rooms))
+	for _, room := range rooms {
+		knownRoomIDs[room.ID] = struct{}{}
 	}
 
+	imagesByRoomID := make(map[string][]*store.Image, len(rooms))
 	orphanImages := make([]*store.Image, 0)
 	for _, image := range images {
-		if bucketIndex, ok := roomBucketByID[image.RoomID]; ok {
-			buckets[bucketIndex].images = append(buckets[bucketIndex].images, image)
-			continue
+		if _, exists := knownRoomIDs[image.RoomID]; !exists {
+			orphanImages = append(orphanImages, image)
+		} else {
+			imagesByRoomID[image.RoomID] = append(imagesByRoomID[image.RoomID], image)
 		}
-		orphanImages = append(orphanImages, image)
+	}
+
+	buckets := make([]exportBucket, 0, len(rooms)+1)
+	for _, room := range rooms {
+		if roomImages := imagesByRoomID[room.ID]; len(roomImages) > 0 {
+			buckets = append(buckets, exportBucket{
+				name: room.Name, images: roomImages,
+			})
+		}
 	}
 	if len(orphanImages) > 0 {
 		buckets = append(buckets, exportBucket{
-			name: "Unassigned", images: orphanImages, orphan: true,
+			name: "Unassigned", images: orphanImages,
 		})
 	}
 
-	survivingBuckets := buckets[:0]
-	for _, bucket := range buckets {
-		if len(bucket.images) > 0 {
-			survivingBuckets = append(survivingBuckets, bucket)
-		}
-	}
-
 	entries := make([]ExportEntry, 0, len(images))
-	usedFolderNames := make(map[string]struct{}, len(survivingBuckets))
-	for _, bucket := range survivingBuckets {
-		baseName := "Unassigned"
-		if !bucket.orphan {
-			baseName = sanitizeExportName(bucket.name)
+	usedFolderNames := make(map[string]struct{}, len(buckets))
+	for _, bucket := range buckets {
+		baseName := sanitizeExportName(bucket.name)
+		if baseName == "" {
+			baseName = "Unnamed Room"
 		}
 		folderName := baseName
 		for suffix := 2; ; suffix++ {
@@ -169,15 +175,16 @@ func (s *ImageService) PrepareExport(
 		}
 	}
 
-	rawName := strings.TrimSpace(job.InsuredFirstName.String + " " + job.InsuredLastName.String)
-	filename := ""
+	rawName := strings.TrimSpace(
+		jobScope.job.InsuredFirstName.String + " " + jobScope.job.InsuredLastName.String,
+	)
+	var filename string
 	if strings.ContainsFunc(rawName, func(r rune) bool {
 		return unicode.IsLetter(r) || unicode.IsDigit(r)
 	}) {
 		filename = sanitizeExportName(rawName) + "-images.zip"
-	}
-	if filename == "" {
-		filename = "job-" + uuid.UUID(jid.Bytes).String()[:8] + "-images.zip"
+	} else {
+		filename = "job-" + uuid.UUID(jobScope.jobID.Bytes).String()[:8] + "-images.zip"
 	}
 
 	return &ExportPlan{Filename: filename, Entries: entries}, nil
@@ -188,20 +195,20 @@ func (s *ImageService) ExportStatus(
 	tenantID string,
 	jobID string,
 ) (*ExportStatus, error) {
-	tid, jid, _, err := s.getExportJob(ctx, tenantID, jobID)
+	jobScope, err := s.loadExportJob(ctx, tenantID, jobID)
 	if err != nil {
 		return nil, err
 	}
 
 	photoCount, err := s.store.CountCompleteImagesByJob(ctx, &store.CountCompleteImagesByJobParams{
-		JobID: jid, TenantID: tid,
+		JobID: jobScope.jobID, TenantID: jobScope.tenantID,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("count complete images for job %s: %w", jobID, err)
 	}
 	pendingCount, err := s.store.CountRecentPendingImagesByJob(ctx, &store.CountRecentPendingImagesByJobParams{
-		JobID:    jid,
-		TenantID: tid,
+		JobID:    jobScope.jobID,
+		TenantID: jobScope.tenantID,
 		CreatedAt: pgtype.Timestamptz{
 			Time:  time.Now().UTC().Add(-imageUploadPresignTTL),
 			Valid: true,
@@ -246,7 +253,11 @@ func (s *ImageService) writeExportEntry(
 	if err != nil {
 		return &ExportObjectError{ObjectKey: objectKey, Err: fmt.Errorf("get: %w", err)}
 	}
-	defer body.Close()
+	defer func() {
+		// The body is fully consumed before cleanup; a close failure cannot
+		// invalidate bytes already written to the archive.
+		_ = body.Close()
+	}()
 
 	if _, err := io.Copy(w, body); err != nil {
 		return &ExportObjectError{ObjectKey: objectKey, Err: fmt.Errorf("stream: %w", err)}
@@ -254,28 +265,30 @@ func (s *ImageService) writeExportEntry(
 	return nil
 }
 
-func (s *ImageService) getExportJob(
+// loadExportJob parses the service inputs and verifies that the requested job
+// belongs to the authenticated tenant.
+func (s *ImageService) loadExportJob(
 	ctx context.Context,
 	tenantID string,
 	jobID string,
-) (pgtype.UUID, pgtype.UUID, *store.Job, error) {
+) (*exportJobScope, error) {
 	tid, err := parseUUID(tenantID)
 	if err != nil {
-		return pgtype.UUID{}, pgtype.UUID{}, nil, fmt.Errorf("%w: invalid tenantID", ErrNotFound)
+		return nil, fmt.Errorf("%w: invalid tenantID", ErrNotFound)
 	}
 	jid, err := parseUUID(jobID)
 	if err != nil {
-		return pgtype.UUID{}, pgtype.UUID{}, nil, fmt.Errorf("%w: invalid jobID", ErrNotFound)
+		return nil, fmt.Errorf("%w: invalid jobID", ErrNotFound)
 	}
 
 	job, err := s.store.GetJob(ctx, &store.GetJobParams{ID: jid, TenantID: tid})
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
-			return pgtype.UUID{}, pgtype.UUID{}, nil, fmt.Errorf("job %s: %w", jobID, ErrNotFound)
+			return nil, fmt.Errorf("job %s: %w", jobID, ErrNotFound)
 		}
-		return pgtype.UUID{}, pgtype.UUID{}, nil, fmt.Errorf("verify job %s: %w", jobID, err)
+		return nil, fmt.Errorf("verify job %s: %w", jobID, err)
 	}
-	return tid, jid, job, nil
+	return &exportJobScope{tenantID: tid, jobID: jid, job: job}, nil
 }
 
 func sanitizeExportName(name string) string {
@@ -297,8 +310,5 @@ func sanitizeExportName(name string) string {
 	sanitized = strings.TrimFunc(sanitized, func(r rune) bool {
 		return r == '.' || unicode.IsSpace(r)
 	})
-	if sanitized == "" {
-		return "Room"
-	}
 	return sanitized
 }

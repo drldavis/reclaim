@@ -13,6 +13,11 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+const (
+	removeRoomJobID    = "30000000-0000-0000-0000-000000000001"
+	removeRoomTenantID = "10000000-0000-0000-0000-000000000001"
+)
+
 type removeRoomFakeStore struct {
 	job               *store.Job
 	removeRoomError   error
@@ -64,24 +69,35 @@ func (f *removeRoomFakeStore) DeleteImagesByRoom(_ context.Context, arg *store.D
 	return f.objectKeys, nil
 }
 
-type removeRoomFakeObjects struct {
-	deleted []string
-	errors  map[string]error
+type recordingObjectDeleter struct {
+	deletedKeys []string
+	errorsByKey map[string]error
 }
 
-func (f *removeRoomFakeObjects) Delete(_ context.Context, key string) error {
-	f.deleted = append(f.deleted, key)
-	return f.errors[key]
+func (f *recordingObjectDeleter) Delete(_ context.Context, key string) error {
+	f.deletedKeys = append(f.deletedKeys, key)
+	return f.errorsByKey[key]
+}
+
+func newRemoveRoomFakeStore() *removeRoomFakeStore {
+	jobID := uuid.MustParse(removeRoomJobID)
+	tenantID := uuid.MustParse(removeRoomTenantID)
+	return &removeRoomFakeStore{
+		job: &store.Job{
+			ID:       pgtype.UUID{Bytes: jobID, Valid: true},
+			TenantID: pgtype.UUID{Bytes: tenantID, Valid: true},
+		},
+	}
 }
 
 func TestRemoveRoomDeletesImageRowsThenObjects(t *testing.T) {
 	fakeStore := newRemoveRoomFakeStore()
 	fakeStore.objectKeys = []string{"images/one.jpg", "images/two.png"}
-	objects := &removeRoomFakeObjects{}
-	svc := NewJobService(fakeStore, objects)
+	objectDeleter := &recordingObjectDeleter{}
+	svc := NewJobService(fakeStore, objectDeleter)
 
 	job, err := svc.RemoveRoom(
-		context.Background(), exportJobID, exportTenantID, "room-1",
+		context.Background(), removeRoomJobID, removeRoomTenantID, "room-1",
 	)
 
 	require.NoError(t, err)
@@ -90,65 +106,54 @@ func TestRemoveRoomDeletesImageRowsThenObjects(t *testing.T) {
 	assert.Equal(t, "room-1", fakeStore.deleteImagesArgs.RoomID)
 	assert.Equal(t, fakeStore.job.ID, fakeStore.deleteImagesArgs.JobID)
 	assert.Equal(t, fakeStore.job.TenantID, fakeStore.deleteImagesArgs.TenantID)
-	assert.Equal(t, fakeStore.objectKeys, objects.deleted)
+	assert.Equal(t, fakeStore.objectKeys, objectDeleter.deletedKeys)
 }
 
 func TestRemoveRoomKeepsImagesWhenRoomRemovalFails(t *testing.T) {
 	fakeStore := newRemoveRoomFakeStore()
 	fakeStore.removeRoomError = pgx.ErrNoRows
-	objects := &removeRoomFakeObjects{}
-	svc := NewJobService(fakeStore, objects)
+	objectDeleter := &recordingObjectDeleter{}
+	svc := NewJobService(fakeStore, objectDeleter)
 
 	job, err := svc.RemoveRoom(
-		context.Background(), exportJobID, exportTenantID, "room-1",
+		context.Background(), removeRoomJobID, removeRoomTenantID, "room-1",
 	)
 
 	require.ErrorIs(t, err, ErrNotFound)
 	assert.Nil(t, job)
 	assert.Nil(t, fakeStore.deleteImagesArgs)
-	assert.Empty(t, objects.deleted)
+	assert.Empty(t, objectDeleter.deletedKeys)
 }
 
 func TestRemoveRoomContinuesAfterObjectDeleteFailure(t *testing.T) {
 	fakeStore := newRemoveRoomFakeStore()
 	fakeStore.objectKeys = []string{"images/one.jpg", "images/two.png"}
-	objects := &removeRoomFakeObjects{
-		errors: map[string]error{"images/one.jpg": errors.New("delete failed")},
+	objectDeleter := &recordingObjectDeleter{
+		errorsByKey: map[string]error{"images/one.jpg": errors.New("delete failed")},
 	}
-	svc := NewJobService(fakeStore, objects)
+	svc := NewJobService(fakeStore, objectDeleter)
 
 	job, err := svc.RemoveRoom(
-		context.Background(), exportJobID, exportTenantID, "room-1",
+		context.Background(), removeRoomJobID, removeRoomTenantID, "room-1",
 	)
 
 	require.NoError(t, err)
 	assert.Same(t, fakeStore.job, job)
-	assert.Equal(t, fakeStore.objectKeys, objects.deleted)
+	assert.Equal(t, fakeStore.objectKeys, objectDeleter.deletedKeys)
 }
 
 func TestRemoveRoomKeepsSuccessfulRoomRemovalWhenImageRowDeleteFails(t *testing.T) {
 	fakeStore := newRemoveRoomFakeStore()
 	fakeStore.deleteImagesError = errors.New("delete rows failed")
-	objects := &removeRoomFakeObjects{}
-	svc := NewJobService(fakeStore, objects)
+	objectDeleter := &recordingObjectDeleter{}
+	svc := NewJobService(fakeStore, objectDeleter)
 
 	job, err := svc.RemoveRoom(
-		context.Background(), exportJobID, exportTenantID, "room-1",
+		context.Background(), removeRoomJobID, removeRoomTenantID, "room-1",
 	)
 
 	require.NoError(t, err)
 	assert.Same(t, fakeStore.job, job)
 	assert.NotNil(t, fakeStore.deleteImagesArgs)
-	assert.Empty(t, objects.deleted)
-}
-
-func newRemoveRoomFakeStore() *removeRoomFakeStore {
-	jobID := uuid.MustParse(exportJobID)
-	tenantID := uuid.MustParse(exportTenantID)
-	return &removeRoomFakeStore{
-		job: &store.Job{
-			ID:       pgtype.UUID{Bytes: jobID, Valid: true},
-			TenantID: pgtype.UUID{Bytes: tenantID, Valid: true},
-		},
-	}
+	assert.Empty(t, objectDeleter.deletedKeys)
 }
