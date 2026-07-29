@@ -87,13 +87,6 @@ func (h *ImageHandler) ExportZip(c echo.Context) error {
 		c.Request().Context(), tenantID, jobID, acknowledge,
 	)
 	if err != nil {
-		var pending *service.PendingUploadsError
-		if errors.As(err, &pending) {
-			return c.JSON(http.StatusConflict, map[string]any{
-				"error":         "pending_uploads",
-				"pending_count": pending.Count,
-			})
-		}
 		return mapServiceError(c, err)
 	}
 

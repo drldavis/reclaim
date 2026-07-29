@@ -442,13 +442,6 @@ func TestImages(t *testing.T) {
 		)
 		defer blockedExport.Body.Close()
 		require.Equal(t, http.StatusConflict, blockedExport.StatusCode)
-		var pendingError struct {
-			Error        string `json:"error"`
-			PendingCount int64  `json:"pending_count"`
-		}
-		readJSON(t, blockedExport, &pendingError)
-		assert.Equal(t, "pending_uploads", pendingError.Error)
-		assert.Equal(t, int64(1), pendingError.PendingCount)
 
 		status := doRequest(
 			t,

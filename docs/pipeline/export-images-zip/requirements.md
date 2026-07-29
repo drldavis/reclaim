@@ -210,8 +210,9 @@ Rejected during this stage, recorded so they are not silently revisited:
 None blocking. Deferred to later stages:
 
 - Exact route path (`/jobs/:id/images.zip` vs `/jobs/:id/images/export`), the override
-  flag's transport (query param vs header), and the `409` body shape carrying the
-  pending count — **stage 6, implementation plan**.
+  flag's transport (query param vs header), and whether the `409` body should carry
+  the pending count — **stage 6, implementation plan**. Settled there: the body
+  omits the count because the native downloader cannot read non-2xx bodies.
 - Whether Railway's edge proxy imposes a request timeout that a several-hundred-megabyte
   stream could hit. No `ReadTimeout`/`WriteTimeout` is set on the Echo server
   (`cmd/api/main.go`), so nothing in our code cuts the stream off, but the platform

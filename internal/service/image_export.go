@@ -40,19 +40,6 @@ type exportJobScope struct {
 	job      *store.Job
 }
 
-// PendingUploadsError reports uploads still in flight.
-type PendingUploadsError struct {
-	Count int
-}
-
-func (e *PendingUploadsError) Error() string {
-	return fmt.Sprintf("%d photo(s) are still uploading", e.Count)
-}
-
-func (e *PendingUploadsError) Unwrap() error {
-	return ErrConflict
-}
-
 type ExportObjectError struct {
 	ObjectKey string
 	Err       error
@@ -90,7 +77,7 @@ func (s *ImageService) PrepareExport(
 			return nil, fmt.Errorf("count pending images for job %s: %w", jobID, err)
 		}
 		if pendingCount > 0 {
-			return nil, &PendingUploadsError{Count: int(pendingCount)}
+			return nil, fmt.Errorf("photos are still uploading: %w", ErrConflict)
 		}
 	}
 

@@ -331,7 +331,7 @@ func TestPrepareExportFilename(t *testing.T) {
 }
 
 func TestPrepareExportPendingAndValidation(t *testing.T) {
-	t.Run("recent pending upload conflicts with its count", func(t *testing.T) {
+	t.Run("recent pending upload conflicts", func(t *testing.T) {
 		svc, fakeStore := newExportTestService(
 			`[{"id":"room","name":"Room"}]`,
 			exportImage("room", "photo.jpg", "image/jpeg"),
@@ -343,9 +343,6 @@ func TestPrepareExportPendingAndValidation(t *testing.T) {
 
 		_, err := svc.PrepareExport(context.Background(), exportTenantID, exportJobID, false)
 
-		var pending *PendingUploadsError
-		require.ErrorAs(t, err, &pending)
-		assert.Equal(t, 2, pending.Count)
 		assert.ErrorIs(t, err, ErrConflict)
 	})
 

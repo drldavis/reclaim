@@ -109,11 +109,6 @@ type ExportPlan struct {
     Entries  []ExportEntry
 }
 
-// PendingUploadsError reports uploads still in flight. Wraps ErrConflict.
-type PendingUploadsError struct{ Count int }
-func (e *PendingUploadsError) Error() string { ... }
-func (e *PendingUploadsError) Unwrap() error { return ErrConflict }
-
 func (s *ImageService) PrepareExport(
     ctx context.Context, tenantID, jobID string, acknowledgePending bool,
 ) (*ExportPlan, error)
@@ -125,7 +120,8 @@ func (s *ImageService) PrepareExport(
 2. `GetJob` scoped by tenant; `pgx.ErrNoRows` → `ErrNotFound` (NFR-3).
 3. If `!acknowledgePending`, call `CountRecentPendingImagesByJob` with cutoff
    `time.Now().UTC().Add(-imageUploadPresignTTL)`. Non-zero → return
-   `&PendingUploadsError{Count: n}` (FR-11, FR-13).
+   an error wrapping `ErrConflict` (FR-11, FR-13). The ZIP downloader cannot
+   read a non-2xx response body, so the count is intentionally omitted here.
 4. `ListImagesByJob` (already filters to COMPLETE, ordered by `created_at` — FR-9).
 5. Zero images → `ErrValidation` "job has no photos to export" (FR-2 backstop).
 6. Unmarshal `job.Rooms` into `[]struct{ ID, Name string }`.
@@ -254,17 +250,9 @@ tenant-scoped), but the endpoint should not claim a job exists when it does not.
 
 1. `acknowledge := c.QueryParam("acknowledge_pending") == "true"`.
 2. `plan, err := h.svc.PrepareExport(...)`.
-3. On error, **check the pending case first** — `mapServiceError` renders `ErrConflict`
-   as `{"message": ...}` with no room for a count:
-   ```go
-   var pending *service.PendingUploadsError
-   if errors.As(err, &pending) {
-       return c.JSON(http.StatusConflict, map[string]any{
-           "error": "pending_uploads", "pending_count": pending.Count,
-       })
-   }
-   return mapServiceError(c, err)
-   ```
+3. On error, use `mapServiceError`. An `ErrConflict` becomes `409`; its response
+   body does not carry a pending count because the native downloader discards
+   non-2xx bodies. Mobile fetches the count from `export-status` after seeing 409.
 4. Set headers **before any body bytes**:
    - `Content-Type: application/zip`
    - `Content-Disposition: attachment; filename="..."` — the filename may contain
@@ -553,7 +541,7 @@ is why the split exists.
     `___-images.zip`.
 10c. **A room** named `///` still yields folder `___`, confirming `sanitize` was not
     changed and the alphanumeric rule is scoped to the filename path.
-11. A recent PENDING row returns `*PendingUploadsError` with the right count, and
+11. A recent PENDING row returns an error for which
     `errors.Is(err, ErrConflict)` holds (FR-11).
 12. A PENDING row older than the 15-minute TTL neither blocks nor warns (FR-13).
 13. `acknowledgePending = true` skips the check and plans only COMPLETE photos
