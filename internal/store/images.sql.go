@@ -42,6 +42,43 @@ func (q *Queries) CompleteImage(ctx context.Context, arg *CompleteImageParams) (
 	return &i, err
 }
 
+const countCompleteImagesByJob = `-- name: CountCompleteImagesByJob :one
+SELECT COUNT(*) FROM images
+WHERE job_id = $1 AND tenant_id = $2 AND upload_status = 'COMPLETE'
+`
+
+type CountCompleteImagesByJobParams struct {
+	JobID    pgtype.UUID `json:"job_id"`
+	TenantID pgtype.UUID `json:"tenant_id"`
+}
+
+func (q *Queries) CountCompleteImagesByJob(ctx context.Context, arg *CountCompleteImagesByJobParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countCompleteImagesByJob, arg.JobID, arg.TenantID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const countRecentPendingImagesByJob = `-- name: CountRecentPendingImagesByJob :one
+SELECT COUNT(*) FROM images
+WHERE job_id = $1 AND tenant_id = $2
+  AND upload_status = 'PENDING'
+  AND created_at > $3
+`
+
+type CountRecentPendingImagesByJobParams struct {
+	JobID     pgtype.UUID        `json:"job_id"`
+	TenantID  pgtype.UUID        `json:"tenant_id"`
+	CreatedAt pgtype.Timestamptz `json:"created_at"`
+}
+
+func (q *Queries) CountRecentPendingImagesByJob(ctx context.Context, arg *CountRecentPendingImagesByJobParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countRecentPendingImagesByJob, arg.JobID, arg.TenantID, arg.CreatedAt)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const deleteImage = `-- name: DeleteImage :exec
 DELETE FROM images
 WHERE id = $1
@@ -56,6 +93,38 @@ type DeleteImageParams struct {
 func (q *Queries) DeleteImage(ctx context.Context, arg *DeleteImageParams) error {
 	_, err := q.db.Exec(ctx, deleteImage, arg.ID, arg.TenantID)
 	return err
+}
+
+const deleteImagesByRoom = `-- name: DeleteImagesByRoom :many
+DELETE FROM images
+WHERE job_id = $1 AND tenant_id = $2 AND room_id = $3
+RETURNING object_key
+`
+
+type DeleteImagesByRoomParams struct {
+	JobID    pgtype.UUID `json:"job_id"`
+	TenantID pgtype.UUID `json:"tenant_id"`
+	RoomID   string      `json:"room_id"`
+}
+
+func (q *Queries) DeleteImagesByRoom(ctx context.Context, arg *DeleteImagesByRoomParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, deleteImagesByRoom, arg.JobID, arg.TenantID, arg.RoomID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var object_key string
+		if err := rows.Scan(&object_key); err != nil {
+			return nil, err
+		}
+		items = append(items, object_key)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const deletePendingImage = `-- name: DeletePendingImage :execrows

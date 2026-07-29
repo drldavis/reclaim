@@ -13,6 +13,16 @@ WHERE job_id = $1
   AND upload_status = 'COMPLETE'
 ORDER BY created_at ASC;
 
+-- name: CountCompleteImagesByJob :one
+SELECT COUNT(*) FROM images
+WHERE job_id = $1 AND tenant_id = $2 AND upload_status = 'COMPLETE';
+
+-- name: CountRecentPendingImagesByJob :one
+SELECT COUNT(*) FROM images
+WHERE job_id = $1 AND tenant_id = $2
+  AND upload_status = 'PENDING'
+  AND created_at > $3;
+
 -- name: GetImage :one
 SELECT * FROM images
 WHERE id = $1
@@ -48,3 +58,8 @@ WHERE id = $1
 DELETE FROM images
 WHERE id = $1
   AND tenant_id = $2;
+
+-- name: DeleteImagesByRoom :many
+DELETE FROM images
+WHERE job_id = $1 AND tenant_id = $2 AND room_id = $3
+RETURNING object_key;

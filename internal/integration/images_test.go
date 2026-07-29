@@ -3,6 +3,7 @@
 package integration
 
 import (
+	"archive/zip"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -133,6 +134,42 @@ func cleanupPendingImage(t *testing.T, imageID string) {
 	})
 	require.NoError(t, err)
 	require.Equal(t, int64(1), rows)
+}
+
+func appendImageTestRoom(t *testing.T, jobID, name string) string {
+	t.Helper()
+	resp := doRequest(t, http.MethodPatch, "/api/v1/jobs/"+jobID, map[string]interface{}{
+		"room": map[string]string{"name": name},
+	})
+	defer resp.Body.Close()
+	require.Equal(t, http.StatusOK, resp.StatusCode)
+	var job struct {
+		Rooms []struct {
+			ID   string `json:"id"`
+			Name string `json:"name"`
+		} `json:"rooms"`
+	}
+	readJSON(t, resp, &job)
+	require.NotEmpty(t, job.Rooms)
+	return job.Rooms[len(job.Rooms)-1].ID
+}
+
+func uploadAndConfirmImage(
+	t *testing.T,
+	jobID string,
+	roomID string,
+	contentType string,
+	data []byte,
+) (*store.Image, string) {
+	t.Helper()
+	presign := mustPresign(t, jobID, roomID, contentType, int64(len(data)))
+	upload := putPresigned(t, presign, data, nil)
+	defer upload.Body.Close()
+	require.Equal(t, http.StatusOK, upload.StatusCode)
+	confirm := confirmImage(t, jobID, presign.ImageID)
+	defer confirm.Body.Close()
+	require.Equal(t, http.StatusOK, confirm.StatusCode)
+	return getImageRow(t, tenantID, presign.ImageID), presign.ImageID
 }
 
 func TestImages(t *testing.T) {
@@ -342,5 +379,131 @@ func TestImages(t *testing.T) {
 		deletedAgain := doRequest(t, http.MethodDelete, "/api/v1/images/"+presign.ImageID, nil)
 		defer deletedAgain.Body.Close()
 		assert.Equal(t, http.StatusNotFound, deletedAgain.StatusCode)
+	})
+
+	t.Run("export status zip and room deletion cascade", func(t *testing.T) {
+		exportJobID := mustCreate(t, http.MethodPost, "/api/v1/jobs", map[string]interface{}{
+			"insured_first_name": "Export",
+			"insured_last_name":  "Owner",
+		})
+		kitchenID := appendImageTestRoom(t, exportJobID, "Kitchen")
+		bathID := appendImageTestRoom(t, exportJobID, "Bath")
+
+		kitchenBytes := []byte("kitchen jpeg bytes")
+		bathBytes := []byte("bath png bytes")
+		kitchenImage, _ := uploadAndConfirmImage(
+			t, exportJobID, kitchenID, "image/jpeg", kitchenBytes,
+		)
+		_, _ = uploadAndConfirmImage(
+			t, exportJobID, bathID, "image/png", bathBytes,
+		)
+
+		export := doRequest(t, http.MethodGet, "/api/v1/jobs/"+exportJobID+"/images.zip", nil)
+		defer export.Body.Close()
+		require.Equal(t, http.StatusOK, export.StatusCode)
+		assert.Equal(t, "application/zip", export.Header.Get("Content-Type"))
+		disposition := export.Header.Get("Content-Disposition")
+		assert.Contains(t, disposition, `filename="Export Owner-images.zip"`)
+		assert.Contains(t, disposition, `filename*=UTF-8''Export%20Owner-images.zip`)
+
+		archiveBytes, err := io.ReadAll(export.Body)
+		require.NoError(t, err)
+		archive, err := zip.NewReader(bytes.NewReader(archiveBytes), int64(len(archiveBytes)))
+		require.NoError(t, err)
+		require.Len(t, archive.File, 2)
+		for i, want := range []struct {
+			path string
+			data []byte
+		}{
+			{path: "Kitchen/Kitchen-01.jpg", data: kitchenBytes},
+			{path: "Bath/Bath-01.png", data: bathBytes},
+		} {
+			assert.Equal(t, want.path, archive.File[i].Name)
+			body, err := archive.File[i].Open()
+			require.NoError(t, err)
+			got, err := io.ReadAll(body)
+			require.NoError(t, err)
+			require.NoError(t, body.Close())
+			assert.Equal(t, want.data, got)
+		}
+
+		pending := mustPresign(
+			t, exportJobID, bathID, "image/jpeg", int64(len(jpegBytes)),
+		)
+		t.Cleanup(func() {
+			cleanupPendingImage(t, pending.ImageID)
+		})
+
+		blockedExport := doRequest(
+			t,
+			http.MethodGet,
+			"/api/v1/jobs/"+exportJobID+"/images.zip",
+			nil,
+		)
+		defer blockedExport.Body.Close()
+		require.Equal(t, http.StatusConflict, blockedExport.StatusCode)
+		var pendingError struct {
+			Error        string `json:"error"`
+			PendingCount int64  `json:"pending_count"`
+		}
+		readJSON(t, blockedExport, &pendingError)
+		assert.Equal(t, "pending_uploads", pendingError.Error)
+		assert.Equal(t, int64(1), pendingError.PendingCount)
+
+		status := doRequest(
+			t,
+			http.MethodGet,
+			"/api/v1/jobs/"+exportJobID+"/images/export-status",
+			nil,
+		)
+		defer status.Body.Close()
+		require.Equal(t, http.StatusOK, status.StatusCode)
+		var counts struct {
+			PhotoCount   int64 `json:"photo_count"`
+			PendingCount int64 `json:"pending_count"`
+		}
+		readJSON(t, status, &counts)
+		assert.Equal(t, int64(2), counts.PhotoCount)
+		assert.Equal(t, int64(1), counts.PendingCount)
+
+		crossTenantStatus := doRequestAs(
+			t,
+			otherTenantID,
+			otherUserID,
+			http.MethodGet,
+			"/api/v1/jobs/"+exportJobID+"/images/export-status",
+			nil,
+		)
+		defer crossTenantStatus.Body.Close()
+		assert.Equal(t, http.StatusNotFound, crossTenantStatus.StatusCode)
+
+		deleteRoom := doRequest(t, http.MethodPatch, "/api/v1/jobs/"+exportJobID, map[string]interface{}{
+			"remove_room": map[string]string{"id": kitchenID},
+		})
+		defer deleteRoom.Body.Close()
+		require.Equal(t, http.StatusOK, deleteRoom.StatusCode)
+
+		_, err = testS3.HeadObject(context.Background(), &s3.HeadObjectInput{
+			Bucket: aws.String(testObjectBucket),
+			Key:    aws.String(kitchenImage.ObjectKey),
+		})
+		assert.Error(t, err, "deleting a room must delete its image objects")
+
+		afterDelete := doRequest(
+			t,
+			http.MethodGet,
+			"/api/v1/jobs/"+exportJobID+"/images.zip?acknowledge_pending=true",
+			nil,
+		)
+		defer afterDelete.Body.Close()
+		require.Equal(t, http.StatusOK, afterDelete.StatusCode)
+		afterDeleteBytes, err := io.ReadAll(afterDelete.Body)
+		require.NoError(t, err)
+		afterDeleteArchive, err := zip.NewReader(
+			bytes.NewReader(afterDeleteBytes), int64(len(afterDeleteBytes)),
+		)
+		require.NoError(t, err)
+		require.Len(t, afterDeleteArchive.File, 1)
+		assert.Equal(t, "Bath/Bath-01.png", afterDeleteArchive.File[0].Name)
 	})
 }

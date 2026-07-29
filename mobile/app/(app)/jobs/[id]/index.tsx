@@ -1,4 +1,4 @@
-import { File, Paths } from "expo-file-system";
+import { Directory, File, Paths } from "expo-file-system";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import * as Sharing from "expo-sharing";
 import { useEffect, useState } from "react";
@@ -27,7 +27,7 @@ import {
 } from "../../../../components/ui/status-pill";
 import { SelectItemSheet } from "../../../../components/SelectItemSheet";
 import { LineItemSheet } from "../../../../components/LineItemSheet";
-import { useApiClient } from "../../../../lib/api";
+import { ApiError, useApiClient } from "../../../../lib/api";
 import {
   JOB_ITEMS,
   findCatalogItem,
@@ -39,6 +39,10 @@ import {
 } from "../../../../lib/hooks/useGenerateJobPdf";
 import { useDeleteJob } from "../../../../lib/hooks/useDeleteJob";
 import { useJobDetail } from "../../../../lib/hooks/useJobDetail";
+import {
+  useJobExportStatus,
+  type JobExportStatus,
+} from "../../../../lib/hooks/useJobExportStatus";
 import { useJobLineItemSummary } from "../../../../lib/hooks/useJobLineItemSummary";
 import {
   useRoomView,
@@ -73,9 +77,11 @@ export default function JobDetailScreen() {
   } = useRoomView(id, "job");
   const updateJob = useUpdateJob(id);
   const deleteJob = useDeleteJob(id);
+  const exportStatus = useJobExportStatus(id);
   const api = useApiClient();
   const generatePdf = useGenerateJobPdf(id);
   const [isSharingPdf, setIsSharingPdf] = useState(false);
+  const [isExportingPhotos, setIsExportingPhotos] = useState(false);
 
   const [statusOpen, setStatusOpen] = useState(false);
   const [jobItemsSheetVisible, setJobItemsSheetVisible] = useState(false);
@@ -109,6 +115,85 @@ export default function JobDetailScreen() {
       );
     } finally {
       setIsSharingPdf(false);
+    }
+  }
+
+  function confirmPendingExport(pendingCount: number | null) {
+    const message =
+      pendingCount !== null && pendingCount > 0
+        ? `${pendingCount} photo${pendingCount === 1 ? "" : "s"} ${pendingCount === 1 ? "is" : "are"} still uploading. Export anyway?`
+        : "Photos are still uploading. Export anyway?";
+
+    return new Promise<boolean>((resolve) => {
+      Alert.alert(
+        "Photos Still Uploading",
+        message,
+        [
+          {
+            text: "Cancel",
+            style: "cancel",
+            onPress: () => resolve(false),
+          },
+          {
+            text: "Export Anyway",
+            onPress: () => resolve(true),
+          },
+        ],
+        { onDismiss: () => resolve(false) },
+      );
+    });
+  }
+
+  async function handleExportPhotos() {
+    setIsExportingPhotos(true);
+    try {
+      let file;
+      try {
+        file = await api.download(
+          `/jobs/${id}/images.zip`,
+          new Directory(Paths.cache),
+        );
+      } catch (err) {
+        if (!(err instanceof ApiError) || err.status !== 409) throw err;
+
+        let pendingCount: number | null = null;
+        try {
+          const freshStatus = await api.get<JobExportStatus>(
+            `/jobs/${id}/images/export-status`,
+          );
+          pendingCount = freshStatus.pending_count;
+        } catch (statusError) {
+          logger.error("failed to fetch pending photo count", statusError);
+        }
+
+        if (!(await confirmPendingExport(pendingCount))) return;
+        file = await api.download(
+          `/jobs/${id}/images.zip?acknowledge_pending=true`,
+          new Directory(Paths.cache),
+        );
+      }
+
+      try {
+        await Sharing.shareAsync(file.uri, {
+          mimeType: "application/zip",
+          UTI: "public.zip-archive",
+        });
+      } finally {
+        // The zip is named after the insured, not the export, so idempotent
+        // downloads only ever overwrite the same job's file — exporting several
+        // jobs would otherwise leave a cached zip per job, each potentially
+        // hundreds of MB. iOS copies the file during the share itself, so it is
+        // safe to drop once shareAsync settles.
+        if (file.exists) file.delete();
+      }
+    } catch (err) {
+      logger.error("failed to export photos", err);
+      Alert.alert(
+        "Error",
+        err instanceof Error ? err.message : "Failed to export photos.",
+      );
+    } finally {
+      setIsExportingPhotos(false);
     }
   }
 
@@ -148,6 +233,7 @@ export default function JobDetailScreen() {
   const displayStatus = pendingStatus ?? job?.status ?? "active";
   const roomCount = job?.rooms.length ?? 0;
   const hasPdf = !!job?.pdf_generated_at;
+  const photoCount = exportStatus.data?.photo_count ?? 0;
 
   return (
     <View className="flex-1 bg-background">
@@ -420,7 +506,12 @@ export default function JobDetailScreen() {
                     {new Date(job.pdf_generated_at!).toLocaleString()}
                   </Text>
                 )}
-                <View className="flex-row gap-3">
+                {photoCount >= 10 && (
+                  <Text className="text-footnote text-muted-foreground mb-3">
+                    Exporting {photoCount} photos — this may take a few minutes.
+                  </Text>
+                )}
+                <View className="flex-row flex-wrap gap-3">
                   <Button
                     variant={hasPdf ? "outline" : "default"}
                     size="sm"
@@ -436,6 +527,15 @@ export default function JobDetailScreen() {
                       onPress={handleSharePdf}
                     >
                       View / Share PDF
+                    </Button>
+                  )}
+                  {photoCount > 0 && (
+                    <Button
+                      size="sm"
+                      loading={isExportingPhotos}
+                      onPress={handleExportPhotos}
+                    >
+                      Export Photos
                     </Button>
                   )}
                 </View>

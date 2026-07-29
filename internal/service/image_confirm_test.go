@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"io"
 	"testing"
 	"time"
 
@@ -47,6 +48,14 @@ func (f *confirmRaceQueries) ListImagesByJob(context.Context, *store.ListImagesB
 	panic("unexpected ListImagesByJob")
 }
 
+func (f *confirmRaceQueries) CountCompleteImagesByJob(context.Context, *store.CountCompleteImagesByJobParams) (int64, error) {
+	panic("unexpected CountCompleteImagesByJob")
+}
+
+func (f *confirmRaceQueries) CountRecentPendingImagesByJob(context.Context, *store.CountRecentPendingImagesByJobParams) (int64, error) {
+	panic("unexpected CountRecentPendingImagesByJob")
+}
+
 func (f *confirmRaceQueries) GetImage(context.Context, *store.GetImageParams) (*store.Image, error) {
 	panic("unexpected GetImage")
 }
@@ -67,6 +76,10 @@ func (confirmRaceObjects) PresignGet(context.Context, string, time.Duration) (st
 
 func (confirmRaceObjects) Head(context.Context, string) (*objectstore.ObjectMetadata, error) {
 	return &objectstore.ObjectMetadata{ContentType: "image/jpeg", ContentLength: 123}, nil
+}
+
+func (confirmRaceObjects) Get(context.Context, string) (io.ReadCloser, error) {
+	panic("unexpected Get")
 }
 
 func (confirmRaceObjects) Delete(context.Context, string) error {

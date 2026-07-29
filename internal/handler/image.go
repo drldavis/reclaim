@@ -1,7 +1,11 @@
 package handler
 
 import (
+	"errors"
+	"fmt"
+	"log/slog"
 	"net/http"
+	"net/url"
 
 	"github.com/drldavis/reclaim/internal/middleware"
 	"github.com/drldavis/reclaim/internal/service"
@@ -61,6 +65,60 @@ func (h *ImageHandler) List(c echo.Context) error {
 		return mapServiceError(c, err)
 	}
 	return c.JSON(http.StatusOK, images)
+}
+
+func (h *ImageHandler) ExportStatus(c echo.Context) error {
+	tenantID, _ := middleware.TenantIDFromCtx(c)
+	jobID := c.Param("jobId")
+
+	status, err := h.svc.ExportStatus(c.Request().Context(), tenantID, jobID)
+	if err != nil {
+		return mapServiceError(c, err)
+	}
+	return c.JSON(http.StatusOK, status)
+}
+
+func (h *ImageHandler) ExportZip(c echo.Context) error {
+	tenantID, _ := middleware.TenantIDFromCtx(c)
+	jobID := c.Param("jobId")
+	acknowledge := c.QueryParam("acknowledge_pending") == "true"
+
+	plan, err := h.svc.PrepareExport(
+		c.Request().Context(), tenantID, jobID, acknowledge,
+	)
+	if err != nil {
+		var pending *service.PendingUploadsError
+		if errors.As(err, &pending) {
+			return c.JSON(http.StatusConflict, map[string]any{
+				"error":         "pending_uploads",
+				"pending_count": pending.Count,
+			})
+		}
+		return mapServiceError(c, err)
+	}
+
+	c.Response().Header().Set(echo.HeaderContentType, "application/zip")
+	c.Response().Header().Set(
+		echo.HeaderContentDisposition,
+		fmt.Sprintf(
+			"attachment; filename=%q; filename*=UTF-8''%s",
+			plan.Filename,
+			url.PathEscape(plan.Filename),
+		),
+	)
+	c.Response().WriteHeader(http.StatusOK)
+	if err := h.svc.WriteExportZip(c.Request().Context(), plan, c.Response()); err != nil {
+		logArgs := []any{"job_id", jobID, "tenant_id", tenantID, "error", err}
+		var objectErr *service.ExportObjectError
+		if errors.As(err, &objectErr) {
+			logArgs = append(logArgs, "key", objectErr.ObjectKey)
+		}
+		slog.ErrorContext(
+			c.Request().Context(), "failed to stream image export", logArgs...,
+		)
+		panic(http.ErrAbortHandler)
+	}
+	return nil
 }
 
 func (h *ImageHandler) Delete(c echo.Context) error {

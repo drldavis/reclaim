@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 
 	"github.com/drldavis/reclaim/internal/store"
 	"github.com/google/uuid"
@@ -12,28 +13,46 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-type JobService struct {
-	q *store.Queries
+// JobImageObjectStore deletes stored objects for images removed with a room.
+type JobImageObjectStore interface {
+	Delete(ctx context.Context, key string) error
 }
 
-func NewJobService(q *store.Queries) *JobService {
-	return &JobService{q: q}
+type jobStore interface {
+	ListJobsByTenant(context.Context, *store.ListJobsByTenantParams) ([]*store.Job, error)
+	InsertJob(context.Context, *store.InsertJobParams) (*store.Job, error)
+	GetJob(context.Context, *store.GetJobParams) (*store.Job, error)
+	UpdateJobStatus(context.Context, *store.UpdateJobStatusParams) (*store.Job, error)
+	UpdateJobFields(context.Context, *store.UpdateJobFieldsParams) (*store.Job, error)
+	AppendRoom(context.Context, *store.AppendRoomParams) (*store.Job, error)
+	RemoveRoom(context.Context, *store.RemoveRoomParams) (*store.Job, error)
+	DeleteJob(context.Context, *store.DeleteJobParams) (int64, error)
+	DeleteImagesByRoom(context.Context, *store.DeleteImagesByRoomParams) ([]string, error)
+}
+
+type JobService struct {
+	q       jobStore
+	objects JobImageObjectStore
+}
+
+func NewJobService(q jobStore, objects JobImageObjectStore) *JobService {
+	return &JobService{q: q, objects: objects}
 }
 
 type JobParams struct {
-	Status            *string `json:"status"`
-	InsuredFirstName  *string `json:"insured_first_name"`
-	InsuredLastName   *string `json:"insured_last_name"`
-	InsuredPhone      *string `json:"insured_phone"`
-	InsuredEmail      *string `json:"insured_email"`
-	PropertyAddress   *string `json:"property_address"`
-	DateOfLoss        *string `json:"date_of_loss"`    // "2006-01-02"
-	DateStarted       *string `json:"date_started"`    // "2006-01-02"
-	InsuranceCompany  *string `json:"insurance_company"`
-	PolicyNumber      *string `json:"policy_number"`
-	ClaimNumber       *string `json:"claim_number"`
-	AdjusterName      *string `json:"adjuster_name"`
-	AdjusterPhone     *string `json:"adjuster_phone"`
+	Status           *string `json:"status"`
+	InsuredFirstName *string `json:"insured_first_name"`
+	InsuredLastName  *string `json:"insured_last_name"`
+	InsuredPhone     *string `json:"insured_phone"`
+	InsuredEmail     *string `json:"insured_email"`
+	PropertyAddress  *string `json:"property_address"`
+	DateOfLoss       *string `json:"date_of_loss"` // "2006-01-02"
+	DateStarted      *string `json:"date_started"` // "2006-01-02"
+	InsuranceCompany *string `json:"insurance_company"`
+	PolicyNumber     *string `json:"policy_number"`
+	ClaimNumber      *string `json:"claim_number"`
+	AdjusterName     *string `json:"adjuster_name"`
+	AdjusterPhone    *string `json:"adjuster_phone"`
 }
 
 type AppendRoomParams struct {
@@ -227,6 +246,24 @@ func (s *JobService) RemoveRoom(ctx context.Context, jobID, tenantID, roomID str
 			return nil, fmt.Errorf("job %s: %w", jobID, ErrNotFound)
 		}
 		return nil, fmt.Errorf("remove room %s from job %s: %w", roomID, jobID, err)
+	}
+
+	objectKeys, err := s.q.DeleteImagesByRoom(ctx, &store.DeleteImagesByRoomParams{
+		JobID:    jid,
+		TenantID: tid,
+		RoomID:   roomID,
+	})
+	if err != nil {
+		slog.ErrorContext(ctx, "failed to delete room image rows",
+			"job_id", jobID, "tenant_id", tenantID, "room_id", roomID, "error", err)
+		return job, nil
+	}
+	for _, key := range objectKeys {
+		if err := s.objects.Delete(ctx, key); err != nil {
+			slog.ErrorContext(ctx, "failed to delete room image object",
+				"job_id", jobID, "tenant_id", tenantID, "room_id", roomID,
+				"key", key, "error", err)
+		}
 	}
 	return job, nil
 }

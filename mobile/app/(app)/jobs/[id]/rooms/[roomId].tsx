@@ -88,23 +88,28 @@ export default function RoomViewScreen() {
   const [cameraVisible, setCameraVisible] = useState(false);
 
   function handleDeleteRoom() {
-    Alert.alert("Delete Room", `Remove "${roomName}" and all its items?`, [
-      { text: "Cancel", style: "cancel" },
-      {
-        text: "Delete",
-        style: "destructive",
-        onPress: async () => {
-          try {
-            await deleteRoom();
-            router.back();
-          } catch {
-            // deleteRoom is a TanStack mutation — failures are surfaced and
-            // logged by the global mutation error handler. Swallow here so we
-            // stay on the screen instead of navigating back.
-          }
+    const photoCount = roomPhotos.length;
+    Alert.alert(
+      "Delete Room",
+      `Permanently delete "${roomName}"? ${items.length} line item${items.length === 1 ? "" : "s"} and ${photoCount} photo${photoCount === 1 ? "" : "s"} will be deleted. This cannot be undone.`,
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Delete",
+          style: "destructive",
+          onPress: async () => {
+            try {
+              await deleteRoom();
+              router.back();
+            } catch {
+              // deleteRoom is a TanStack mutation — failures are surfaced and
+              // logged by the global mutation error handler. Swallow here so we
+              // stay on the screen instead of navigating back.
+            }
+          },
         },
-      },
-    ]);
+      ],
+    );
   }
 
   async function chooseFromLibrary() {

@@ -60,6 +60,7 @@ export function useRoomPhotos(jobId: string, roomId: string) {
       queryClient.setQueryData<ImageRecord[]>(['jobs', jobId, 'images'], (current) =>
         current?.filter((imageRecord) => imageRecord.id !== imageRecordId),
       );
+      queryClient.invalidateQueries({ queryKey: ['jobs', jobId, 'export-status'] });
       // The photo is now gone from both sources, so it no longer needs hiding.
       unmarkImageDeleted(imageRecordId);
     },
@@ -88,6 +89,7 @@ export function useRoomPhotos(jobId: string, roomId: string) {
           if (imageRecords.some((record) => record.id === imageRecord.id)) return imageRecords;
           return [...imageRecords, imageRecord];
         });
+        queryClient.invalidateQueries({ queryKey: ['jobs', jobId, 'export-status'] });
       } catch {
         dispatchSessionRoomPhoto({ type: 'upload-failed', localPhotoId });
       } finally {

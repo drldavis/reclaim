@@ -1,4 +1,5 @@
 import { useAuth } from '@clerk/clerk-expo';
+import { File, type Directory } from 'expo-file-system';
 
 const BASE_URL = `${process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:8080'}/api/v1`;
 
@@ -70,6 +71,12 @@ async function apiFetch(
   return fetch(`${BASE_URL}${path}`, { ...options, headers });
 }
 
+function downloadErrorStatus(error: unknown): number | null {
+  if (!(error instanceof Error)) return null;
+  const match = error.message.match(/response has status:?\s*(\d{3})/i);
+  return match ? Number(match[1]) : null;
+}
+
 // useApiClient returns a typed client bound to the current Clerk session.
 // Use this inside TanStack Query queryFns and mutationFns.
 export function useApiClient() {
@@ -123,5 +130,34 @@ export function useApiClient() {
     await request('DELETE', path);
   }
 
-  return { get, post, put, patch, del };
+  async function download(path: string, directory: Directory): Promise<File> {
+    async function downloadWithToken(token: string): Promise<File> {
+      const downloaded = await File.downloadFileAsync(`${BASE_URL}${path}`, directory, {
+        headers: { Authorization: `Bearer ${token}` },
+        idempotent: true,
+      });
+      return new File(downloaded.uri);
+    }
+
+    try {
+      return await downloadWithToken(await getAuthToken());
+    } catch (error) {
+      const status = downloadErrorStatus(error);
+      if (status !== 401) {
+        if (status !== null) throw new ApiError('GET', path, status, null);
+        throw error;
+      }
+    }
+
+    try {
+      return await downloadWithToken(await getAuthToken({ skipCache: true }));
+    } catch (error) {
+      const status = downloadErrorStatus(error);
+      if (status === 401) throw new AuthError('Unauthorized');
+      if (status !== null) throw new ApiError('GET', path, status, null);
+      throw error;
+    }
+  }
+
+  return { get, post, put, patch, del, download };
 }

@@ -217,7 +217,7 @@ func buildApp(queries *store.Queries, renderer service.PDFRenderer, objects *obj
 	api.GET("/me", userH.GetMe)
 	api.PATCH("/me", userH.UpdateMe)
 
-	jobH := handler.NewJobHandler(service.NewJobService(queries))
+	jobH := handler.NewJobHandler(service.NewJobService(queries, objects))
 	api.GET("/jobs", jobH.List)
 	api.POST("/jobs", jobH.Create)
 	api.GET("/jobs/:id", jobH.Get)
@@ -238,6 +238,8 @@ func buildApp(queries *store.Queries, renderer service.PDFRenderer, objects *obj
 	api.POST("/jobs/:jobId/images/presign", imageH.Presign)
 	api.POST("/jobs/:jobId/images/:imageId/confirm", imageH.Confirm)
 	api.GET("/jobs/:jobId/images", imageH.List)
+	api.GET("/jobs/:jobId/images/export-status", imageH.ExportStatus)
+	api.GET("/jobs/:jobId/images.zip", imageH.ExportZip)
 	api.DELETE("/images/:imageId", imageH.Delete)
 
 	return e

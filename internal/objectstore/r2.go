@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"strconv"
 	"strings"
 	"time"
@@ -85,6 +86,23 @@ func (c *Client) PresignGet(ctx context.Context, key string, ttl time.Duration) 
 		return "", fmt.Errorf("presign object %s: %w", key, err)
 	}
 	return req.URL, nil
+}
+
+// Get returns the object's body for streaming. The caller MUST close the
+// returned ReadCloser. A missing key is normalized to ErrObjectNotFound.
+func (c *Client) Get(ctx context.Context, key string) (io.ReadCloser, error) {
+	result, err := c.s3.GetObject(ctx, &s3.GetObjectInput{
+		Bucket: aws.String(c.bucket),
+		Key:    aws.String(key),
+	})
+	if err != nil {
+		var responseErr *smithyhttp.ResponseError
+		if errors.As(err, &responseErr) && responseErr.HTTPStatusCode() == 404 {
+			return nil, fmt.Errorf("%w: %s", ErrObjectNotFound, key)
+		}
+		return nil, fmt.Errorf("get object %s: %w", key, err)
+	}
+	return result.Body, nil
 }
 
 // PresignPut returns a URL and the exact headers that the client must use for a

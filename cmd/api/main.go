@@ -144,11 +144,18 @@ func main() {
 	api := e.Group("/api/v1")
 	api.Use(middleware.Auth(queries))
 
+	r2Client := objectstore.NewClient(objectstore.Config{
+		Endpoint:        "https://" + os.Getenv("R2_ACCOUNT_ID") + ".r2.cloudflarestorage.com",
+		AccessKeyID:     os.Getenv("R2_ACCESS_KEY_ID"),
+		SecretAccessKey: os.Getenv("R2_SECRET_ACCESS_KEY"),
+		Bucket:          os.Getenv("R2_BUCKET_NAME"),
+	})
+
 	userHandler := handler.NewUserHandler(service.NewUserService(queries))
 	api.GET("/me", userHandler.GetMe)
 	api.PATCH("/me", userHandler.UpdateMe)
 
-	jobHandler := handler.NewJobHandler(service.NewJobService(queries))
+	jobHandler := handler.NewJobHandler(service.NewJobService(queries, r2Client))
 	api.GET("/jobs", jobHandler.List)
 	api.POST("/jobs", jobHandler.Create)
 	api.GET("/jobs/:id", jobHandler.Get)
@@ -162,12 +169,6 @@ func main() {
 	api.DELETE("/line-items/:id", lineItemHandler.Delete)
 
 	gotenbergClient := gotenberg.NewClient(os.Getenv("GOTENBERG_URL"))
-	r2Client := objectstore.NewClient(objectstore.Config{
-		Endpoint:        "https://" + os.Getenv("R2_ACCOUNT_ID") + ".r2.cloudflarestorage.com",
-		AccessKeyID:     os.Getenv("R2_ACCESS_KEY_ID"),
-		SecretAccessKey: os.Getenv("R2_SECRET_ACCESS_KEY"),
-		Bucket:          os.Getenv("R2_BUCKET_NAME"),
-	})
 	pdfHandler := handler.NewPDFHandler(service.NewPDFService(queries, gotenbergClient, r2Client))
 	api.POST("/jobs/:id/pdf", pdfHandler.Generate)
 	api.GET("/jobs/:id/pdf", pdfHandler.GetURL)
@@ -176,6 +177,8 @@ func main() {
 	api.POST("/jobs/:jobId/images/presign", imageHandler.Presign)
 	api.POST("/jobs/:jobId/images/:imageId/confirm", imageHandler.Confirm)
 	api.GET("/jobs/:jobId/images", imageHandler.List)
+	api.GET("/jobs/:jobId/images/export-status", imageHandler.ExportStatus)
+	api.GET("/jobs/:jobId/images.zip", imageHandler.ExportZip)
 	api.DELETE("/images/:imageId", imageHandler.Delete)
 
 	reconcileCtx, cancelReconciler := context.WithCancel(context.Background())

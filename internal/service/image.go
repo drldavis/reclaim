@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"strings"
 	"time"
@@ -35,6 +36,7 @@ type ImageObjectStore interface {
 	PresignPut(ctx context.Context, key, contentType string, contentLength int64, ttl time.Duration) (string, map[string]string, error)
 	PresignGet(ctx context.Context, key string, ttl time.Duration) (string, error)
 	Head(ctx context.Context, key string) (*objectstore.ObjectMetadata, error)
+	Get(ctx context.Context, key string) (io.ReadCloser, error)
 	Delete(ctx context.Context, key string) error
 }
 
@@ -45,6 +47,8 @@ type imageStore interface {
 	GetImageForJob(context.Context, *store.GetImageForJobParams) (*store.Image, error)
 	CompleteImage(context.Context, *store.CompleteImageParams) (*store.Image, error)
 	ListImagesByJob(context.Context, *store.ListImagesByJobParams) ([]*store.Image, error)
+	CountCompleteImagesByJob(context.Context, *store.CountCompleteImagesByJobParams) (int64, error)
+	CountRecentPendingImagesByJob(context.Context, *store.CountRecentPendingImagesByJobParams) (int64, error)
 	GetImage(context.Context, *store.GetImageParams) (*store.Image, error)
 	DeleteImage(context.Context, *store.DeleteImageParams) error
 }
