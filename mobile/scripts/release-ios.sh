@@ -35,18 +35,41 @@ EXPORT_PATH="build/export"
 
 # buildNumber is Apple's per-upload counter, unrelated to semver `version`
 # (which you bump by hand). It must never repeat for this bundle ID, so we
-# auto-increment it here and commit it immediately, rather than relying on
-# someone to remember to commit it before the next release.
-NEXT_BUILD="$(node -e "
+# derive it from the UTC clock: strictly increasing, and no state to keep.
+#
+# It is deliberately NOT committed. The value in app.json is a placeholder —
+# release metadata, not source. Committing it here created a local-only
+# commit on main, which never gets pushed (pushing main deploys to prod), so
+# the next `git pull`/reset flattened it back into an uncommitted app.json.
+BUILD_NUMBER="$(date -u +%y%m%d%H%M)"
+
+# Captured before the build rather than read back at upload time, so the
+# revision reported at the end is the one that was actually built even if HEAD
+# moves during the archive.
+SOURCE_REVISION="$(git rev-parse --short HEAD)"
+
+# prebuild bakes CFBundleVersion into ios/Reclaim/Info.plist as a literal, so
+# the value has to be in app.json before prebuild runs — an xcodebuild-level
+# CURRENT_PROJECT_VERSION override is ignored (nothing references it). We
+# restore app.json from a copy rather than `git checkout`, so a working tree
+# that was already dirty comes back as it was.
+APP_JSON_BACKUP_PATH="$(mktemp)"
+cp app.json "$APP_JSON_BACKUP_PATH"
+restore_app_json() {
+  if [[ -f "$APP_JSON_BACKUP_PATH" ]]; then
+    cp "$APP_JSON_BACKUP_PATH" app.json
+    rm -f "$APP_JSON_BACKUP_PATH"
+  fi
+}
+trap restore_app_json EXIT INT TERM HUP
+
+node -e "
 const fs = require('fs');
 const config = JSON.parse(fs.readFileSync('app.json', 'utf8'));
-const next = parseInt(config.expo.ios.buildNumber, 10) + 1;
-config.expo.ios.buildNumber = String(next);
+config.expo.ios.buildNumber = process.argv[1];
 fs.writeFileSync('app.json', JSON.stringify(config, null, 2) + '\n');
-console.log(next);
-")"
-echo "Bumped ios.buildNumber to $NEXT_BUILD"
-git commit -m "Bump iOS build number to $NEXT_BUILD" -- app.json
+" "$BUILD_NUMBER"
+echo "Building ios.buildNumber $BUILD_NUMBER (app.json is restored on exit)"
 
 npx expo prebuild --clean
 
@@ -78,4 +101,5 @@ xcodebuild -exportArchive \
   -authenticationKeyID "$ASC_KEY_ID" \
   -authenticationKeyIssuerID "$ASC_ISSUER_ID"
 
-echo "Uploaded to App Store Connect. Check TestFlight processing status there."
+echo "Uploaded build $BUILD_NUMBER (source $SOURCE_REVISION) to App Store Connect."
+echo "Check TestFlight processing status there."
