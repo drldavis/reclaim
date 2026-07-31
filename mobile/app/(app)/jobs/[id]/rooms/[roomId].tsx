@@ -126,8 +126,10 @@ export default function RoomViewScreen() {
       allowsMultipleSelection: true,
     });
     if (!result.canceled) {
+      // Not awaited: the picked asset renders the tile straight away, and the
+      // JPEG transcode each upload needs happens behind it.
       for (const asset of result.assets) {
-        addPhoto(await toJpegAsset(asset));
+        addPhoto(asset.uri, () => toJpegAsset(asset));
       }
     }
   }
@@ -290,7 +292,11 @@ export default function RoomViewScreen() {
         onClose={() => setCameraVisible(false)}
         onDone={(shots) => {
           for (const shot of shots) {
-            addPhoto({ uri: shot.uri, mimeType: "image/jpeg" });
+            // Camera captures are already JPEG, so there is nothing to prepare.
+            addPhoto(shot.uri, async () => ({
+              uri: shot.uri,
+              mimeType: "image/jpeg",
+            }));
           }
         }}
       />
