@@ -82,6 +82,8 @@ export default function EditJobScreen() {
   return (
     <JobFormScreen
       title="Edit Job"
+      backFallbackHref={`/jobs/${id}`}
+      backLabel="Job"
       submitLabel="Save"
       submittingLabel="Saving…"
       control={control}

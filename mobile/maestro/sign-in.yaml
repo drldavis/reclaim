@@ -1,5 +1,6 @@
-# Signs in to the dev app. Assumes the app is signed out (fresh install or
-# after sign-out) — if already signed in, this flow fails at the Email tap.
+# Signs in to the dev app and dismisses the iOS Save Password prompt. Assumes
+# the app is signed out (fresh install or after sign-out) — if already signed
+# in, this flow fails at the Email tap.
 #
 # Usage:
 #   maestro --device <UDID> test maestro/sign-in.yaml \
@@ -7,12 +8,17 @@
 # or via the Maestro MCP `run` tool with { files, env }.
 appId: construction.reclaim
 ---
-- launchApp
+- launchApp:
+    stopApp: false
 - tapOn: "Email"
 - inputText: ${EMAIL}
 - tapOn: "Password"
 - inputText: ${PASSWORD}
 - tapOn: "Sign In"
+- extendedWaitUntil:
+    visible: "Not Now"
+    timeout: 30000
+- tapOn: "Not Now"
 - extendedWaitUntil:
     visible: "Jobs"
     timeout: 30000

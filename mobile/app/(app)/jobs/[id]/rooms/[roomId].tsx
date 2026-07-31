@@ -185,12 +185,14 @@ export default function RoomViewScreen() {
       <Stack.Screen
         options={{
           title: roomName ?? "Room",
-          headerLeft: () => <BackButton to={`/jobs/${jobId}`} label="Job" />,
+          headerLeft: () => (
+            <BackButton fallbackHref={`/jobs/${jobId}`} label="Job" />
+          ),
           headerRight: () => (
             <Pressable
               onPress={handleDeleteRoom}
               accessibilityLabel="Delete Room"
-              style={{ paddingHorizontal: 8, paddingVertical: 4 }}
+              style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}
             >
               <Ionicons
                 name="trash-outline"

@@ -1,8 +1,8 @@
-import { Control, Controller } from 'react-hook-form';
-import { View } from 'react-native';
-import { DateInput, Input, Text } from './ui';
-import { useFieldFocus } from '../lib/useFieldFocus';
-import { JobFormValues } from '../lib/jobFormSchema';
+import { Control, Controller } from "react-hook-form";
+import { View } from "react-native";
+import { DateInput, Input, Text } from "./ui";
+import { useFieldFocus } from "../lib/useFieldFocus";
+import { JobFormValues } from "../lib/jobFormSchema";
 
 function SectionHeader({ children }: { children: string }) {
   return (
@@ -28,9 +28,12 @@ export function JobForm({
         <Controller
           control={control}
           name="insuredFirstName"
-          render={({ field: { onChange, onBlur, value }, fieldState: { error } }) => (
+          render={({
+            field: { onChange, onBlur, value },
+            fieldState: { error },
+          }) => (
             <Input
-              ref={registerRef('insuredFirstName')}
+              ref={registerRef("insuredFirstName")}
               label="First Name"
               required
               onChangeText={onChange}
@@ -38,16 +41,19 @@ export function JobForm({
               value={value}
               error={error?.message}
               returnKeyType="next"
-              onSubmitEditing={() => focusField('insuredLastName')}
+              onSubmitEditing={() => focusField("insuredLastName")}
             />
           )}
         />
         <Controller
           control={control}
           name="insuredLastName"
-          render={({ field: { onChange, onBlur, value }, fieldState: { error } }) => (
+          render={({
+            field: { onChange, onBlur, value },
+            fieldState: { error },
+          }) => (
             <Input
-              ref={registerRef('insuredLastName')}
+              ref={registerRef("insuredLastName")}
               label="Last Name"
               required
               onChangeText={onChange}
@@ -55,16 +61,19 @@ export function JobForm({
               value={value}
               error={error?.message}
               returnKeyType="next"
-              onSubmitEditing={() => focusField('insuredPhone')}
+              onSubmitEditing={() => focusField("insuredPhone")}
             />
           )}
         />
         <Controller
           control={control}
           name="insuredPhone"
-          render={({ field: { onChange, onBlur, value }, fieldState: { error } }) => (
+          render={({
+            field: { onChange, onBlur, value },
+            fieldState: { error },
+          }) => (
             <Input
-              ref={registerRef('insuredPhone')}
+              ref={registerRef("insuredPhone")}
               label="Phone"
               keyboardType="phone-pad"
               onChangeText={onChange}
@@ -72,16 +81,19 @@ export function JobForm({
               value={value}
               error={error?.message}
               returnKeyType="next"
-              onSubmitEditing={() => focusField('insuredEmail')}
+              onSubmitEditing={() => focusField("insuredEmail")}
             />
           )}
         />
         <Controller
           control={control}
           name="insuredEmail"
-          render={({ field: { onChange, onBlur, value }, fieldState: { error } }) => (
+          render={({
+            field: { onChange, onBlur, value },
+            fieldState: { error },
+          }) => (
             <Input
-              ref={registerRef('insuredEmail')}
+              ref={registerRef("insuredEmail")}
               label="Email"
               keyboardType="email-address"
               autoCapitalize="none"
@@ -90,16 +102,19 @@ export function JobForm({
               value={value}
               error={error?.message}
               returnKeyType="next"
-              onSubmitEditing={() => focusField('propertyAddress')}
+              onSubmitEditing={() => focusField("propertyAddress")}
             />
           )}
         />
         <Controller
           control={control}
           name="propertyAddress"
-          render={({ field: { onChange, onBlur, value }, fieldState: { error } }) => (
+          render={({
+            field: { onChange, onBlur, value },
+            fieldState: { error },
+          }) => (
             <Input
-              ref={registerRef('propertyAddress')}
+              ref={registerRef("propertyAddress")}
               label="Property Address"
               required
               onChangeText={onChange}
@@ -107,7 +122,7 @@ export function JobForm({
               value={value}
               error={error?.message}
               returnKeyType="next"
-              onSubmitEditing={() => focusField('insuranceCompany')}
+              onSubmitEditing={() => focusField("insuranceCompany")}
             />
           )}
         />
@@ -118,7 +133,10 @@ export function JobForm({
         <Controller
           control={control}
           name="dateOfLoss"
-          render={({ field: { onChange, onBlur, value }, fieldState: { error } }) => (
+          render={({
+            field: { onChange, onBlur, value },
+            fieldState: { error },
+          }) => (
             <DateInput
               label="Date of Loss"
               value={value}
@@ -131,7 +149,10 @@ export function JobForm({
         <Controller
           control={control}
           name="dateStarted"
-          render={({ field: { onChange, onBlur, value }, fieldState: { error } }) => (
+          render={({
+            field: { onChange, onBlur, value },
+            fieldState: { error },
+          }) => (
             <DateInput
               label="Date Started"
               value={value}
@@ -148,49 +169,57 @@ export function JobForm({
         <Controller
           control={control}
           name="insuranceCompany"
-          render={({ field: { onChange, onBlur, value }, fieldState: { error } }) => (
+          render={({
+            field: { onChange, onBlur, value },
+            fieldState: { error },
+          }) => (
             <Input
-              ref={registerRef('insuranceCompany')}
+              ref={registerRef("insuranceCompany")}
               label="Insurance Company"
               onChangeText={onChange}
               onBlur={onBlur}
               value={value}
               error={error?.message}
               returnKeyType="next"
-              onSubmitEditing={() => focusField('policyNumber')}
+              onSubmitEditing={() => focusField("policyNumber")}
             />
           )}
         />
         <Controller
           control={control}
           name="policyNumber"
-          render={({ field: { onChange, onBlur, value }, fieldState: { error } }) => (
+          render={({
+            field: { onChange, onBlur, value },
+            fieldState: { error },
+          }) => (
             <Input
-              ref={registerRef('policyNumber')}
+              ref={registerRef("policyNumber")}
               label="Policy Number"
               onChangeText={onChange}
               onBlur={onBlur}
               value={value}
               error={error?.message}
               returnKeyType="next"
-              onSubmitEditing={() => focusField('claimNumber')}
+              onSubmitEditing={() => focusField("claimNumber")}
             />
           )}
         />
         <Controller
           control={control}
           name="claimNumber"
-          render={({ field: { onChange, onBlur, value }, fieldState: { error } }) => (
+          render={({
+            field: { onChange, onBlur, value },
+            fieldState: { error },
+          }) => (
             <Input
-              ref={registerRef('claimNumber')}
+              ref={registerRef("claimNumber")}
               label="Claim Number"
-              required
               onChangeText={onChange}
               onBlur={onBlur}
               value={value}
               error={error?.message}
               returnKeyType="next"
-              onSubmitEditing={() => focusField('adjusterName')}
+              onSubmitEditing={() => focusField("adjusterName")}
             />
           )}
         />
@@ -201,25 +230,31 @@ export function JobForm({
         <Controller
           control={control}
           name="adjusterName"
-          render={({ field: { onChange, onBlur, value }, fieldState: { error } }) => (
+          render={({
+            field: { onChange, onBlur, value },
+            fieldState: { error },
+          }) => (
             <Input
-              ref={registerRef('adjusterName')}
+              ref={registerRef("adjusterName")}
               label="Adjuster Name"
               onChangeText={onChange}
               onBlur={onBlur}
               value={value}
               error={error?.message}
               returnKeyType="next"
-              onSubmitEditing={() => focusField('adjusterPhone')}
+              onSubmitEditing={() => focusField("adjusterPhone")}
             />
           )}
         />
         <Controller
           control={control}
           name="adjusterPhone"
-          render={({ field: { onChange, onBlur, value }, fieldState: { error } }) => (
+          render={({
+            field: { onChange, onBlur, value },
+            fieldState: { error },
+          }) => (
             <Input
-              ref={registerRef('adjusterPhone')}
+              ref={registerRef("adjusterPhone")}
               label="Adjuster Phone"
               keyboardType="phone-pad"
               onChangeText={onChange}

@@ -8,7 +8,11 @@ copy-env = "wt step copy-ignored"
 
 [[pre-start]]
 install-be = "go mod download"
-install-fe = "cd mobile && npm install"
+# node_modules is copied wholesale by copy-ignored above, so this install is a
+# no-op verification. The flags keep it offline: without them npm spends ~50s on
+# registry round trips (audit + revalidating the platform-specific optional deps
+# that can't install on macOS anyway).
+install-fe = "cd mobile && npm install --prefer-offline --no-audit --no-fund"
 
 [[post-start]]
 set-backend-env = """

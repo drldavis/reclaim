@@ -49,6 +49,8 @@ export default function NewJobScreen() {
   return (
     <JobFormScreen
       title="New Job"
+      backFallbackHref="/"
+      backLabel="Jobs"
       submitLabel="Create"
       submittingLabel="Creating…"
       control={control}

@@ -1,7 +1,7 @@
 include .env.local
 export
 
-.PHONY: dev ai-dev docker-up docker-down migrate-up migrate-down build docker-build test-integration release-ios
+.PHONY: dev ai-dev docker-up docker-down migrate-up migrate-down build docker-build test-integration sign-in release-ios
 
 docker-up:
 	docker compose --env-file .env.local up -d
@@ -29,6 +29,9 @@ docker-build:
 
 test-integration:
 	go test -tags=integration -v -count=1 -timeout=120s ./internal/integration/...
+
+sign-in:
+	cd mobile && set -a; . ./.env.development; set +a; maestro --device "$$SIMULATOR_UDID" test maestro/sign-in.yaml -e EMAIL=claude_clerk_test@test.com -e PASSWORD=REMOVED_TEST_PASSWORD
 
 release-ios:
 	cd mobile && ./scripts/release-ios.sh

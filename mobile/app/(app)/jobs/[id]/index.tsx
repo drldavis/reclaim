@@ -52,8 +52,8 @@ const headerActionStyle = {
   alignItems: "center" as const,
   justifyContent: "center" as const,
   minWidth: 80,
+  minHeight: 44,
   paddingHorizontal: 8,
-  paddingVertical: 4,
 };
 
 function pendingExportMessage(pendingCount: number | null) {
@@ -261,7 +261,7 @@ export default function JobDetailScreen() {
     <View className="flex-1 bg-background">
       <Stack.Screen
         options={{
-          headerLeft: () => <BackButton to="/" label="Jobs" />,
+          headerLeft: () => <BackButton fallbackHref="/" label="Jobs" />,
           headerRight: () => (
             <Pressable
               onPress={() => router.push(`/jobs/${id}/edit`)}

@@ -109,7 +109,9 @@ export default function AddRoomScreen() {
       <Stack.Screen
         options={{
           title: "Add Room",
-          headerLeft: () => <BackButton to={`/jobs/${jobId}`} label="Job" />,
+          headerLeft: () => (
+            <BackButton fallbackHref={`/jobs/${jobId}`} label="Job" />
+          ),
         }}
       />
 

@@ -110,7 +110,9 @@ export default function SettingsScreen() {
   return (
     <>
       <Stack.Screen
-        options={{ headerLeft: () => <BackButton to="/" label="Jobs" /> }}
+        options={{
+          headerLeft: () => <BackButton fallbackHref="/" label="Jobs" />,
+        }}
       />
       <ScrollView
         className="flex-1 bg-background"

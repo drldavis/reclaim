@@ -129,7 +129,7 @@ export default function JobsListScreen() {
             <Pressable
               onPress={() => router.push('/settings')}
               accessibilityLabel="Settings"
-              style={{ paddingHorizontal: 8, paddingVertical: 4 }}
+              style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}
             >
               <Ionicons name="settings-outline" size={20} color={colors.foreground} />
             </Pressable>
