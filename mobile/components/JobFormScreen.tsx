@@ -6,6 +6,7 @@ import { useHeaderHeight } from '@react-navigation/elements';
 import { BackButton, Text } from './ui';
 import { JobForm } from './JobForm';
 import { JobFormValues } from '../lib/jobFormSchema';
+import type { ReactNode } from 'react';
 
 const headerActionStyle = {
   alignItems: 'center' as const,
@@ -25,6 +26,7 @@ type JobFormScreenProps = {
   onSubmit: () => void;
   isSubmitting: boolean;
   isSubmitDisabled?: boolean;
+  footer?: ReactNode;
 };
 
 /**
@@ -43,6 +45,7 @@ export function JobFormScreen({
   onSubmit,
   isSubmitting,
   isSubmitDisabled = false,
+  footer,
 }: JobFormScreenProps) {
   const { bottom } = useSafeAreaInsets();
   const headerHeight = useHeaderHeight();
@@ -84,6 +87,7 @@ export function JobFormScreen({
           keyboardShouldPersistTaps="handled"
         >
           <JobForm control={control} onSubmit={onSubmit} />
+          {footer}
         </ScrollView>
       </KeyboardAvoidingView>
     </>

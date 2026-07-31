@@ -1,10 +1,7 @@
-import { Directory, File, Paths } from "expo-file-system";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
-import * as Sharing from "expo-sharing";
 import { useEffect, useState } from "react";
 import {
   ActivityIndicator,
-  Alert,
   Keyboard,
   Pressable,
   ScrollView,
@@ -13,7 +10,6 @@ import {
 import {
   BackButton,
   Button,
-  FieldRow,
   ListCard,
   ListItem,
   Separator,
@@ -27,26 +23,20 @@ import {
 } from "../../../../components/ui/status-pill";
 import { SelectItemSheet } from "../../../../components/SelectItemSheet";
 import { LineItemSheet } from "../../../../components/LineItemSheet";
-import { ApiError, useApiClient } from "../../../../lib/api";
+import { ExportActionCard } from "../../../../components/ExportActionCard";
 import {
   JOB_ITEMS,
   findCatalogItem,
   unitForValue,
 } from "../../../../lib/catalogItems";
-import {
-  useGenerateJobPdf,
-  type JobPdf,
-} from "../../../../lib/hooks/useGenerateJobPdf";
-import { useDeleteJob } from "../../../../lib/hooks/useDeleteJob";
 import { useJobDetail } from "../../../../lib/hooks/useJobDetail";
-import { useJobExportStatus } from "../../../../lib/hooks/useJobExportStatus";
+import { useJobExport } from "../../../../lib/hooks/useJobExport";
 import { useJobLineItemSummary } from "../../../../lib/hooks/useJobLineItemSummary";
 import {
   useRoomView,
   type RoomViewItem,
 } from "../../../../lib/hooks/useRoomView";
 import { useUpdateJob } from "../../../../lib/hooks/useUpdateJob";
-import { logger } from "../../../../lib/logger";
 
 const headerActionStyle = {
   alignItems: "center" as const,
@@ -56,23 +46,12 @@ const headerActionStyle = {
   paddingHorizontal: 8,
 };
 
-function pendingExportMessage(pendingCount: number | null) {
-  if (pendingCount === null || pendingCount < 1) {
-    return "Photos are still uploading. Export anyway?";
-  }
-
-  const noun = pendingCount === 1 ? "photo" : "photos";
-  const verb = pendingCount === 1 ? "is" : "are";
-  return `${pendingCount} ${noun} ${verb} still uploading. Export anyway?`;
-}
-
 export default function JobDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const { job, isLoading: jobLoading, error } = useJobDetail(id);
   const {
     itemSelectedByRoom,
-    totalLineItems,
     isLoading: summaryLoading,
   } = useJobLineItemSummary(id);
   const {
@@ -83,12 +62,13 @@ export default function JobDetailScreen() {
     removeItem: removeJobItem,
   } = useRoomView(id, "job");
   const updateJob = useUpdateJob(id);
-  const deleteJob = useDeleteJob(id);
-  const exportStatus = useJobExportStatus(id);
-  const api = useApiClient();
-  const generatePdf = useGenerateJobPdf(id);
-  const [isSharingPdf, setIsSharingPdf] = useState(false);
-  const [isExportingPhotos, setIsExportingPhotos] = useState(false);
+  const {
+    sharePdf,
+    sharePhotos,
+    busyArtifact,
+    photoCount,
+    isPhotoExportSlow,
+  } = useJobExport(id);
 
   const [statusOpen, setStatusOpen] = useState(false);
   const [jobItemsSheetVisible, setJobItemsSheetVisible] = useState(false);
@@ -102,160 +82,42 @@ export default function JobDetailScreen() {
     setPendingStatus(null);
   }, [job?.status]);
 
-  async function handleSharePdf() {
-    setIsSharingPdf(true);
-    try {
-      // Presigned URLs expire, so always fetch a fresh one rather than caching
-      const { url } = await api.get<JobPdf>(`/jobs/${id}/pdf`);
-      const file = new File(Paths.cache, `demo-sheet-${id}.pdf`);
-      if (file.exists) file.delete();
-      await File.downloadFileAsync(url, file);
-      await Sharing.shareAsync(file.uri, {
-        mimeType: "application/pdf",
-        UTI: "com.adobe.pdf",
-      });
-    } catch (err) {
-      logger.error("failed to share pdf", err);
-      Alert.alert(
-        "Error",
-        err instanceof Error ? err.message : "Failed to share PDF.",
-      );
-    } finally {
-      setIsSharingPdf(false);
-    }
-  }
-
-  function confirmPendingExport(pendingCount: number | null) {
-    return new Promise<boolean>((resolve) => {
-      Alert.alert(
-        "Photos Still Uploading",
-        pendingExportMessage(pendingCount),
-        [
-          {
-            text: "Cancel",
-            style: "cancel",
-            onPress: () => resolve(false),
-          },
-          {
-            text: "Export Anyway",
-            onPress: () => resolve(true),
-          },
-        ],
-        { onDismiss: () => resolve(false) },
-      );
-    });
-  }
-
-  function downloadPhotoExport(acknowledgePending = false) {
-    const acknowledgement = acknowledgePending
-      ? "?acknowledge_pending=true"
-      : "";
-    return api.downloadFile(
-      `/jobs/${id}/images.zip${acknowledgement}`,
-      new Directory(Paths.cache),
-    );
-  }
-
-  async function refreshPendingPhotoCount() {
-    try {
-      const refreshedStatus = await exportStatus.refetch();
-      if (refreshedStatus.error) {
-        logger.error(
-          "failed to fetch pending photo count",
-          refreshedStatus.error,
-        );
-        return null;
-      }
-      return refreshedStatus.data?.pending_count ?? null;
-    } catch (statusError) {
-      logger.error("failed to fetch pending photo count", statusError);
-      return null;
-    }
-  }
-
-  async function downloadConfirmedPhotoExport() {
-    try {
-      return await downloadPhotoExport();
-    } catch (err) {
-      if (!(err instanceof ApiError) || err.status !== 409) throw err;
-
-      const pendingCount = await refreshPendingPhotoCount();
-      if (!(await confirmPendingExport(pendingCount))) return null;
-      return downloadPhotoExport(true);
-    }
-  }
-
-  async function sharePhotoExport(file: File) {
-    try {
-      // Opens the native share sheet and waits until the user finishes or
-      // dismisses it, so the downloaded archive remains available throughout.
-      await Sharing.shareAsync(file.uri, {
-        mimeType: "application/zip",
-        UTI: "public.zip-archive",
-      });
-    } finally {
-      // The zip is named after the insured, not the export, so idempotent
-      // downloads only ever overwrite the same job's file — exporting several
-      // jobs would otherwise leave a cached zip per job, each potentially
-      // hundreds of MB. iOS copies the file during the share itself, so it is
-      // safe to drop once shareAsync settles.
-      if (file.exists) file.delete();
-    }
-  }
-
-  async function handleExportPhotos() {
-    setIsExportingPhotos(true);
-    try {
-      const file = await downloadConfirmedPhotoExport();
-      if (file) await sharePhotoExport(file);
-    } catch (err) {
-      logger.error("failed to export photos", err);
-      Alert.alert(
-        "Error",
-        err instanceof Error ? err.message : "Failed to export photos.",
-      );
-    } finally {
-      setIsExportingPhotos(false);
-    }
-  }
-
-  function handleDeleteJob() {
-    if (!job) return;
-    const name =
-      [job.insured_first_name, job.insured_last_name]
-        .filter(Boolean)
-        .join(" ") || "(No name)";
-    const rooms = job.rooms.length;
-    const stakes =
-      rooms === 0 && totalLineItems === 0
-        ? ""
-        : ` ${rooms} room${rooms === 1 ? "" : "s"} and ${totalLineItems} line item${totalLineItems === 1 ? "" : "s"} will be deleted.`;
-    Alert.alert(
-      "Delete Job",
-      `Permanently delete "${name}"?${stakes} This cannot be undone.`,
-      [
-        { text: "Cancel", style: "cancel" },
-        {
-          text: "Delete",
-          style: "destructive",
-          onPress: async () => {
-            try {
-              await deleteJob.mutateAsync();
-              router.back();
-            } catch {
-              // Global mutation error handler surfaces the failure; swallow
-              // here so we stay on the screen instead of navigating back.
-            }
-          },
-        },
-      ],
-    );
-  }
-
   const displayStatus = pendingStatus ?? job?.status ?? "active";
   const roomCount = job?.rooms.length ?? 0;
-  const hasPdf = !!job?.pdf_generated_at;
-  const exportingPhotoCount = exportStatus.data?.photo_count ?? 0;
+
+  // One export at a time: the rows go inert rather than queueing a second run.
+  const isExporting = busyArtifact !== null;
+
+  const photoTally = `${photoCount} photo${photoCount === 1 ? "" : "s"}`;
+  // Only surfaced when it changes whether the user starts the export now.
+  const photosSubtitle = isPhotoExportSlow
+    ? "Large export — may take a few minutes"
+    : undefined;
+
+  const insuranceLine = [
+    job?.insurance_company,
+    job?.claim_number && `Claim ${job.claim_number}`,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  const adjusterContact = [job?.adjuster_name, job?.adjuster_phone]
+    .filter(Boolean)
+    .join(" · ");
+
+  // Labelled because the values are not all self-describing on their own — a
+  // lone address or phone number reads as a mystery string without one.
+  const detailRows = [
+    { label: "Address", value: job?.property_address },
+    { label: "Phone", value: job?.insured_phone },
+    {
+      label: "Loss",
+      value: job?.date_of_loss ? formatDisplayDate(job.date_of_loss) : null,
+    },
+    { label: "Insurance", value: insuranceLine },
+    { label: "Adjuster", value: adjusterContact },
+  ].filter(
+    (row): row is { label: string; value: string } => !!row.value,
+  );
 
   return (
     <View className="flex-1 bg-background">
@@ -452,129 +314,50 @@ export default function JobDetailScreen() {
                 </View>
               </View>
 
-              {/* JOB DETAILS */}
-              <View className="px-4 pt-4">
-                <Text className="text-micro font-semibold text-hint uppercase tracking-widest mb-2">
-                  Job Details
-                </Text>
-                <ListCard>
-                  <FieldRow
-                    label="First Name"
-                    value={job.insured_first_name ?? ""}
-                    readOnly
-                  />
-                  <FieldRow
-                    label="Last Name"
-                    value={job.insured_last_name ?? ""}
-                    readOnly
-                  />
-                  <FieldRow
-                    label="Phone"
-                    value={job.insured_phone ?? ""}
-                    readOnly
-                  />
-                  <FieldRow
-                    label="Address"
-                    value={job.property_address ?? ""}
-                    readOnly
-                  />
-                  <FieldRow
-                    label="Date of Loss"
-                    value={formatDisplayDate(job.date_of_loss ?? "")}
-                    readOnly
-                    last
-                  />
-                </ListCard>
-              </View>
-
-              {/* INSURANCE */}
-              <View className="px-4 pt-4">
-                <Text className="text-micro font-semibold text-hint uppercase tracking-widest mb-2">
-                  Insurance
-                </Text>
-                <ListCard>
-                  <FieldRow
-                    label="Company"
-                    value={job.insurance_company ?? ""}
-                    readOnly
-                  />
-                  <FieldRow
-                    label="Claim #"
-                    value={job.claim_number ?? ""}
-                    readOnly
-                  />
-                  <FieldRow
-                    label="Adjuster"
-                    value={job.adjuster_name ?? ""}
-                    readOnly
-                  />
-                  <FieldRow
-                    label="Adj. Phone"
-                    value={job.adjuster_phone ?? ""}
-                    readOnly
-                    last
-                  />
-                </ListCard>
-              </View>
-
-              {/* EXPORT */}
-              <View className="px-4 pt-4">
-                <Text className="text-micro font-semibold text-hint uppercase tracking-widest mb-2">
-                  Export
-                </Text>
-                {hasPdf && (
-                  <Text className="text-footnote text-muted-foreground mb-3">
-                    Last generated{" "}
-                    {new Date(job.pdf_generated_at!).toLocaleString()}
+              {/* DETAILS — the facts checked on site, as plain lines. The full
+                  field set lives on the Edit screen rather than being mirrored
+                  read-only here. */}
+              {detailRows.length > 0 && (
+                <View className="px-4 pt-4">
+                  <Text className="text-micro font-semibold text-hint uppercase tracking-widest mb-2">
+                    Details
                   </Text>
-                )}
-                {exportingPhotoCount >= 10 && (
-                  <Text className="text-footnote text-muted-foreground mb-3">
-                    Exporting {exportingPhotoCount} photos — this may take a few
-                    minutes.
-                  </Text>
-                )}
-                <View className="flex-row flex-wrap gap-3">
-                  <Button
-                    variant={hasPdf ? "outline" : "default"}
-                    size="sm"
-                    loading={generatePdf.isPending}
-                    onPress={() => generatePdf.mutate()}
-                  >
-                    {hasPdf ? "Regenerate" : "Generate PDF"}
-                  </Button>
-                  {hasPdf && (
-                    <Button
-                      size="sm"
-                      loading={isSharingPdf}
-                      onPress={handleSharePdf}
-                    >
-                      View / Share PDF
-                    </Button>
-                  )}
-                  {exportingPhotoCount > 0 && (
-                    <Button
-                      size="sm"
-                      loading={isExportingPhotos}
-                      onPress={handleExportPhotos}
-                    >
-                      Export Photos
-                    </Button>
+                  {/* Deliberately uncarded: cards on this screen mean "tappable"
+                      (rooms, items, exports), and these are reference facts. */}
+                  {detailRows.map(({ label, value }) => (
+                    <View key={label} className="flex-row py-1">
+                      <Text className="text-body text-hint w-24">{label}</Text>
+                      <Text className="text-body text-foreground-secondary flex-1">
+                        {value}
+                      </Text>
+                    </View>
+                  ))}
+                </View>
+              )}
+
+              {/* EXPORTS */}
+              <View className="px-4 pt-4">
+                <Text className="text-micro font-semibold text-hint uppercase tracking-widest mb-2">
+                  Exports
+                </Text>
+                <View className="gap-3">
+                  <ExportActionCard
+                    title="Share Demo Sheet"
+                    variant="primary"
+                    isRunning={busyArtifact === "pdf"}
+                    isDisabled={isExporting}
+                    onPress={sharePdf}
+                  />
+                  {photoCount > 0 && (
+                    <ExportActionCard
+                      title={`Share ${photoTally}`}
+                      subtitle={photosSubtitle}
+                      isRunning={busyArtifact === "photos"}
+                      isDisabled={isExporting}
+                      onPress={sharePhotos}
+                    />
                   )}
                 </View>
-              </View>
-
-              {/* DELETE — detached from EXPORT by a divider so the
-                  destructive action reads as its own zone */}
-              <View className="h-px bg-border mt-12" />
-              <View className="px-4 pt-8">
-                <Button
-                  variant="destructive"
-                  loading={deleteJob.isPending}
-                  onPress={handleDeleteJob}
-                >
-                  Delete Job
-                </Button>
               </View>
             </Pressable>
           </ScrollView>
