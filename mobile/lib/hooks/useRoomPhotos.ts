@@ -13,6 +13,24 @@ import { reconcileRoomPhotos, sessionRoomPhotosReducer } from '../roomPhotos';
 
 export type { UploadAsset } from '../imageApi';
 
+// Produces the bytes to upload. Deliberately lazy: preparing a library pick
+// means decoding and re-encoding a full-resolution image, and running that
+// before the photo reaches state would hold the thumbnail off screen for the
+// whole transcode — the exact delay the optimistic tile exists to cover.
+type PrepareUploadAsset = () => Promise<UploadAsset>;
+
+type PendingUpload = {
+  // Shown in the tile immediately. Stays the source for the local preview even
+  // after the upload succeeds, so the already-painted image is never swapped
+  // for the transcoded copy and forced to decode again.
+  previewUri: string;
+  prepareUploadAsset: PrepareUploadAsset;
+  // Created once the asset resolves, then reused: a retry must not pay for a
+  // second transcode, and the attempt carries the presigned ID that makes
+  // retrying safe.
+  attempt?: ImageUploadAttempt;
+};
+
 export function useRoomPhotos(jobId: string, roomId: string) {
   const api = useApiClient();
   const queryClient = useQueryClient();
@@ -34,11 +52,27 @@ export function useRoomPhotos(jobId: string, roomId: string) {
       return next;
     });
   }, []);
-  // A ref keeps each retryable attempt and presigned image ID tied to its local
-  // photo without coupling parallel uploads to React renders.
-  const uploadAttemptsByLocalPhotoId = useRef(new Map<string, ImageUploadAttempt>());
+  // A ref keeps each photo's in-flight upload state tied to its local photo ID
+  // without coupling concurrent uploads to React renders.
+  const pendingUploadsByLocalPhotoId = useRef(new Map<string, PendingUpload>());
   const localPhotoIdsBeingUploaded = useRef(new Set<string>());
   const nextLocalPhotoId = useRef(0);
+  // Transcodes run one at a time. Each one decodes a full-resolution bitmap, so
+  // a multi-photo selection running them in parallel is a memory spike for no
+  // perceived gain — every thumbnail is already on screen by this point, and
+  // only the upload is still outstanding.
+  const transcodeQueue = useRef<Promise<unknown>>(Promise.resolve());
+
+  const queueTranscode = useCallback((prepareUploadAsset: PrepareUploadAsset) => {
+    // Chain onto both outcomes: one photo failing to transcode must not stall
+    // the rest of the selection behind a rejected promise.
+    const transcode = transcodeQueue.current.then(
+      () => prepareUploadAsset(),
+      () => prepareUploadAsset(),
+    );
+    transcodeQueue.current = transcode.catch(() => undefined);
+    return transcode;
+  }, []);
 
   const jobImageRecordsQuery = useQuery<ImageRecord[]>({
     queryKey: ['jobs', jobId, 'images'],
@@ -67,19 +101,25 @@ export function useRoomPhotos(jobId: string, roomId: string) {
   });
 
   const submitPhoto = useCallback(
-    async (localPhotoId: string, attempt: ImageUploadAttempt) => {
+    async (localPhotoId: string) => {
       if (localPhotoIdsBeingUploaded.current.has(localPhotoId)) return;
+      const pendingUpload = pendingUploadsByLocalPhotoId.current.get(localPhotoId);
+      if (!pendingUpload) return;
       localPhotoIdsBeingUploaded.current.add(localPhotoId);
       dispatchSessionRoomPhoto({ type: 'upload-started', localPhotoId });
       try {
-        const imageRecord = await submitImageUpload(api, jobId, roomId, attempt);
+        if (!pendingUpload.attempt) {
+          const uploadAsset = await queueTranscode(pendingUpload.prepareUploadAsset);
+          pendingUpload.attempt = { asset: uploadAsset };
+        }
+        const imageRecord = await submitImageUpload(api, jobId, roomId, pendingUpload.attempt);
         dispatchSessionRoomPhoto({
           type: 'upload-succeeded',
           localPhotoId,
-          localUri: attempt.asset.uri,
+          localUri: pendingUpload.previewUri,
           imageRecord,
         });
-        uploadAttemptsByLocalPhotoId.current.delete(localPhotoId);
+        pendingUploadsByLocalPhotoId.current.delete(localPhotoId);
         // The confirm response is the upload source of truth, so write it
         // straight into the cache. Re-fetching would re-presign every image
         // URL, and a changed URL makes expo-image reload thumbnails that are
@@ -96,25 +136,25 @@ export function useRoomPhotos(jobId: string, roomId: string) {
         localPhotoIdsBeingUploaded.current.delete(localPhotoId);
       }
     },
-    [api, jobId, queryClient, roomId],
+    [api, jobId, queryClient, queueTranscode, roomId],
   );
 
+  // Takes a preview URI rather than the finished upload asset so the tile can
+  // render on this tick. Everything expensive hangs off prepareUploadAsset,
+  // which runs after the photo is already visible.
   const addPhoto = useCallback(
-    (asset: UploadAsset) => {
+    (previewUri: string, prepareUploadAsset: PrepareUploadAsset) => {
       const localPhotoId = `local-${nextLocalPhotoId.current++}`;
-      const attempt = { asset };
-      uploadAttemptsByLocalPhotoId.current.set(localPhotoId, attempt);
-      dispatchSessionRoomPhoto({ type: 'photo-added', localPhotoId, localUri: asset.uri });
-      void submitPhoto(localPhotoId, attempt);
+      pendingUploadsByLocalPhotoId.current.set(localPhotoId, { previewUri, prepareUploadAsset });
+      dispatchSessionRoomPhoto({ type: 'photo-added', localPhotoId, localUri: previewUri });
+      void submitPhoto(localPhotoId);
     },
     [submitPhoto],
   );
 
   const retryPhotoUpload = useCallback(
     (localPhotoId: string) => {
-      const attempt = uploadAttemptsByLocalPhotoId.current.get(localPhotoId);
-      if (!attempt) return;
-      void submitPhoto(localPhotoId, attempt);
+      void submitPhoto(localPhotoId);
     },
     [submitPhoto],
   );
