@@ -43,9 +43,11 @@ export function Button({
       case 'default':     return 'bg-primary';
       case 'outline':     return 'border border-primary bg-background';
       case 'ghost':       return 'border-0';
+      // Ghost at rest, filled only while pressed — the friction that keeps a
+      // destructive action from reading as the screen's primary button.
       case 'destructive': return effectivePressed
-        ? 'bg-destructive-active'
-        : 'bg-destructive';
+        ? 'bg-destructive-active border border-destructive-active'
+        : 'bg-transparent border border-destructive-border';
       default:            return '';
     }
   };
@@ -55,7 +57,9 @@ export function Button({
       case 'default':     return 'text-primary-foreground font-semibold';
       case 'outline':     return 'text-primary font-semibold';
       case 'ghost':       return 'text-muted-foreground';
-      case 'destructive': return 'text-destructive-foreground font-semibold';
+      case 'destructive': return effectivePressed
+        ? 'text-destructive-foreground font-semibold'
+        : 'text-destructive font-semibold';
       default:            return '';
     }
   };
@@ -65,7 +69,9 @@ export function Button({
       case 'default':     return t.primaryForeground;
       case 'outline':     return t.primary;
       case 'ghost':       return t.mutedForeground;
-      case 'destructive': return t.destructiveForeground;
+      case 'destructive': return effectivePressed
+        ? t.destructiveForeground
+        : t.destructive;
     }
   };
 

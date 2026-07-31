@@ -1,13 +1,16 @@
-import { useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect } from 'react';
 import { useForm, useFormState } from 'react-hook-form';
-import { Alert, ActivityIndicator } from 'react-native';
+import { Alert, ActivityIndicator, View } from 'react-native';
 import { useQueryClient } from '@tanstack/react-query';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useApiClient } from '../../../../lib/api';
 import { logger } from '../../../../lib/logger';
 import { useJobDetail } from '../../../../lib/hooks/useJobDetail';
+import { useDeleteJob } from '../../../../lib/hooks/useDeleteJob';
+import { useJobLineItemSummary } from '../../../../lib/hooks/useJobLineItemSummary';
 import { JobFormScreen } from '../../../../components/JobFormScreen';
+import { Button } from '../../../../components/ui';
 import {
   emptyJobFormValues,
   jobFormSchema,
@@ -17,8 +20,11 @@ import {
 export default function EditJobScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { job, isLoading } = useJobDetail(id);
+  const { totalLineItems } = useJobLineItemSummary(id);
+  const deleteJob = useDeleteJob(id);
   const api = useApiClient();
   const queryClient = useQueryClient();
+  const router = useRouter();
 
   const {
     control,
@@ -75,6 +81,39 @@ export default function EditJobScreen() {
     }
   };
 
+  function handleDeleteJob() {
+    if (!job) return;
+    const name =
+      [job.insured_first_name, job.insured_last_name]
+        .filter(Boolean)
+        .join(' ') || '(No name)';
+    const rooms = job.rooms.length;
+    const stakes =
+      rooms === 0 && totalLineItems === 0
+        ? ''
+        : ` ${rooms} room${rooms === 1 ? '' : 's'} and ${totalLineItems} line item${totalLineItems === 1 ? '' : 's'} will be deleted.`;
+    Alert.alert(
+      'Delete Job',
+      `Permanently delete "${name}"?${stakes} This cannot be undone.`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Delete',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              await deleteJob.mutateAsync();
+              router.replace('/');
+            } catch {
+              // Global mutation error handler surfaces the failure; swallow
+              // here so we stay on the screen instead of navigating back.
+            }
+          },
+        },
+      ],
+    );
+  }
+
   if (isLoading) {
     return <ActivityIndicator size="large" className="flex-1" />;
   }
@@ -90,6 +129,17 @@ export default function EditJobScreen() {
       onSubmit={handleSubmit(onSubmit)}
       isSubmitting={isSubmitting}
       isSubmitDisabled={!isDirty}
+      footer={
+        <View className="mt-10">
+          <Button
+            variant="destructive"
+            loading={deleteJob.isPending}
+            onPress={handleDeleteJob}
+          >
+            Delete Job
+          </Button>
+        </View>
+      }
     />
   );
 }
