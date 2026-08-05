@@ -32,6 +32,9 @@ export function ExportActionCard({
 }: ExportActionCardProps) {
   const colors = useTheme();
   const isPrimary = variant === 'primary';
+  // Only the *other* card dims while an export runs: the one doing the work
+  // stays at full strength so its spinner reads as busy, not unavailable.
+  const isDimmed = isDisabled && !isRunning;
 
   return (
     <TouchableOpacity
@@ -42,7 +45,7 @@ export function ExportActionCard({
       onPress={onPress}
       className={`flex-row items-center rounded-xl px-4 py-3.5 ${
         isPrimary ? 'bg-primary' : 'border border-primary bg-background'
-      } ${isDisabled ? 'opacity-40' : ''}`}
+      } ${isDimmed ? 'opacity-40' : ''}`}
       // Matches the primary Button's amber glow so the two read as the same
       // level of emphasis.
       style={
