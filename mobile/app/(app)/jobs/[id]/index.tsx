@@ -29,8 +29,9 @@ import {
   findCatalogItem,
   unitForValue,
 } from "../../../../lib/catalogItems";
+import { useDemoSheetExport } from "../../../../lib/hooks/useDemoSheetExport";
 import { useJobDetail } from "../../../../lib/hooks/useJobDetail";
-import { useJobExport } from "../../../../lib/hooks/useJobExport";
+import { usePhotoExport } from "../../../../lib/hooks/usePhotoExport";
 import { useJobLineItemSummary } from "../../../../lib/hooks/useJobLineItemSummary";
 import {
   useRoomView,
@@ -62,13 +63,8 @@ export default function JobDetailScreen() {
     removeItem: removeJobItem,
   } = useRoomView(id, "job");
   const updateJob = useUpdateJob(id);
-  const {
-    sharePdf,
-    sharePhotos,
-    busyArtifact,
-    photoCount,
-    isPhotoExportSlow,
-  } = useJobExport(id);
+  const demoSheetExport = useDemoSheetExport(id);
+  const photoExport = usePhotoExport(id);
 
   const [statusOpen, setStatusOpen] = useState(false);
   const [jobItemsSheetVisible, setJobItemsSheetVisible] = useState(false);
@@ -85,12 +81,13 @@ export default function JobDetailScreen() {
   const displayStatus = pendingStatus ?? job?.status ?? "active";
   const roomCount = job?.rooms.length ?? 0;
 
-  // One export at a time: the rows go inert rather than queueing a second run.
-  const isExporting = busyArtifact !== null;
+  // The two exports are independent, but iOS cannot present a second share
+  // sheet over the first, so the cards go inert while either is running.
+  const isExporting = demoSheetExport.isSharing || photoExport.isSharing;
 
-  const photoTally = `${photoCount} photo${photoCount === 1 ? "" : "s"}`;
+  const photoTally = `${photoExport.photoCount} photo${photoExport.photoCount === 1 ? "" : "s"}`;
   // Only surfaced when it changes whether the user starts the export now.
-  const photosSubtitle = isPhotoExportSlow
+  const photosSubtitle = photoExport.isSlowExport
     ? "Large export — may take a few minutes"
     : undefined;
 
@@ -344,17 +341,17 @@ export default function JobDetailScreen() {
                   <ExportActionCard
                     title="Share Demo Sheet"
                     variant="primary"
-                    isRunning={busyArtifact === "pdf"}
+                    isRunning={demoSheetExport.isSharing}
                     isDisabled={isExporting}
-                    onPress={sharePdf}
+                    onPress={demoSheetExport.share}
                   />
-                  {photoCount > 0 && (
+                  {photoExport.photoCount > 0 && (
                     <ExportActionCard
                       title={`Share ${photoTally}`}
                       subtitle={photosSubtitle}
-                      isRunning={busyArtifact === "photos"}
+                      isRunning={photoExport.isSharing}
                       isDisabled={isExporting}
-                      onPress={sharePhotos}
+                      onPress={photoExport.share}
                     />
                   )}
                 </View>
