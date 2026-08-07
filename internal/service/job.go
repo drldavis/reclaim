@@ -74,7 +74,7 @@ func (s *JobService) ListJobs(ctx context.Context, tenantID, search string, limi
 		TenantID:       tid,
 		Limit:          limit,
 		Offset:         offset,
-		SearchPatterns: searchPatterns(search),
+		SearchPatterns: buildSearchPatterns(search),
 	})
 	if err != nil {
 		return nil, fmt.Errorf("list jobs for tenant %s: %w", tenantID, err)
@@ -85,10 +85,10 @@ func (s *JobService) ListJobs(ctx context.Context, tenantID, search string, limi
 	return jobs, nil
 }
 
-// searchPatterns converts a raw user-typed search term into LIKE patterns, one
-// per whitespace-separated token. It returns nil for a blank term, which the
+// buildSearchPatterns converts a raw user-typed search term into LIKE patterns,
+// one per whitespace-separated token. It returns nil for a blank term, which the
 // query treats as "no filter".
-func searchPatterns(raw string) []string {
+func buildSearchPatterns(raw string) []string {
 	trimmed := strings.TrimSpace(raw)
 	if trimmed == "" {
 		return nil
