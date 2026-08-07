@@ -170,10 +170,10 @@ the pattern array the store expects, with LIKE metacharacters neutralized.
 3. Add an unexported helper that converts a raw term to patterns:
 
    ```go
-   // searchPatterns converts a raw user-typed search term into LIKE patterns, one
+   // buildSearchPatterns converts a raw user-typed search term into LIKE patterns, one
    // per whitespace-separated token. Returns nil for a blank term, which the query
    // treats as "no filter".
-   func searchPatterns(raw string) []string {
+   func buildSearchPatterns(raw string) []string {
        trimmed := strings.TrimSpace(raw)
        if trimmed == "" {
            return nil
@@ -196,7 +196,7 @@ the pattern array the store expects, with LIKE metacharacters neutralized.
    }
    ```
 
-4. Pass `SearchPatterns: searchPatterns(search)` into `store.ListJobsByTenantParams`.
+4. Pass `SearchPatterns: buildSearchPatterns(search)` into `store.ListJobsByTenantParams`.
 
 **Invariants and failure behavior.**
 
@@ -259,7 +259,7 @@ database.
    interface, with `panic("unexpected …")` bodies for every method except
    `ListJobsByTenant`.
 2. Drive each case through `svc.ListJobs(...)` and assert on the captured
-   `SearchPatterns`. Do not call `searchPatterns` directly — the observable contract
+   `SearchPatterns`. Do not call `buildSearchPatterns` directly — the observable contract
    is what reaches the store.
 
 **Tests.** See [T1–T8](#service-unit-tests).
