@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { Alert } from 'react-native';
 import { ApiError, useApiClient } from '../api';
 import { logger } from '../logger';
-import { deviceTimeZone } from '../photoDates';
+import { deviceTimeZone } from '../dates';
 import { useJobExportStatus } from './useJobExportStatus';
 
 // Below this count the archive builds fast enough that warning about the wait

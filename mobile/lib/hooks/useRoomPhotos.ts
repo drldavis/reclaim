@@ -9,7 +9,7 @@ import {
   type ImageUploadAttempt,
   type UploadAsset,
 } from '../imageApi';
-import { deviceTimeZone } from '../photoDates';
+import { deviceTimeZone } from '../dates';
 import {
   flattenPhotoGroups,
   groupRoomPhotosByDate,

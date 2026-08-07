@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, TouchableOpacity, View } from 'react-native';
 import { Stack, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
+import { formatShortDate } from '../../lib/dates';
 import { useJobsList } from '../../lib/hooks/useJobsList';
 import { useTheme } from '../../lib/theme-context';
 import { Text, FAB, EmptyState, Input, ListCard, StatusPill } from '../../components/ui';
@@ -29,18 +30,9 @@ function insuredDisplayName(job: Job): string {
   return parts.length > 0 ? parts.join(' ') : '(No name)';
 }
 
-function formatLossDate(dateStr: string): string {
-  const [year, month, day] = dateStr.split('-').map(Number);
-  return new Date(year, month - 1, day).toLocaleDateString('en-US', {
-    month: 'short',
-    day: 'numeric',
-    year: 'numeric',
-  });
-}
-
 function metaLine(job: Job): string | null {
   const parts: string[] = [];
-  if (job.date_of_loss) parts.push(`Loss: ${formatLossDate(job.date_of_loss)}`);
+  if (job.date_of_loss) parts.push(`Loss: ${formatShortDate(job.date_of_loss)}`);
   const count = job.rooms?.length ?? 0;
   if (count > 0) parts.push(`${count} ${count === 1 ? 'room' : 'rooms'}`);
   return parts.length > 0 ? parts.join(' · ') : null;
