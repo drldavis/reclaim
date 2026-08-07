@@ -9,7 +9,7 @@ import {
   type ImageUploadAttempt,
   type UploadAsset,
 } from '../imageApi';
-import { deviceTimeZone } from '../dates';
+import { resolveDeviceTimeZone } from '../dates';
 import {
   flattenPhotoGroups,
   groupRoomPhotosByDate,
@@ -170,7 +170,7 @@ export function useRoomPhotos(jobId: string, roomId: string) {
     (imageRecord) => imageRecord.roomId === roomId,
   );
   const roomPhotos = reconcileRoomPhotos(roomImageRecords, sessionRoomPhotos, deletedImageRecordIds);
-  const photoGroups = groupRoomPhotosByDate(roomPhotos, new Date(), deviceTimeZone());
+  const photoGroups = groupRoomPhotosByDate(roomPhotos, new Date(), resolveDeviceTimeZone());
   const groupedRoomPhotos = flattenPhotoGroups(photoGroups);
   const viewerImageRecords = selectViewerImageRecords(groupedRoomPhotos);
 
