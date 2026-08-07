@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { Alert } from 'react-native';
 import { ApiError, useApiClient } from '../api';
 import { logger } from '../logger';
-import { deviceTimeZone } from '../dates';
+import { resolveDeviceTimeZone } from '../dates';
 import { useJobExportStatus } from './useJobExportStatus';
 
 // Below this count the archive builds fast enough that warning about the wait
@@ -46,7 +46,7 @@ export function usePhotoExport(jobId: string) {
   }
 
   function download(acknowledgePending = false) {
-    const params = new URLSearchParams({ tz: deviceTimeZone() });
+    const params = new URLSearchParams({ tz: resolveDeviceTimeZone() });
     if (acknowledgePending) params.set('acknowledge_pending', 'true');
     return api.downloadFile(
       `/jobs/${jobId}/images.zip?${params.toString()}`,

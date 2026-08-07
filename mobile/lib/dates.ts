@@ -3,7 +3,7 @@
 // timestamps like `2026-08-06T18:30:00Z` (a photo's upload time). Both are
 // handled here so a screen never has to decide how to turn one into a label.
 
-export function deviceTimeZone(): string {
+export function resolveDeviceTimeZone(): string {
   return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
 }
 
