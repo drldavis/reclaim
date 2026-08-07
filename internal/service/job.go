@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"strings"
 
 	"github.com/drldavis/reclaim/internal/store"
 	"github.com/google/uuid"
@@ -35,6 +36,11 @@ type JobService struct {
 	objects JobImageObjectStore
 }
 
+const (
+	maxSearchLength = 100
+	maxSearchTokens = 10
+)
+
 func NewJobService(q jobStore, objects JobImageObjectStore) *JobService {
 	return &JobService{q: q, objects: objects}
 }
@@ -59,15 +65,16 @@ type AppendRoomParams struct {
 	Name string
 }
 
-func (s *JobService) ListJobs(ctx context.Context, tenantID string, limit, offset int32) ([]*store.Job, error) {
+func (s *JobService) ListJobs(ctx context.Context, tenantID, search string, limit, offset int32) ([]*store.Job, error) {
 	tid, err := parseUUID(tenantID)
 	if err != nil {
 		return nil, fmt.Errorf("%w: invalid tenantID", ErrNotFound)
 	}
 	jobs, err := s.q.ListJobsByTenant(ctx, &store.ListJobsByTenantParams{
-		TenantID: tid,
-		Limit:    limit,
-		Offset:   offset,
+		TenantID:       tid,
+		Limit:          limit,
+		Offset:         offset,
+		SearchPatterns: searchPatterns(search),
 	})
 	if err != nil {
 		return nil, fmt.Errorf("list jobs for tenant %s: %w", tenantID, err)
@@ -76,6 +83,31 @@ func (s *JobService) ListJobs(ctx context.Context, tenantID string, limit, offse
 		jobs = []*store.Job{}
 	}
 	return jobs, nil
+}
+
+// searchPatterns converts a raw user-typed search term into LIKE patterns, one
+// per whitespace-separated token. It returns nil for a blank term, which the
+// query treats as "no filter".
+func searchPatterns(raw string) []string {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return nil
+	}
+	if runes := []rune(trimmed); len(runes) > maxSearchLength {
+		trimmed = string(runes[:maxSearchLength])
+	}
+	tokens := strings.Fields(trimmed)
+	if len(tokens) > maxSearchTokens {
+		tokens = tokens[:maxSearchTokens]
+	}
+	patterns := make([]string, 0, len(tokens))
+	for _, token := range tokens {
+		escaped := strings.ReplaceAll(token, `\`, `\\`)
+		escaped = strings.ReplaceAll(escaped, "%", `\%`)
+		escaped = strings.ReplaceAll(escaped, "_", `\_`)
+		patterns = append(patterns, "%"+escaped+"%")
+	}
+	return patterns
 }
 
 func (s *JobService) CreateJob(ctx context.Context, tenantID, userID string, p JobParams) (*store.Job, error) {

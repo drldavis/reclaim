@@ -194,19 +194,34 @@ func (q *Queries) InsertJob(ctx context.Context, arg *InsertJobParams) (*Job, er
 const listJobsByTenant = `-- name: ListJobsByTenant :many
 SELECT id, tenant_id, created_by, status, insured_phone, insured_email, property_address, date_of_loss, date_started, insurance_company, policy_number, claim_number, adjuster_name, adjuster_phone, rooms, created_at, updated_at, insured_first_name, insured_last_name, pdf_object_key, pdf_generated_at FROM jobs
 WHERE tenant_id = $1
+  AND (
+    $4::text[] IS NULL
+    OR concat_ws(' ',
+         insured_first_name,
+         insured_last_name,
+         property_address,
+         claim_number
+       ) ILIKE ALL($4::text[])
+  )
 ORDER BY created_at DESC
 LIMIT $2
 OFFSET $3
 `
 
 type ListJobsByTenantParams struct {
-	TenantID pgtype.UUID `json:"tenant_id"`
-	Limit    int32       `json:"limit"`
-	Offset   int32       `json:"offset"`
+	TenantID       pgtype.UUID `json:"tenant_id"`
+	Limit          int32       `json:"limit"`
+	Offset         int32       `json:"offset"`
+	SearchPatterns []string    `json:"search_patterns"`
 }
 
 func (q *Queries) ListJobsByTenant(ctx context.Context, arg *ListJobsByTenantParams) ([]*Job, error) {
-	rows, err := q.db.Query(ctx, listJobsByTenant, arg.TenantID, arg.Limit, arg.Offset)
+	rows, err := q.db.Query(ctx, listJobsByTenant,
+		arg.TenantID,
+		arg.Limit,
+		arg.Offset,
+		arg.SearchPatterns,
+	)
 	if err != nil {
 		return nil, err
 	}

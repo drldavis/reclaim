@@ -16,9 +16,10 @@ export function useDeleteJob(id: string) {
       // no longer exists, retried twice. Leaving the entries to age out via
       // gcTime is what actually keeps them from being requested again.
       //
-      // Exact for the same reason: a prefix match would sweep in ['jobs', id]
-      // and its children and refetch them on those same mounted screens.
-      void queryClient.invalidateQueries({ queryKey: ['jobs'], exact: true });
+      // The list prefix sweeps every cached search variant. It does not match
+      // ['jobs', id] or that job's children, so mounted detail screens remain
+      // untouched and do not refetch the deleted row.
+      void queryClient.invalidateQueries({ queryKey: ['jobs', 'list'] });
     },
   });
 }

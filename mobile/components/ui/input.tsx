@@ -1,5 +1,6 @@
-import { useState, forwardRef } from "react";
+import { useState, forwardRef, type ReactNode } from "react";
 import { TextInput, TextInputProps, View } from "react-native";
+import { cn } from "../../lib/cn";
 import { useTheme } from "../../lib/theme-context";
 import { Text } from "./text";
 
@@ -8,6 +9,7 @@ type InputProps = TextInputProps & {
   error?: string;
   disabled?: boolean;
   required?: boolean;
+  trailingAccessory?: ReactNode;
 };
 
 export const Input = forwardRef<TextInput, InputProps>(function Input(
@@ -21,6 +23,7 @@ export const Input = forwardRef<TextInput, InputProps>(function Input(
     style,
     onFocus,
     onBlur,
+    trailingAccessory,
     ...props
   }: InputProps,
   ref,
@@ -29,6 +32,31 @@ export const Input = forwardRef<TextInput, InputProps>(function Input(
   const [focused, setFocused] = useState(false);
 
   const isEditable = !disabled && editable !== false;
+  const input = (
+    <TextInput
+      className={cn(
+        "border rounded-xl px-3 py-3 text-body text-foreground bg-muted",
+        error ? "border-destructive" : focused ? "border-primary" : "border-border",
+        disabled && "cursor-not-allowed",
+        trailingAccessory && "pr-14",
+        className,
+      )}
+      style={style}
+      placeholderTextColor={t.foregroundHint}
+      onFocus={(e) => {
+        setFocused(true);
+        onFocus?.(e);
+      }}
+      onBlur={(e) => {
+        setFocused(false);
+        onBlur?.(e);
+      }}
+      editable={isEditable}
+      ref={ref}
+      {...props}
+      accessibilityLabel={props.accessibilityLabel ?? label}
+    />
+  );
 
   return (
     <View className={`gap-1 ${disabled ? "opacity-40" : ""}`}>
@@ -38,29 +66,23 @@ export const Input = forwardRef<TextInput, InputProps>(function Input(
           {required && <Text className="text-destructive"> *</Text>}
         </Text>
       ) : null}
-      <TextInput
-        className={`border rounded-xl px-3 py-3 text-body text-foreground bg-muted ${
-          error
-            ? "border-destructive"
-            : focused
-              ? "border-primary"
-              : "border-border"
-        } ${disabled ? "cursor-not-allowed" : ""} ${className ?? ""}`}
-        style={style}
-        placeholderTextColor={t.foregroundHint}
-        onFocus={(e) => {
-          setFocused(true);
-          onFocus?.(e);
-        }}
-        onBlur={(e) => {
-          setFocused(false);
-          onBlur?.(e);
-        }}
-        editable={isEditable}
-        ref={ref}
-        {...props}
-        accessibilityLabel={props.accessibilityLabel ?? label}
-      />
+      {/*
+        The wrapper renders unconditionally even with no accessory. Swapping
+        between <View><TextInput/></View> and a bare <TextInput/> changes the
+        element type at this position, and React reconciles unkeyed children by
+        index and type — so the flip destroys and recreates the native input,
+        dropping focus and the keyboard the moment an accessory appears. The
+        search field's clear button appears on the first keystroke, which made
+        that a one-character-then-blur bug.
+      */}
+      <View className="relative">
+        {input}
+        {trailingAccessory ? (
+          <View className="absolute right-0 top-0 bottom-0 justify-center">
+            {trailingAccessory}
+          </View>
+        ) : null}
+      </View>
       {error ? (
         <Text className="text-caption text-destructive">{error}</Text>
       ) : null}

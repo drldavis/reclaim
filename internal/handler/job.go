@@ -22,6 +22,7 @@ func NewJobHandler(svc *service.JobService) *JobHandler {
 
 func (h *JobHandler) List(c echo.Context) error {
 	tenantID, _ := middleware.TenantIDFromCtx(c)
+	search := c.QueryParam("search")
 
 	limit := int32(20)
 	offset := int32(0)
@@ -39,7 +40,7 @@ func (h *JobHandler) List(c echo.Context) error {
 		}
 	}
 
-	jobs, err := h.svc.ListJobs(c.Request().Context(), tenantID, limit, offset)
+	jobs, err := h.svc.ListJobs(c.Request().Context(), tenantID, search, limit, offset)
 	if err != nil {
 		return mapServiceError(c, err)
 	}
