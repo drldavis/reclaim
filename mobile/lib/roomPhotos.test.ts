@@ -47,7 +47,7 @@ describe('groupRoomPhotosByDate', () => {
       TIME_ZONE,
     );
 
-    expect(groups.map((group) => group.dateKey)).toEqual([
+    expect(groups.map((group) => group.calendarDay)).toEqual([
       '2026-08-06',
       '2026-08-05',
       '2026-08-04',
@@ -96,7 +96,7 @@ describe('groupRoomPhotosByDate', () => {
     );
 
     expect(groups).toHaveLength(1);
-    expect(groups[0]).toMatchObject({ dateKey: '2026-08-06', label: 'Aug 6, 2026' });
+    expect(groups[0]).toMatchObject({ calendarDay: '2026-08-06', label: 'Aug 6, 2026' });
   });
 
   it('places an uploading photo in today after ready photos', () => {
@@ -106,7 +106,7 @@ describe('groupRoomPhotosByDate', () => {
       TIME_ZONE,
     );
 
-    expect(groups[0].dateKey).toBe('2026-08-06');
+    expect(groups[0].calendarDay).toBe('2026-08-06');
     expect(groups[0].photos.map((photo) => photo.key)).toEqual(['ready', 'uploading']);
   });
 
@@ -117,7 +117,7 @@ describe('groupRoomPhotosByDate', () => {
       TIME_ZONE,
     );
 
-    expect(groups[0].dateKey).toBe('2026-08-06');
+    expect(groups[0].calendarDay).toBe('2026-08-06');
     expect(groups[0].photos.map((photo) => photo.key)).toEqual(['ready', 'failed']);
   });
 

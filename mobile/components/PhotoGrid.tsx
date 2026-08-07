@@ -107,7 +107,7 @@ export function PhotoGrid({
       </View>
 
       {groups.map((group) => (
-        <View key={group.dateKey} className="mt-4">
+        <View key={group.calendarDay} className="mt-4">
           <Text className="text-caption font-medium text-muted-foreground mb-1">
             {group.label}
           </Text>

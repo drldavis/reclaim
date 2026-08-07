@@ -1,5 +1,5 @@
 import type { ImageRecord } from './imageApi';
-import { formatShortDate, localDateKey } from './dates';
+import { formatShortDate, resolveCalendarDay } from './dates';
 
 type UploadRoomPhoto = {
   key: string;
@@ -19,7 +19,7 @@ type ReadyRoomPhoto = {
 export type RoomPhoto = UploadRoomPhoto | ReadyRoomPhoto;
 
 export type RoomPhotoDateGroup = {
-  dateKey: string;
+  calendarDay: string;
   label: string;
   photos: RoomPhoto[];
 };
@@ -29,25 +29,25 @@ export function groupRoomPhotosByDate(
   now: Date,
   timeZone: string,
 ): RoomPhotoDateGroup[] {
-  const todayDateKey = localDateKey(now, timeZone);
-  const photosByDateKey = new Map<string, RoomPhoto[]>();
+  const todayCalendarDay = resolveCalendarDay(now, timeZone);
+  const photosByCalendarDay = new Map<string, RoomPhoto[]>();
 
   for (const roomPhoto of roomPhotos) {
-    const dateKey =
+    const calendarDay =
       roomPhoto.status === 'ready'
-        ? localDateKey(new Date(roomPhoto.imageRecord.createdAt), timeZone)
-        : todayDateKey;
-    const photos = photosByDateKey.get(dateKey) ?? [];
+        ? resolveCalendarDay(new Date(roomPhoto.imageRecord.createdAt), timeZone)
+        : todayCalendarDay;
+    const photos = photosByCalendarDay.get(calendarDay) ?? [];
     photos.push(roomPhoto);
-    photosByDateKey.set(dateKey, photos);
+    photosByCalendarDay.set(calendarDay, photos);
   }
 
-  return [...photosByDateKey.entries()]
-    // Plain comparison, not localeCompare: the keys are fixed-width ISO dates,
-    // so byte order is date order, and localeCompare would be an ICU call per
-    // comparison for no gain.
-    .sort(([leftDateKey], [rightDateKey]) => (leftDateKey < rightDateKey ? 1 : -1))
-    .map(([dateKey, photos]) => {
+  return [...photosByCalendarDay.entries()]
+    // Plain comparison, not localeCompare: calendar days are fixed-width ISO
+    // dates, so byte order is date order, and localeCompare would be an ICU
+    // call per comparison for no gain.
+    .sort(([leftDay], [rightDay]) => (leftDay < rightDay ? 1 : -1))
+    .map(([calendarDay, photos]) => {
       const readyPhotos = photos
         .filter((photo): photo is ReadyRoomPhoto => photo.status === 'ready')
         .sort(
@@ -58,8 +58,8 @@ export function groupRoomPhotosByDate(
       const pendingPhotos = photos.filter((photo) => photo.status !== 'ready');
 
       return {
-        dateKey,
-        label: formatShortDate(dateKey),
+        calendarDay,
+        label: formatShortDate(calendarDay),
         photos: [...readyPhotos, ...pendingPhotos],
       };
     });
