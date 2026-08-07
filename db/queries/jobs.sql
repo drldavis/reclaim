@@ -19,6 +19,15 @@ WHERE id = $1
 -- name: ListJobsByTenant :many
 SELECT * FROM jobs
 WHERE tenant_id = $1
+  AND (
+    sqlc.narg('search_patterns')::text[] IS NULL
+    OR concat_ws(' ',
+         insured_first_name,
+         insured_last_name,
+         property_address,
+         claim_number
+       ) ILIKE ALL(sqlc.narg('search_patterns')::text[])
+  )
 ORDER BY created_at DESC
 LIMIT $2
 OFFSET $3;

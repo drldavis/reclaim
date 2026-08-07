@@ -1,4 +1,9 @@
-import { useInfiniteQuery, type InfiniteData, type QueryKey } from '@tanstack/react-query';
+import {
+  keepPreviousData,
+  useInfiniteQuery,
+  type InfiniteData,
+  type QueryKey,
+} from '@tanstack/react-query';
 import { useApiClient } from '../api';
 
 const PAGE_SIZE = 20;
@@ -13,21 +18,27 @@ type Job = {
   rooms: Array<{ id: string; name: string }>;
 };
 
-export function useJobsList() {
+export function useJobsList(search: string = '') {
   const api = useApiClient();
 
   const query = useInfiniteQuery<Job[], Error, InfiniteData<Job[]>, QueryKey, number>({
-    queryKey: ['jobs'],
+    queryKey: ['jobs', 'list', { search }],
     queryFn: ({ pageParam }) =>
-      api.get<Job[]>(`/jobs?limit=${PAGE_SIZE}&offset=${pageParam}`),
+      api.get<Job[]>(
+        `/jobs?limit=${PAGE_SIZE}&offset=${pageParam}` +
+          (search ? `&search=${encodeURIComponent(search)}` : ''),
+      ),
     getNextPageParam: (lastPage, allPages) => {
       if (lastPage.length < PAGE_SIZE) return undefined;
       return allPages.flatMap((p) => p).length;
     },
     initialPageParam: 0,
+    placeholderData: keepPreviousData,
   });
 
-  const jobs = query.data?.pages.flatMap((p) => p) ?? [];
+  const jobs = Array.from(
+    new Map((query.data?.pages ?? []).flat().map((job) => [job.id, job])).values(),
+  );
 
   return {
     jobs,
