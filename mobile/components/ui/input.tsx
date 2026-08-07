@@ -38,7 +38,7 @@ export const Input = forwardRef<TextInput, InputProps>(function Input(
         "border rounded-xl px-3 py-3 text-body text-foreground bg-muted",
         error ? "border-destructive" : focused ? "border-primary" : "border-border",
         disabled && "cursor-not-allowed",
-        trailingAccessory && "pr-14",
+        trailingAccessory ? "pr-14" : null,
         className,
       )}
       style={style}
