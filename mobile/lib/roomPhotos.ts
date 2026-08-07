@@ -1,4 +1,5 @@
 import type { ImageRecord } from './imageApi';
+import { formatDateHeader, localDateKey } from './photoDates';
 
 type UploadRoomPhoto = {
   key: string;
@@ -16,6 +17,57 @@ type ReadyRoomPhoto = {
 };
 
 export type RoomPhoto = UploadRoomPhoto | ReadyRoomPhoto;
+
+export type RoomPhotoDateGroup = {
+  dateKey: string;
+  label: string;
+  photos: RoomPhoto[];
+};
+
+export function groupRoomPhotosByDate(
+  roomPhotos: RoomPhoto[],
+  now: Date,
+  timeZone: string,
+): RoomPhotoDateGroup[] {
+  const todayDateKey = localDateKey(now, timeZone);
+  const photosByDateKey = new Map<string, RoomPhoto[]>();
+
+  for (const roomPhoto of roomPhotos) {
+    const dateKey =
+      roomPhoto.status === 'ready'
+        ? localDateKey(new Date(roomPhoto.imageRecord.createdAt), timeZone)
+        : todayDateKey;
+    const photos = photosByDateKey.get(dateKey) ?? [];
+    photos.push(roomPhoto);
+    photosByDateKey.set(dateKey, photos);
+  }
+
+  return [...photosByDateKey.entries()]
+    // Plain comparison, not localeCompare: the keys are fixed-width ISO dates,
+    // so byte order is date order, and localeCompare would be an ICU call per
+    // comparison for no gain.
+    .sort(([leftDateKey], [rightDateKey]) => (leftDateKey < rightDateKey ? 1 : -1))
+    .map(([dateKey, photos]) => {
+      const readyPhotos = photos
+        .filter((photo): photo is ReadyRoomPhoto => photo.status === 'ready')
+        .sort(
+          (left, right) =>
+            new Date(left.imageRecord.createdAt).getTime() -
+            new Date(right.imageRecord.createdAt).getTime(),
+        );
+      const pendingPhotos = photos.filter((photo) => photo.status !== 'ready');
+
+      return {
+        dateKey,
+        label: formatDateHeader(dateKey),
+        photos: [...readyPhotos, ...pendingPhotos],
+      };
+    });
+}
+
+export function flattenPhotoGroups(groups: RoomPhotoDateGroup[]): RoomPhoto[] {
+  return groups.flatMap((group) => group.photos);
+}
 
 export function selectViewerImageRecords(roomPhotos: RoomPhoto[]): ImageRecord[] {
   return roomPhotos.flatMap((roomPhoto) =>

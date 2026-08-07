@@ -13,7 +13,7 @@ import {
   useRoomPhotos,
   type UploadAsset,
 } from "../../../../../lib/hooks/useRoomPhotos";
-import { selectViewerImageRecords } from "../../../../../lib/roomPhotos";
+import type { ImageRecord } from "../../../../../lib/imageApi";
 import { useTheme } from "../../../../../lib/theme-context";
 import {
   ROOM_ITEMS,
@@ -76,19 +76,30 @@ export default function RoomViewScreen() {
     deleteRoom,
   } = useRoomView(jobId ?? "", roomId ?? "");
 
-  const { roomPhotos, addPhoto, retryPhotoUpload, deletePhoto } = useRoomPhotos(
-    jobId ?? "",
-    roomId ?? "",
-  );
-  const viewerImageRecords = selectViewerImageRecords(roomPhotos);
+  const {
+    photoGroups,
+    viewerImageRecords,
+    photoCount,
+    addPhoto,
+    retryPhotoUpload,
+    deletePhoto,
+  } = useRoomPhotos(jobId ?? "", roomId ?? "");
 
   const [sheetVisible, setSheetVisible] = useState(false);
   const [sheetItem, setSheetItem] = useState<RoomViewItem | null>(null);
-  const [viewerIndex, setViewerIndex] = useState<number | null>(null);
+  // The open viewer pages through a snapshot of the records taken when it was
+  // opened, not the live list. The pager addresses photos by position and never
+  // re-checks, while the live list is newest-day-first — so an upload confirming
+  // in the background inserts ahead of older days and would silently change the
+  // photo on screen. Deletes still shrink the snapshot, which is what the pager
+  // already handles (see PhotoViewer).
+  const [openViewer, setOpenViewer] = useState<{
+    records: ImageRecord[];
+    index: number;
+  } | null>(null);
   const [cameraVisible, setCameraVisible] = useState(false);
 
   function handleDeleteRoom() {
-    const photoCount = roomPhotos.length;
     Alert.alert(
       "Delete Room",
       `Permanently delete "${roomName}"? ${items.length} line item${items.length === 1 ? "" : "s"} and ${photoCount} photo${photoCount === 1 ? "" : "s"} will be deleted. This cannot be undone.`,
@@ -149,18 +160,33 @@ export default function RoomViewScreen() {
     const selectedViewerIndex = viewerImageRecords.findIndex(
       (imageRecord) => imageRecord.id === imageRecordId,
     );
-    if (selectedViewerIndex !== -1) setViewerIndex(selectedViewerIndex);
+    if (selectedViewerIndex !== -1) {
+      setOpenViewer({ records: viewerImageRecords, index: selectedViewerIndex });
+    }
   }
 
-  // Close the viewer only when the last photo is gone; otherwise leave it open
-  // and let PhotoViewer re-seat itself on the remaining photos.
+  // Drop the photo from the snapshot immediately, before the request settles:
+  // the delete round-trip includes a synchronous object-storage delete, and
+  // waiting on it is exactly what felt slow (see useRoomPhotos). Emptying the
+  // snapshot closes the viewer in the same commit, so it never renders an empty
+  // pager. Computed functionally so two quick deletes can't both act on the same
+  // pre-render snapshot and leave the viewer open over zero photos.
   async function handleDeletePhoto(imageId: string) {
-    const wasLast = viewerImageRecords.length <= 1;
+    const snapshotBeforeDelete = openViewer;
+    setOpenViewer((current) => {
+      if (!current) return null;
+      const remaining = current.records.filter(
+        (imageRecord) => imageRecord.id !== imageId,
+      );
+      return remaining.length === 0 ? null : { ...current, records: remaining };
+    });
     try {
       await deletePhoto(imageId);
-      if (wasLast) setViewerIndex(null);
     } catch {
-      // Failures are surfaced by the global mutation error handler.
+      // The grid restores the photo through the mutation's onError; put the
+      // viewer back too so the two never disagree. The alert itself comes from
+      // the global mutation error handler.
+      setOpenViewer(snapshotBeforeDelete);
     }
   }
 
@@ -257,7 +283,7 @@ export default function RoomViewScreen() {
             Photos
           </Text>
           <PhotoGrid
-            photos={roomPhotos}
+            groups={photoGroups}
             onAdd={handleAddPhoto}
             onOpenPhoto={handleOpenPhoto}
             onRetryUpload={retryPhotoUpload}
@@ -302,10 +328,10 @@ export default function RoomViewScreen() {
       />
 
       <PhotoViewer
-        images={viewerImageRecords}
-        initialIndex={viewerIndex ?? 0}
-        visible={viewerIndex !== null}
-        onClose={() => setViewerIndex(null)}
+        images={openViewer?.records ?? []}
+        initialIndex={openViewer?.index ?? 0}
+        visible={openViewer !== null}
+        onClose={() => setOpenViewer(null)}
         onDelete={(imageId) => void handleDeletePhoto(imageId)}
       />
     </View>

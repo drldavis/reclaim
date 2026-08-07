@@ -26,6 +26,8 @@ const (
 	exportJobID    = "30000000-0000-0000-0000-000000000003"
 )
 
+var exportTestCreatedAt = time.Date(2026, time.August, 5, 12, 0, 0, 0, time.UTC)
+
 type exportFakeStore struct {
 	job              *store.Job
 	getJobErr        error
@@ -121,9 +123,9 @@ func TestPrepareExportFolderAndEntryNaming(t *testing.T) {
 	t.Run("photos across rooms produce folders in room order", func(t *testing.T) {
 		svc, _ := newExportTestService(
 			`[{"id":"living","name":"Living Room"},{"id":"kitchen","name":"Kitchen"},{"id":"bath","name":"Bath"}]`,
-			exportImage("living", "living.jpg", "image/jpeg"),
-			exportImage("kitchen", "kitchen.jpg", "image/jpeg"),
-			exportImage("bath", "bath.jpg", "image/jpeg"),
+			exportImage("living", "living.jpg", "image/jpeg", exportTestCreatedAt),
+			exportImage("kitchen", "kitchen.jpg", "image/jpeg", exportTestCreatedAt),
+			exportImage("bath", "bath.jpg", "image/jpeg", exportTestCreatedAt),
 		)
 
 		plan := requireExportPlan(t, svc)
@@ -134,7 +136,7 @@ func TestPrepareExportFolderAndEntryNaming(t *testing.T) {
 	t.Run("empty room produces no folder", func(t *testing.T) {
 		svc, _ := newExportTestService(
 			`[{"id":"empty","name":"Empty"},{"id":"used","name":"Used"}]`,
-			exportImage("used", "used.jpg", "image/jpeg"),
+			exportImage("used", "used.jpg", "image/jpeg", exportTestCreatedAt),
 		)
 
 		plan := requireExportPlan(t, svc)
@@ -145,25 +147,33 @@ func TestPrepareExportFolderAndEntryNaming(t *testing.T) {
 	t.Run("duplicate room names remain separate", func(t *testing.T) {
 		svc, _ := newExportTestService(
 			`[{"id":"k1","name":"Kitchen"},{"id":"k2","name":"Kitchen"}]`,
-			exportImage("k1", "first.jpg", "image/jpeg"),
-			exportImage("k2", "second.jpg", "image/jpeg"),
+			exportImage("k1", "first.jpg", "image/jpeg", exportTestCreatedAt),
+			exportImage("k2", "second.jpg", "image/jpeg", exportTestCreatedAt),
 		)
 
 		plan := requireExportPlan(t, svc)
 
 		assert.Equal(t, []string{"Kitchen", "Kitchen (2)"}, exportFolders(plan))
 		assert.Equal(t, []ExportEntry{
-			{ObjectKey: "first.jpg", ZipPath: "Kitchen/Kitchen-01.jpg"},
-			{ObjectKey: "second.jpg", ZipPath: "Kitchen (2)/Kitchen (2)-01.jpg"},
+			{
+				ObjectKey: "first.jpg",
+				ZipPath:   "Kitchen/2026-08-05/Kitchen-01.jpg",
+				CreatedAt: exportTestCreatedAt,
+			},
+			{
+				ObjectKey: "second.jpg",
+				ZipPath:   "Kitchen (2)/2026-08-05/Kitchen (2)-01.jpg",
+				CreatedAt: exportTestCreatedAt,
+			},
 		}, plan.Entries)
 	})
 
 	t.Run("empty duplicate is dropped before disambiguation", func(t *testing.T) {
 		svc, _ := newExportTestService(
 			`[{"id":"empty","name":"Kitchen"},{"id":"used","name":"Kitchen"}]`,
-			exportImage("used", "1.jpg", "image/jpeg"),
-			exportImage("used", "2.jpg", "image/jpeg"),
-			exportImage("used", "3.jpg", "image/jpeg"),
+			exportImage("used", "1.jpg", "image/jpeg", exportTestCreatedAt),
+			exportImage("used", "2.jpg", "image/jpeg", exportTestCreatedAt),
+			exportImage("used", "3.jpg", "image/jpeg", exportTestCreatedAt),
 		)
 
 		plan := requireExportPlan(t, svc)
@@ -174,9 +184,9 @@ func TestPrepareExportFolderAndEntryNaming(t *testing.T) {
 	t.Run("generated suffix does not collide with a literal room name", func(t *testing.T) {
 		svc, _ := newExportTestService(
 			`[{"id":"k1","name":"Kitchen"},{"id":"k2","name":"Kitchen"},{"id":"k3","name":"Kitchen (2)"}]`,
-			exportImage("k1", "first.jpg", "image/jpeg"),
-			exportImage("k2", "second.jpg", "image/jpeg"),
-			exportImage("k3", "third.jpg", "image/jpeg"),
+			exportImage("k1", "first.jpg", "image/jpeg", exportTestCreatedAt),
+			exportImage("k2", "second.jpg", "image/jpeg", exportTestCreatedAt),
+			exportImage("k3", "third.jpg", "image/jpeg", exportTestCreatedAt),
 		)
 
 		plan := requireExportPlan(t, svc)
@@ -189,15 +199,18 @@ func TestPrepareExportFolderAndEntryNaming(t *testing.T) {
 		assert.Equal(t, []ExportEntry{
 			{
 				ObjectKey: "first.jpg",
-				ZipPath:   "Kitchen/Kitchen-01.jpg",
+				ZipPath:   "Kitchen/2026-08-05/Kitchen-01.jpg",
+				CreatedAt: exportTestCreatedAt,
 			},
 			{
 				ObjectKey: "second.jpg",
-				ZipPath:   "Kitchen (2)/Kitchen (2)-01.jpg",
+				ZipPath:   "Kitchen (2)/2026-08-05/Kitchen (2)-01.jpg",
+				CreatedAt: exportTestCreatedAt,
 			},
 			{
 				ObjectKey: "third.jpg",
-				ZipPath:   "Kitchen (2) (2)/Kitchen (2) (2)-01.jpg",
+				ZipPath:   "Kitchen (2) (2)/2026-08-05/Kitchen (2) (2)-01.jpg",
+				CreatedAt: exportTestCreatedAt,
 			},
 		}, plan.Entries)
 	})
@@ -205,7 +218,7 @@ func TestPrepareExportFolderAndEntryNaming(t *testing.T) {
 	t.Run("job-level photo is unassigned", func(t *testing.T) {
 		svc, _ := newExportTestService(
 			`[{"id":"room","name":"Room"}]`,
-			exportImage("job", "job-photo.jpg", "image/jpeg"),
+			exportImage("job", "job-photo.jpg", "image/jpeg", exportTestCreatedAt),
 		)
 
 		plan := requireExportPlan(t, svc)
@@ -216,8 +229,8 @@ func TestPrepareExportFolderAndEntryNaming(t *testing.T) {
 	t.Run("orphan bucket follows a real Unassigned room", func(t *testing.T) {
 		svc, _ := newExportTestService(
 			`[{"id":"real","name":"Unassigned"}]`,
-			exportImage("missing", "orphan.jpg", "image/jpeg"),
-			exportImage("real", "real.jpg", "image/jpeg"),
+			exportImage("missing", "orphan.jpg", "image/jpeg", exportTestCreatedAt),
+			exportImage("real", "real.jpg", "image/jpeg", exportTestCreatedAt),
 		)
 
 		plan := requireExportPlan(t, svc)
@@ -230,18 +243,93 @@ func TestPrepareExportFolderAndEntryNaming(t *testing.T) {
 	t.Run("entries retain created order and use content type extension", func(t *testing.T) {
 		svc, _ := newExportTestService(
 			`[{"id":"room","name":"Kitchen"}]`,
-			exportImage("room", "later-name.jpg", "image/jpeg"),
-			exportImage("room", "first-name.png", "image/png"),
-			exportImage("room", "fallback.webp", "image/unknown"),
+			exportImage("room", "later-name.jpg", "image/jpeg", exportTestCreatedAt),
+			exportImage("room", "first-name.png", "image/png", exportTestCreatedAt),
+			exportImage("room", "fallback.webp", "image/unknown", exportTestCreatedAt),
 		)
 
 		plan := requireExportPlan(t, svc)
 
 		assert.Equal(t, []ExportEntry{
-			{ObjectKey: "later-name.jpg", ZipPath: "Kitchen/Kitchen-01.jpg"},
-			{ObjectKey: "first-name.png", ZipPath: "Kitchen/Kitchen-02.png"},
-			{ObjectKey: "fallback.webp", ZipPath: "Kitchen/Kitchen-03.webp"},
+			{
+				ObjectKey: "later-name.jpg",
+				ZipPath:   "Kitchen/2026-08-05/Kitchen-01.jpg",
+				CreatedAt: exportTestCreatedAt,
+			},
+			{
+				ObjectKey: "first-name.png",
+				ZipPath:   "Kitchen/2026-08-05/Kitchen-02.png",
+				CreatedAt: exportTestCreatedAt,
+			},
+			{
+				ObjectKey: "fallback.webp",
+				ZipPath:   "Kitchen/2026-08-05/Kitchen-03.webp",
+				CreatedAt: exportTestCreatedAt,
+			},
 		}, plan.Entries)
+	})
+}
+
+func TestPrepareExportDateFolders(t *testing.T) {
+	t.Run("emits ISO date folders oldest first with continuous room numbering", func(t *testing.T) {
+		augustFourthMorning := time.Date(2026, time.August, 4, 15, 0, 0, 0, time.UTC)
+		augustFourthAfternoon := time.Date(2026, time.August, 4, 20, 0, 0, 0, time.UTC)
+		augustFifth := time.Date(2026, time.August, 5, 16, 0, 0, 0, time.UTC)
+		svc, _ := newExportTestService(
+			`[{"id":"room","name":"Kitchen"}]`,
+			exportImage("room", "first.jpg", "image/jpeg", augustFourthMorning),
+			exportImage("room", "second.jpg", "image/jpeg", augustFourthAfternoon),
+			exportImage("room", "third.jpg", "image/jpeg", augustFifth),
+		)
+
+		plan := requireExportPlan(t, svc)
+
+		assert.Equal(t, []string{
+			"Kitchen/2026-08-04/Kitchen-01.jpg",
+			"Kitchen/2026-08-04/Kitchen-02.jpg",
+			"Kitchen/2026-08-05/Kitchen-03.jpg",
+		}, exportPaths(plan))
+	})
+
+	t.Run("uses the supplied timezone for an evening timestamp", func(t *testing.T) {
+		createdAt := time.Date(2026, time.August, 7, 0, 30, 0, 0, time.UTC)
+		denver, err := time.LoadLocation("America/Denver")
+		require.NoError(t, err)
+		svc, _ := newExportTestService(
+			`[{"id":"room","name":"Kitchen"}]`,
+			exportImage("room", "evening.jpg", "image/jpeg", createdAt),
+		)
+
+		plan := requireExportPlanInLocation(t, svc, denver)
+
+		assert.Equal(t, "Kitchen/2026-08-06/Kitchen-01.jpg", plan.Entries[0].ZipPath)
+	})
+
+	t.Run("nil location falls back to UTC", func(t *testing.T) {
+		createdAt := time.Date(2026, time.August, 7, 0, 30, 0, 0, time.UTC)
+		svc, _ := newExportTestService(
+			`[{"id":"room","name":"Kitchen"}]`,
+			exportImage("room", "evening.jpg", "image/jpeg", createdAt),
+		)
+
+		plan, err := svc.PrepareExport(
+			context.Background(), exportTenantID, exportJobID, true, nil,
+		)
+
+		require.NoError(t, err)
+		assert.Equal(t, "Kitchen/2026-08-07/Kitchen-01.jpg", plan.Entries[0].ZipPath)
+	})
+
+	t.Run("date-groups the Unassigned bucket", func(t *testing.T) {
+		createdAt := time.Date(2026, time.August, 5, 16, 0, 0, 0, time.UTC)
+		svc, _ := newExportTestService(
+			`[{"id":"room","name":"Kitchen"}]`,
+			exportImage("deleted-room", "orphan.jpg", "image/jpeg", createdAt),
+		)
+
+		plan := requireExportPlan(t, svc)
+
+		assert.Equal(t, "Unassigned/2026-08-05/Unassigned-01.jpg", plan.Entries[0].ZipPath)
 	})
 }
 
@@ -270,7 +358,10 @@ func TestPrepareExportSanitization(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			rooms := `[{"id":"room","name":` + quotedJSON(test.roomName) + `}]`
-			svc, _ := newExportTestService(rooms, exportImage("room", "photo.jpg", "image/jpeg"))
+			svc, _ := newExportTestService(
+				rooms,
+				exportImage("room", "photo.jpg", "image/jpeg", exportTestCreatedAt),
+			)
 
 			plan := requireExportPlan(t, svc)
 
@@ -281,7 +372,7 @@ func TestPrepareExportSanitization(t *testing.T) {
 	t.Run("multibyte truncation remains valid UTF-8", func(t *testing.T) {
 		svc, _ := newExportTestService(
 			`[{"id":"room","name":"`+strings.Repeat("界", 61)+`"}]`,
-			exportImage("room", "photo.jpg", "image/jpeg"),
+			exportImage("room", "photo.jpg", "image/jpeg", exportTestCreatedAt),
 		)
 
 		plan := requireExportPlan(t, svc)
@@ -296,7 +387,7 @@ func TestPrepareExportFilename(t *testing.T) {
 	t.Run("insured name produces filename", func(t *testing.T) {
 		svc, fakeStore := newExportTestService(
 			`[{"id":"room","name":"Room"}]`,
-			exportImage("room", "photo.jpg", "image/jpeg"),
+			exportImage("room", "photo.jpg", "image/jpeg", exportTestCreatedAt),
 		)
 		fakeStore.job.InsuredFirstName = pgtype.Text{String: "First", Valid: true}
 		fakeStore.job.InsuredLastName = pgtype.Text{String: "Last", Valid: true}
@@ -309,7 +400,7 @@ func TestPrepareExportFilename(t *testing.T) {
 	t.Run("missing insured name uses job id", func(t *testing.T) {
 		svc, _ := newExportTestService(
 			`[{"id":"room","name":"Room"}]`,
-			exportImage("room", "photo.jpg", "image/jpeg"),
+			exportImage("room", "photo.jpg", "image/jpeg", exportTestCreatedAt),
 		)
 
 		plan := requireExportPlan(t, svc)
@@ -320,7 +411,7 @@ func TestPrepareExportFilename(t *testing.T) {
 	t.Run("insured name without letters or numbers uses job id", func(t *testing.T) {
 		svc, fakeStore := newExportTestService(
 			`[{"id":"room","name":"Room"}]`,
-			exportImage("room", "photo.jpg", "image/jpeg"),
+			exportImage("room", "photo.jpg", "image/jpeg", exportTestCreatedAt),
 		)
 		fakeStore.job.InsuredFirstName = pgtype.Text{String: "///", Valid: true}
 
@@ -334,14 +425,16 @@ func TestPrepareExportPendingAndValidation(t *testing.T) {
 	t.Run("recent pending upload conflicts", func(t *testing.T) {
 		svc, fakeStore := newExportTestService(
 			`[{"id":"room","name":"Room"}]`,
-			exportImage("room", "photo.jpg", "image/jpeg"),
+			exportImage("room", "photo.jpg", "image/jpeg", exportTestCreatedAt),
 		)
 		fakeStore.pendingCreatedAt = []time.Time{
 			time.Now().UTC().Add(-time.Minute),
 			time.Now().UTC().Add(-2 * time.Minute),
 		}
 
-		_, err := svc.PrepareExport(context.Background(), exportTenantID, exportJobID, false)
+		_, err := svc.PrepareExport(
+			context.Background(), exportTenantID, exportJobID, false, time.UTC,
+		)
 
 		assert.ErrorIs(t, err, ErrConflict)
 	})
@@ -349,13 +442,15 @@ func TestPrepareExportPendingAndValidation(t *testing.T) {
 	t.Run("pending upload older than ttl does not block", func(t *testing.T) {
 		svc, fakeStore := newExportTestService(
 			`[{"id":"room","name":"Room"}]`,
-			exportImage("room", "photo.jpg", "image/jpeg"),
+			exportImage("room", "photo.jpg", "image/jpeg", exportTestCreatedAt),
 		)
 		fakeStore.pendingCreatedAt = []time.Time{
 			time.Now().UTC().Add(-imageUploadPresignTTL - time.Second),
 		}
 
-		_, err := svc.PrepareExport(context.Background(), exportTenantID, exportJobID, false)
+		_, err := svc.PrepareExport(
+			context.Background(), exportTenantID, exportJobID, false, time.UTC,
+		)
 
 		require.NoError(t, err)
 	})
@@ -363,11 +458,13 @@ func TestPrepareExportPendingAndValidation(t *testing.T) {
 	t.Run("acknowledgement allows export with pending uploads", func(t *testing.T) {
 		svc, fakeStore := newExportTestService(
 			`[{"id":"room","name":"Room"}]`,
-			exportImage("room", "complete.jpg", "image/jpeg"),
+			exportImage("room", "complete.jpg", "image/jpeg", exportTestCreatedAt),
 		)
 		fakeStore.pendingCreatedAt = []time.Time{time.Now().UTC()}
 
-		plan, err := svc.PrepareExport(context.Background(), exportTenantID, exportJobID, true)
+		plan, err := svc.PrepareExport(
+			context.Background(), exportTenantID, exportJobID, true, time.UTC,
+		)
 
 		require.NoError(t, err)
 		require.Len(t, plan.Entries, 1)
@@ -377,7 +474,9 @@ func TestPrepareExportPendingAndValidation(t *testing.T) {
 	t.Run("zero complete photos is validation error", func(t *testing.T) {
 		svc, _ := newExportTestService(`[{"id":"room","name":"Room"}]`)
 
-		_, err := svc.PrepareExport(context.Background(), exportTenantID, exportJobID, true)
+		_, err := svc.PrepareExport(
+			context.Background(), exportTenantID, exportJobID, true, time.UTC,
+		)
 
 		assert.ErrorIs(t, err, ErrValidation)
 	})
@@ -385,7 +484,7 @@ func TestPrepareExportPendingAndValidation(t *testing.T) {
 	t.Run("job from another tenant is not found", func(t *testing.T) {
 		svc, _ := newExportTestService(
 			`[{"id":"room","name":"Room"}]`,
-			exportImage("room", "photo.jpg", "image/jpeg"),
+			exportImage("room", "photo.jpg", "image/jpeg", exportTestCreatedAt),
 		)
 
 		_, err := svc.PrepareExport(
@@ -393,6 +492,7 @@ func TestPrepareExportPendingAndValidation(t *testing.T) {
 			"40000000-0000-0000-0000-000000000004",
 			exportJobID,
 			true,
+			time.UTC,
 		)
 
 		assert.ErrorIs(t, err, ErrNotFound)
@@ -545,19 +645,39 @@ func newExportTestService(rooms string, images ...*store.Image) (*ImageService, 
 	return NewImageService(fakeStore, &exportFakeObjects{}), fakeStore
 }
 
-func exportImage(roomID, objectKey, contentType string) *store.Image {
+func exportImage(roomID, objectKey, contentType string, createdAt time.Time) *store.Image {
 	return &store.Image{
 		RoomID:      roomID,
 		ObjectKey:   objectKey,
 		ContentType: contentType,
+		CreatedAt:   pgtype.Timestamptz{Time: createdAt, Valid: true},
 	}
 }
 
 func requireExportPlan(t *testing.T, svc *ImageService) *ExportPlan {
 	t.Helper()
-	plan, err := svc.PrepareExport(context.Background(), exportTenantID, exportJobID, true)
+	return requireExportPlanInLocation(t, svc, time.UTC)
+}
+
+func requireExportPlanInLocation(
+	t *testing.T,
+	svc *ImageService,
+	loc *time.Location,
+) *ExportPlan {
+	t.Helper()
+	plan, err := svc.PrepareExport(
+		context.Background(), exportTenantID, exportJobID, true, loc,
+	)
 	require.NoError(t, err)
 	return plan
+}
+
+func exportPaths(plan *ExportPlan) []string {
+	paths := make([]string, len(plan.Entries))
+	for i, entry := range plan.Entries {
+		paths[i] = entry.ZipPath
+	}
+	return paths
 }
 
 func exportFolders(plan *ExportPlan) []string {

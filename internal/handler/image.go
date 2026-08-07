@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"time"
 
 	"github.com/drldavis/reclaim/internal/middleware"
 	"github.com/drldavis/reclaim/internal/service"
@@ -82,9 +83,15 @@ func (h *ImageHandler) ExportZip(c echo.Context) error {
 	tenantID, _ := middleware.TenantIDFromCtx(c)
 	jobID := c.Param("jobId")
 	acknowledge := c.QueryParam("acknowledge_pending") == "true"
+	loc := time.UTC
+	if name := c.QueryParam("tz"); name != "" {
+		if parsed, err := time.LoadLocation(name); err == nil {
+			loc = parsed
+		}
+	}
 
 	plan, err := h.svc.PrepareExport(
-		c.Request().Context(), tenantID, jobID, acknowledge,
+		c.Request().Context(), tenantID, jobID, acknowledge, loc,
 	)
 	if err != nil {
 		return mapServiceError(c, err)

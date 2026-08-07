@@ -1,6 +1,8 @@
 package handler
 
 import (
+	"archive/zip"
+	"bytes"
 	"context"
 	"errors"
 	"io"
@@ -108,8 +110,22 @@ func TestExportZipPanicsWithAbortHandlerOnStreamFailure(t *testing.T) {
 			Rooms:    []byte(`[{"id":"room","name":"Room"}]`),
 		},
 		images: []*store.Image{
-			{RoomID: "room", ObjectKey: "one.jpg", ContentType: "image/jpeg"},
-			{RoomID: "room", ObjectKey: "two.jpg", ContentType: "image/jpeg"},
+			{
+				RoomID:      "room",
+				ObjectKey:   "one.jpg",
+				ContentType: "image/jpeg",
+				CreatedAt: pgtype.Timestamptz{
+					Time: time.Date(2026, time.August, 5, 16, 0, 0, 0, time.UTC), Valid: true,
+				},
+			},
+			{
+				RoomID:      "room",
+				ObjectKey:   "two.jpg",
+				ContentType: "image/jpeg",
+				CreatedAt: pgtype.Timestamptz{
+					Time: time.Date(2026, time.August, 5, 17, 0, 0, 0, time.UTC), Valid: true,
+				},
+			},
 		},
 	}
 	h := NewImageHandler(service.NewImageService(fakeStore, &handlerExportObjects{}))
@@ -126,4 +142,86 @@ func TestExportZipPanicsWithAbortHandlerOnStreamFailure(t *testing.T) {
 		_ = h.ExportZip(c)
 	})
 	require.Equal(t, http.StatusOK, response.Code)
+}
+
+func TestExportZipTimeZone(t *testing.T) {
+	tests := []struct {
+		name     string
+		query    string
+		wantPath string
+	}{
+		{
+			name:     "valid timezone reaches export paths",
+			query:    "?tz=America%2FDenver",
+			wantPath: "Room/2026-08-06/Room-01.jpg",
+		},
+		{
+			name:     "invalid timezone falls back to UTC",
+			query:    "?tz=not%2Fa-zone",
+			wantPath: "Room/2026-08-07/Room-01.jpg",
+		},
+		{
+			// R14 enumerates absent, empty, and unparseable separately, so all three
+			// are pinned even though absent and empty hit the same branch —
+			// c.QueryParam returns "" for both. Caveat: this asserts the default is
+			// UTC, but it cannot prove the handler names UTC explicitly, because CI
+			// runs with TZ=UTC where time.Local == time.UTC. Catching that swap
+			// would need a non-UTC TZ or an injected location.
+			name:     "absent timezone falls back to UTC",
+			query:    "",
+			wantPath: "Room/2026-08-07/Room-01.jpg",
+		},
+		{
+			name:     "empty timezone falls back to UTC",
+			query:    "?tz=",
+			wantPath: "Room/2026-08-07/Room-01.jpg",
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			tenantID := uuid.MustParse(handlerExportTenantID)
+			jobID := uuid.MustParse(handlerExportJobID)
+			fakeStore := &handlerExportStore{
+				job: &store.Job{
+					ID:       pgtype.UUID{Bytes: jobID, Valid: true},
+					TenantID: pgtype.UUID{Bytes: tenantID, Valid: true},
+					Rooms:    []byte(`[{"id":"room","name":"Room"}]`),
+				},
+				images: []*store.Image{
+					{
+						RoomID:      "room",
+						ObjectKey:   "one.jpg",
+						ContentType: "image/jpeg",
+						CreatedAt: pgtype.Timestamptz{
+							Time:  time.Date(2026, time.August, 7, 0, 30, 0, 0, time.UTC),
+							Valid: true,
+						},
+					},
+				},
+			}
+			h := NewImageHandler(service.NewImageService(fakeStore, &handlerExportObjects{}))
+			e := echo.New()
+			request := httptest.NewRequest(
+				http.MethodGet,
+				"/api/v1/jobs/"+handlerExportJobID+"/images.zip"+test.query,
+				nil,
+			)
+			response := httptest.NewRecorder()
+			c := e.NewContext(request, response)
+			c.SetPath("/api/v1/jobs/:jobId/images.zip")
+			c.SetParamNames("jobId")
+			c.SetParamValues(handlerExportJobID)
+			c.Set(middleware.ContextKeyTenantID, handlerExportTenantID)
+
+			require.NoError(t, h.ExportZip(c))
+			require.Equal(t, http.StatusOK, response.Code)
+			reader, err := zip.NewReader(
+				bytes.NewReader(response.Body.Bytes()),
+				int64(response.Body.Len()),
+			)
+			require.NoError(t, err)
+			require.Len(t, reader.File, 1)
+			require.Equal(t, test.wantPath, reader.File[0].Name)
+		})
+	}
 }
