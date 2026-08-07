@@ -1,5 +1,5 @@
 import type { ImageRecord } from './imageApi';
-import { formatDateHeader, localDateKey } from './photoDates';
+import { formatShortDate, localDateKey } from './dates';
 
 type UploadRoomPhoto = {
   key: string;
@@ -59,7 +59,7 @@ export function groupRoomPhotosByDate(
 
       return {
         dateKey,
-        label: formatDateHeader(dateKey),
+        label: formatShortDate(dateKey),
         photos: [...readyPhotos, ...pendingPhotos],
       };
     });

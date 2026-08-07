@@ -1,4 +1,4 @@
-import { formatDateHeader, localDateKey } from './photoDates';
+import { formatShortDate, localDateKey } from './dates';
 
 describe('localDateKey', () => {
   it('uses the supplied timezone for an evening timestamp', () => {
@@ -12,12 +12,12 @@ describe('localDateKey', () => {
   });
 });
 
-describe('formatDateHeader', () => {
+describe('formatShortDate', () => {
   it('formats an absolute date label', () => {
-    expect(formatDateHeader('2026-08-06')).toBe('Aug 6, 2026');
+    expect(formatShortDate('2026-08-06')).toBe('Aug 6, 2026');
   });
 
   it('does not shift a first-of-month date', () => {
-    expect(formatDateHeader('2026-08-01')).toBe('Aug 1, 2026');
+    expect(formatShortDate('2026-08-01')).toBe('Aug 1, 2026');
   });
 });
