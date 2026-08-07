@@ -58,7 +58,12 @@ func (s *ImageService) PrepareExport(
 	tenantID string,
 	jobID string,
 	acknowledgePending bool,
+	loc *time.Location,
 ) (*ExportPlan, error) {
+	if loc == nil {
+		loc = time.UTC
+	}
+
 	jobScope, err := s.loadExportJob(ctx, tenantID, jobID)
 	if err != nil {
 		return nil, err
@@ -154,9 +159,12 @@ func (s *ImageService) PrepareExport(
 			if !ok {
 				ext = filepath.Ext(image.ObjectKey)
 			}
+			dateFolder := image.CreatedAt.Time.In(loc).Format("2006-01-02")
 			entries = append(entries, ExportEntry{
 				ObjectKey: image.ObjectKey,
-				ZipPath:   fmt.Sprintf("%s/%s-%02d%s", folderName, folderName, i+1, ext),
+				ZipPath: fmt.Sprintf(
+					"%s/%s/%s-%02d%s", folderName, dateFolder, folderName, i+1, ext,
+				),
 				CreatedAt: image.CreatedAt.Time,
 			})
 		}

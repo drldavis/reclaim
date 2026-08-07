@@ -4,10 +4,11 @@ import { useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 import { cn } from '../lib/cn';
 import { useTheme } from '../lib/theme-context';
-import type { RoomPhoto } from '../lib/roomPhotos';
+import type { RoomPhoto, RoomPhotoDateGroup } from '../lib/roomPhotos';
+import { Text } from './ui';
 
 type PhotoGridProps = {
-  photos: RoomPhoto[];
+  groups: RoomPhotoDateGroup[];
   onAdd: () => void;
   onOpenPhoto: (imageRecordId: string) => void;
   onRetryUpload: (localPhotoId: string) => void;
@@ -83,7 +84,7 @@ function PhotoTile({ photo, onOpenPhoto, onRetryUpload }: PhotoTileProps) {
 }
 
 export function PhotoGrid({
-  photos,
+  groups,
   onAdd,
   onOpenPhoto,
   onRetryUpload,
@@ -92,24 +93,35 @@ export function PhotoGrid({
   const colors = useTheme();
 
   return (
-    <View className={cn('flex-row flex-wrap -m-1', className)}>
-      <Tile>
-        <Pressable
-          onPress={onAdd}
-          accessibilityLabel="Add Photo"
-          className="flex-1 items-center justify-center bg-card border border-border rounded-xl active:bg-muted"
-        >
-          <Ionicons name="add" size={32} color={colors.mutedForeground} />
-        </Pressable>
-      </Tile>
+    <View className={className}>
+      <View className="flex-row flex-wrap -m-1">
+        <Tile>
+          <Pressable
+            onPress={onAdd}
+            accessibilityLabel="Add Photo"
+            className="flex-1 items-center justify-center bg-card border border-border rounded-xl active:bg-muted"
+          >
+            <Ionicons name="add" size={32} color={colors.mutedForeground} />
+          </Pressable>
+        </Tile>
+      </View>
 
-      {photos.map((photo) => (
-        <PhotoTile
-          key={photo.key}
-          photo={photo}
-          onOpenPhoto={onOpenPhoto}
-          onRetryUpload={onRetryUpload}
-        />
+      {groups.map((group) => (
+        <View key={group.dateKey} className="mt-4">
+          <Text className="text-caption font-medium text-muted-foreground mb-1">
+            {group.label}
+          </Text>
+          <View className="flex-row flex-wrap -m-1">
+            {group.photos.map((photo) => (
+              <PhotoTile
+                key={photo.key}
+                photo={photo}
+                onOpenPhoto={onOpenPhoto}
+                onRetryUpload={onRetryUpload}
+              />
+            ))}
+          </View>
+        </View>
       ))}
     </View>
   );

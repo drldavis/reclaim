@@ -9,7 +9,14 @@ import {
   type ImageUploadAttempt,
   type UploadAsset,
 } from '../imageApi';
-import { reconcileRoomPhotos, sessionRoomPhotosReducer } from '../roomPhotos';
+import { deviceTimeZone } from '../photoDates';
+import {
+  flattenPhotoGroups,
+  groupRoomPhotosByDate,
+  reconcileRoomPhotos,
+  selectViewerImageRecords,
+  sessionRoomPhotosReducer,
+} from '../roomPhotos';
 
 export type { UploadAsset } from '../imageApi';
 
@@ -163,9 +170,14 @@ export function useRoomPhotos(jobId: string, roomId: string) {
     (imageRecord) => imageRecord.roomId === roomId,
   );
   const roomPhotos = reconcileRoomPhotos(roomImageRecords, sessionRoomPhotos, deletedImageRecordIds);
+  const photoGroups = groupRoomPhotosByDate(roomPhotos, new Date(), deviceTimeZone());
+  const groupedRoomPhotos = flattenPhotoGroups(photoGroups);
+  const viewerImageRecords = selectViewerImageRecords(groupedRoomPhotos);
 
   return {
-    roomPhotos,
+    photoGroups,
+    viewerImageRecords,
+    photoCount: groupedRoomPhotos.length,
     addPhoto,
     retryPhotoUpload,
     deletePhoto: deleteMutation.mutateAsync,
