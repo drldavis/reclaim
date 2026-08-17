@@ -163,6 +163,15 @@ func main() {
 	api.PATCH("/jobs/:id", jobHandler.Update)
 	api.DELETE("/jobs/:id", jobHandler.Delete)
 
+	moistureLogHandler := handler.NewMoistureLogHandler(
+		service.NewMoistureLogService(queries, time.Now),
+	)
+	api.GET("/jobs/:jobId/moisture-log", moistureLogHandler.Get)
+	api.PUT("/jobs/:jobId/water-category", moistureLogHandler.UpdateWaterCategory)
+	api.POST("/jobs/:jobId/moisture-log/entries", moistureLogHandler.CreateEntry)
+	api.PUT("/jobs/:jobId/moisture-log/entries/:entryId", moistureLogHandler.ReplaceEntry)
+	api.DELETE("/jobs/:jobId/moisture-log/entries/:entryId", moistureLogHandler.DeleteEntry)
+
 	lineItemHandler := handler.NewLineItemHandler(service.NewLineItemService(queries))
 	api.GET("/jobs/:id/line-items", lineItemHandler.List)
 	api.POST("/jobs/:id/line-items", lineItemHandler.Create)

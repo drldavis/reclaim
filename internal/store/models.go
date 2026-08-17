@@ -10,6 +10,15 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+type DailyMoistureEntry struct {
+	ID         pgtype.UUID        `json:"id"`
+	JobID      pgtype.UUID        `json:"job_id"`
+	LoggedDate pgtype.Date        `json:"logged_date"`
+	Readings   json.RawMessage    `json:"readings"`
+	CreatedAt  pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt  pgtype.Timestamptz `json:"updated_at"`
+}
+
 type Image struct {
 	ID           pgtype.UUID        `json:"id"`
 	TenantID     pgtype.UUID        `json:"tenant_id"`
@@ -45,6 +54,7 @@ type Job struct {
 	InsuredLastName  pgtype.Text        `json:"insured_last_name"`
 	PdfObjectKey     pgtype.Text        `json:"pdf_object_key"`
 	PdfGeneratedAt   pgtype.Timestamptz `json:"pdf_generated_at"`
+	WaterCategory    pgtype.Text        `json:"water_category"`
 }
 
 type LineItem struct {

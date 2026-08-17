@@ -59,6 +59,15 @@ WHERE id = $1
   AND tenant_id = $2
 RETURNING *;
 
+-- name: UpdateJobWaterCategory :one
+UPDATE jobs
+SET
+  water_category = sqlc.narg('water_category'),
+  updated_at = NOW()
+WHERE id = sqlc.arg('id')
+  AND tenant_id = sqlc.arg('tenant_id')
+RETURNING water_category;
+
 -- name: AppendRoom :one
 UPDATE jobs
 SET
