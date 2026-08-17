@@ -186,8 +186,9 @@ FR-24, FR-36–FR-39; NFR-2–NFR-5, NFR-7).
 
 - GET first resolves the tenant-scoped Job, so an inaccessible Job is `404`
   rather than a misleading empty log. Category-only Jobs still return `200`.
-- The service derives `entry_count` and `latest_logged_date` from the same
-  newest-first entry slice returned to the caller; no summary column can drift.
+- The service derives `latest_logged_date` from the same newest-first entry
+  slice returned to the caller; no summary column can drift. Clients derive the
+  entry count from `entries.length`.
 - Date-only entries contain all six empty group objects and are valid.
 - Create has no idempotency key. A repeated successful request conflicts on
   Job/date. Identical category and entry PUTs are idempotent.
@@ -722,7 +723,7 @@ No new native dependency is expected: reuse `expo-file-system` and
    plain-language actionable Alert. Do not invalidate moisture data: export is
    derived and writes no database state.
 3. On Job Detail, render **Share Moisture Log** beside the existing export cards
-   on every accessible Job. When `entry_count === 0`, disable it and show exactly
+   on every accessible Job. When `entries.length === 0`, disable it and show exactly
    **Add an entry to enable export.** A category without an entry does not enable
    it. When enabled, pressing it calls the hook.
 4. Expand the existing single-active-export guard so demo sheet, photos, and

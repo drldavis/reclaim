@@ -17,7 +17,6 @@ import (
 type moistureLogResponse struct {
 	JobID            string                  `json:"job_id"`
 	WaterCategory    *string                 `json:"water_category"`
-	EntryCount       int                     `json:"entry_count"`
 	LatestLoggedDate *string                 `json:"latest_logged_date"`
 	Entries          []moistureEntryResponse `json:"entries"`
 }
@@ -44,10 +43,16 @@ func TestDailyMoistureLogAPI(t *testing.T) {
 		log := getMoistureLog(t, tenantID, userID, jobID, http.StatusOK)
 		assert.Equal(t, jobID, log.JobID)
 		assert.Nil(t, log.WaterCategory)
-		assert.Zero(t, log.EntryCount)
 		assert.Nil(t, log.LatestLoggedDate)
 		assert.NotNil(t, log.Entries)
 		assert.Empty(t, log.Entries)
+
+		resp := doRequest(t, http.MethodGet, "/api/v1/jobs/"+jobID+"/moisture-log", nil)
+		defer resp.Body.Close()
+		require.Equal(t, http.StatusOK, resp.StatusCode)
+		var responseFields map[string]interface{}
+		readJSON(t, resp, &responseFields)
+		assert.NotContains(t, responseFields, "entry_count")
 	})
 
 	t.Run("category can be set and cleared without changing the job", func(t *testing.T) {
@@ -166,7 +171,6 @@ func TestDailyMoistureLogAPI(t *testing.T) {
 
 		log := getMoistureLog(t, tenantID, userID, jobID, http.StatusOK)
 		require.Len(t, log.Entries, 2)
-		assert.Equal(t, 2, log.EntryCount)
 		require.NotNil(t, log.LatestLoggedDate)
 		assert.Equal(t, newerDate, *log.LatestLoggedDate)
 		assert.Equal(t, newerDate, log.Entries[0].LoggedDate)
@@ -183,7 +187,7 @@ func TestDailyMoistureLogAPI(t *testing.T) {
 		assert.Equal(t, http.StatusConflict, resp.StatusCode)
 
 		log := getMoistureLog(t, tenantID, userID, jobID, http.StatusOK)
-		assert.Equal(t, 2, log.EntryCount)
+		assert.Len(t, log.Entries, 2)
 	})
 
 	t.Run("replacement into an occupied date conflicts without changing the entry", func(t *testing.T) {
@@ -294,7 +298,6 @@ func TestDailyMoistureLogAPI(t *testing.T) {
 		assert.Equal(t, http.StatusNoContent, resp.StatusCode)
 
 		log := getMoistureLog(t, tenantID, userID, jobID, http.StatusOK)
-		assert.Equal(t, 1, log.EntryCount)
 		require.Len(t, log.Entries, 1)
 		assert.Equal(t, populatedEntry.ID, log.Entries[0].ID)
 
@@ -313,7 +316,6 @@ func TestDailyMoistureLogAPI(t *testing.T) {
 		assert.Equal(t, http.StatusNotFound, resp.StatusCode)
 
 		foreignLog := getMoistureLog(t, otherTenantID, otherUserID, foreignJobID, http.StatusOK)
-		assert.Zero(t, foreignLog.EntryCount)
 		assert.Empty(t, foreignLog.Entries)
 	})
 
