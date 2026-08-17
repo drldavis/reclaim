@@ -23,3 +23,7 @@ vendor/
 node_modules/
 
 .claude/worktrees/
+
+# Plan-build working artifacts. Keep only the final executable contract.
+docs/pipeline/**/*.md
+!docs/pipeline/**/implementation-plan.md
