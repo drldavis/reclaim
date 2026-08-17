@@ -99,7 +99,7 @@ Linear implementation issue.
 
 | Step | Outcome | Linear issue | Status | Commit |
 |---:|---|---|:---:|---|
-| 1 | Add the Daily Moisture Log CRUD API end to end | [REC-35](https://linear.app/reclaimconstruction/issue/REC-35/add-daily-moisture-log-crud-api) | [ ] | — |
+| 1 | Add the Daily Moisture Log CRUD API end to end | [REC-35](https://linear.app/reclaimconstruction/issue/REC-35/add-daily-moisture-log-crud-api) | [x] | `Add daily moisture log CRUD API` |
 | 2 | Add current-data moisture-log PDF generation | [REC-36](https://linear.app/reclaimconstruction/issue/REC-36/add-daily-moisture-log-pdf-generation) | [ ] | — |
 | 3 | Add the complete iOS moisture-log CRUD workflow | [REC-37](https://linear.app/reclaimconstruction/issue/REC-37/add-daily-moisture-log-ios-workflow) | [ ] | — |
 | 4 | Add iOS moisture-log PDF sharing | [REC-38](https://linear.app/reclaimconstruction/issue/REC-38/add-daily-moisture-log-pdf-sharing) | [ ] | — |

@@ -224,6 +224,13 @@ func buildApp(queries *store.Queries, renderer service.PDFRenderer, objects *obj
 	api.PATCH("/jobs/:id", jobH.Update)
 	api.DELETE("/jobs/:id", jobH.Delete)
 
+	moistureLogH := handler.NewMoistureLogHandler(service.NewMoistureLogService(queries, time.Now))
+	api.GET("/jobs/:jobId/moisture-log", moistureLogH.Get)
+	api.PUT("/jobs/:jobId/water-category", moistureLogH.UpdateWaterCategory)
+	api.POST("/jobs/:jobId/moisture-log/entries", moistureLogH.CreateEntry)
+	api.PUT("/jobs/:jobId/moisture-log/entries/:entryId", moistureLogH.ReplaceEntry)
+	api.DELETE("/jobs/:jobId/moisture-log/entries/:entryId", moistureLogH.DeleteEntry)
+
 	liH := handler.NewLineItemHandler(service.NewLineItemService(queries))
 	api.GET("/jobs/:id/line-items", liH.List)
 	api.POST("/jobs/:id/line-items", liH.Create)
@@ -289,6 +296,31 @@ func doRequestAs(t *testing.T, tid, uid, method, path string, body interface{}) 
 	require.NoError(t, err)
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
+	}
+	req.Header.Set("X-Test-Tenant-ID", tid)
+	req.Header.Set("X-Test-User-ID", uid)
+	req.Header.Set("X-Test-Clerk-User-ID", "user_"+tid)
+	resp, err := http.DefaultClient.Do(req)
+	require.NoError(t, err)
+	return resp
+}
+
+// doRawRequestAs sends literal request bytes for malformed or multi-value JSON
+// cases that cannot be represented by doRequestAs.
+func doRawRequestAs(
+	t *testing.T,
+	tid string,
+	uid string,
+	method string,
+	path string,
+	body []byte,
+	contentType string,
+) *http.Response {
+	t.Helper()
+	req, err := http.NewRequest(method, baseURL+path, bytes.NewReader(body))
+	require.NoError(t, err)
+	if contentType != "" {
+		req.Header.Set("Content-Type", contentType)
 	}
 	req.Header.Set("X-Test-Tenant-ID", tid)
 	req.Header.Set("X-Test-User-ID", uid)
