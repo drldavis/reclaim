@@ -91,8 +91,10 @@ PDF export make every planning and review stage material.
 
 ## Build ledger
 
-The feature base is recorded immediately before Stage 8 begins, after the
-working-tree gate is resolved. Each row below is one approved commit and one
+- **Feature base**: `766d56c32c6291192375a45e4a2fc2053b2b61c5`
+
+The feature base was recorded immediately before Stage 8 began, after the
+working-tree gate was resolved. Each row below is one approved commit and one
 Linear implementation issue.
 
 | Step | Outcome | Linear issue | Status | Commit |
