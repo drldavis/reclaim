@@ -7,7 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"math/big"
+	"strconv"
 	"strings"
 	"time"
 
@@ -38,27 +38,27 @@ type moistureLogStore interface {
 }
 
 type MoistureLogService struct {
-	q     moistureLogStore
+	store moistureLogStore
 	clock func() time.Time
 }
 
-func NewMoistureLogService(q moistureLogStore, clock func() time.Time) *MoistureLogService {
-	return &MoistureLogService{q: q, clock: clock}
+func NewMoistureLogService(store moistureLogStore, clock func() time.Time) *MoistureLogService {
+	return &MoistureLogService{store: store, clock: clock}
 }
 
-type DailyMoistureReadingGroup struct {
+type MoistureReadingValues struct {
 	RelativeHumidity *json.Number `json:"relative_humidity,omitempty"`
 	Temperature      *json.Number `json:"temperature,omitempty"`
 	GPP              *json.Number `json:"gpp,omitempty"`
 }
 
 type DailyMoistureReadings struct {
-	AffectedArea   DailyMoistureReadingGroup `json:"affected_area"`
-	UnaffectedArea DailyMoistureReadingGroup `json:"unaffected_area"`
-	Outdoors       DailyMoistureReadingGroup `json:"outdoors"`
-	Dehumidifier1  DailyMoistureReadingGroup `json:"dehumidifier_1"`
-	Dehumidifier2  DailyMoistureReadingGroup `json:"dehumidifier_2"`
-	ACUnit         DailyMoistureReadingGroup `json:"ac_unit"`
+	AffectedArea   MoistureReadingValues `json:"affected_area"`
+	UnaffectedArea MoistureReadingValues `json:"unaffected_area"`
+	Outdoors       MoistureReadingValues `json:"outdoors"`
+	Dehumidifier1  MoistureReadingValues `json:"dehumidifier_1"`
+	Dehumidifier2  MoistureReadingValues `json:"dehumidifier_2"`
+	ACUnit         MoistureReadingValues `json:"ac_unit"`
 }
 
 type DailyMoistureEntry struct {
@@ -72,7 +72,6 @@ type DailyMoistureEntry struct {
 type DailyMoistureLog struct {
 	JobID            string               `json:"job_id"`
 	WaterCategory    *string              `json:"water_category"`
-	EntryCount       int                  `json:"entry_count"`
 	LatestLoggedDate *string              `json:"latest_logged_date"`
 	Entries          []DailyMoistureEntry `json:"entries"`
 }
@@ -93,7 +92,7 @@ func (s *MoistureLogService) Get(ctx context.Context, jobID, tenantID string) (*
 		return nil, err
 	}
 
-	job, err := s.q.GetJob(ctx, &store.GetJobParams{ID: jid, TenantID: tid})
+	job, err := s.store.GetJob(ctx, &store.GetJobParams{ID: jid, TenantID: tid})
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, fmt.Errorf("job %s: %w", jobID, ErrNotFound)
@@ -101,7 +100,7 @@ func (s *MoistureLogService) Get(ctx context.Context, jobID, tenantID string) (*
 		return nil, fmt.Errorf("get job %s for moisture log: %w", jobID, err)
 	}
 
-	storedEntries, err := s.q.ListDailyMoistureEntriesByJob(ctx, &store.ListDailyMoistureEntriesByJobParams{
+	storedEntries, err := s.store.ListDailyMoistureEntriesByJob(ctx, &store.ListDailyMoistureEntriesByJobParams{
 		JobID: jid, TenantID: tid,
 	})
 	if err != nil {
@@ -123,10 +122,15 @@ func (s *MoistureLogService) Get(ctx context.Context, jobID, tenantID string) (*
 		latestLoggedDate = &latest
 	}
 
+	var waterCategory *string
+	if job.WaterCategory.Valid {
+		category := job.WaterCategory.String
+		waterCategory = &category
+	}
+
 	return &DailyMoistureLog{
-		JobID:            pgUUIDString(job.ID),
-		WaterCategory:    nullableText(job.WaterCategory),
-		EntryCount:       len(entries),
+		JobID:            uuid.UUID(jid.Bytes).String(),
+		WaterCategory:    waterCategory,
 		LatestLoggedDate: latestLoggedDate,
 		Entries:          entries,
 	}, nil
@@ -146,7 +150,7 @@ func (s *MoistureLogService) UpdateWaterCategory(
 		return nil, fmt.Errorf("%w: invalid water_category", ErrValidation)
 	}
 
-	persisted, err := s.q.UpdateJobWaterCategory(ctx, &store.UpdateJobWaterCategoryParams{
+	persisted, err := s.store.UpdateJobWaterCategory(ctx, &store.UpdateJobWaterCategoryParams{
 		WaterCategory: toText(category),
 		ID:            jid,
 		TenantID:      tid,
@@ -157,7 +161,12 @@ func (s *MoistureLogService) UpdateWaterCategory(
 		}
 		return nil, fmt.Errorf("update water category for job %s: %w", jobID, err)
 	}
-	return &WaterCategoryResult{WaterCategory: nullableText(persisted)}, nil
+	var waterCategory *string
+	if persisted.Valid {
+		category := persisted.String
+		waterCategory = &category
+	}
+	return &WaterCategoryResult{WaterCategory: waterCategory}, nil
 }
 
 func (s *MoistureLogService) CreateEntry(
@@ -175,7 +184,7 @@ func (s *MoistureLogService) CreateEntry(
 		return nil, err
 	}
 
-	storedEntry, err := s.q.InsertDailyMoistureEntry(ctx, &store.InsertDailyMoistureEntryParams{
+	storedEntry, err := s.store.InsertDailyMoistureEntry(ctx, &store.InsertDailyMoistureEntryParams{
 		LoggedDate: loggedDate,
 		Readings:   readings,
 		JobID:      jid,
@@ -211,7 +220,7 @@ func (s *MoistureLogService) ReplaceEntry(
 		return nil, err
 	}
 
-	storedEntry, err := s.q.ReplaceDailyMoistureEntry(ctx, &store.ReplaceDailyMoistureEntryParams{
+	storedEntry, err := s.store.ReplaceDailyMoistureEntry(ctx, &store.ReplaceDailyMoistureEntryParams{
 		LoggedDate: loggedDate,
 		Readings:   readings,
 		ID:         eid,
@@ -238,7 +247,7 @@ func (s *MoistureLogService) DeleteEntry(ctx context.Context, jobID, entryID, te
 		return fmt.Errorf("%w: invalid entryID", ErrNotFound)
 	}
 
-	rows, err := s.q.DeleteDailyMoistureEntry(ctx, &store.DeleteDailyMoistureEntryParams{
+	rows, err := s.store.DeleteDailyMoistureEntry(ctx, &store.DeleteDailyMoistureEntryParams{
 		ID:       eid,
 		JobID:    jid,
 		TenantID: tid,
@@ -299,7 +308,7 @@ func validateDailyMoistureReadings(raw json.RawMessage) (DailyMoistureReadings, 
 		return DailyMoistureReadings{}, fmt.Errorf("%w: readings must contain all six groups", ErrValidation)
 	}
 
-	validatedGroups := make(map[string]DailyMoistureReadingGroup, len(groups))
+	validatedGroups := make(map[string]MoistureReadingValues, len(groups))
 	for _, groupName := range moistureReadingGroupNames {
 		groupValue, exists := groups[groupName]
 		if !exists {
@@ -329,25 +338,25 @@ func validateDailyMoistureReadings(raw json.RawMessage) (DailyMoistureReadings, 
 func validateDailyMoistureReadingGroup(
 	groupName string,
 	values map[string]any,
-) (DailyMoistureReadingGroup, error) {
-	var group DailyMoistureReadingGroup
+) (MoistureReadingValues, error) {
+	var group MoistureReadingValues
 	for readingName, rawValue := range values {
 		switch readingName {
 		case "relative_humidity", "temperature", "gpp":
 		default:
-			return DailyMoistureReadingGroup{}, fmt.Errorf(
+			return MoistureReadingValues{}, fmt.Errorf(
 				"%w: unknown reading %s.%s", ErrValidation, groupName, readingName,
 			)
 		}
 
 		number, ok := rawValue.(json.Number)
 		if !ok {
-			return DailyMoistureReadingGroup{}, fmt.Errorf(
+			return MoistureReadingValues{}, fmt.Errorf(
 				"%w: %s.%s must be a number", ErrValidation, groupName, readingName,
 			)
 		}
 		if err := validateDailyMoistureNumber(readingName, number); err != nil {
-			return DailyMoistureReadingGroup{}, fmt.Errorf("%s.%s: %w", groupName, readingName, err)
+			return MoistureReadingValues{}, fmt.Errorf("%s.%s: %w", groupName, readingName, err)
 		}
 		numberCopy := number
 		switch readingName {
@@ -370,19 +379,18 @@ func validateDailyMoistureNumber(readingName string, number json.Number) error {
 	if decimal := strings.IndexByte(raw, '.'); decimal >= 0 && len(raw)-decimal-1 > 2 {
 		return fmt.Errorf("%w: at most two decimal places are allowed", ErrValidation)
 	}
-	value, ok := new(big.Rat).SetString(raw)
-	if !ok {
+	value, err := strconv.ParseFloat(raw, 64)
+	if err != nil {
 		return fmt.Errorf("%w: invalid number", ErrValidation)
 	}
 
-	zero := new(big.Rat)
 	switch readingName {
 	case "relative_humidity":
-		if value.Cmp(zero) < 0 || value.Cmp(big.NewRat(100, 1)) > 0 {
+		if value < 0 || value > 100 {
 			return fmt.Errorf("%w: relative humidity must be between 0 and 100", ErrValidation)
 		}
 	case "gpp":
-		if value.Cmp(zero) < 0 {
+		if value < 0 {
 			return fmt.Errorf("%w: gpp cannot be negative", ErrValidation)
 		}
 	case "temperature":
@@ -402,7 +410,7 @@ func dailyMoistureEntryFromStore(storedEntry *store.DailyMoistureEntry) (DailyMo
 		return DailyMoistureEntry{}, fmt.Errorf("decode stored readings: %w", err)
 	}
 	return DailyMoistureEntry{
-		ID:         pgUUIDString(storedEntry.ID),
+		ID:         uuid.UUID(storedEntry.ID.Bytes).String(),
 		LoggedDate: storedEntry.LoggedDate.Time.Format(moistureLogDateLayout),
 		Readings:   readings,
 		CreatedAt:  storedEntry.CreatedAt.Time.UTC(),
@@ -422,15 +430,23 @@ func mapMoistureEntryWriteError(err error, jobID, loggedDate, operation string) 
 }
 
 func parseMoistureLogScope(jobID, tenantID string) (pgtype.UUID, pgtype.UUID, error) {
-	jid, err := parseUUID(jobID)
+	jid, err := validateID(jobID, "jobID")
 	if err != nil {
-		return pgtype.UUID{}, pgtype.UUID{}, fmt.Errorf("%w: invalid jobID", ErrNotFound)
+		return pgtype.UUID{}, pgtype.UUID{}, err
 	}
-	tid, err := parseUUID(tenantID)
+	tid, err := validateID(tenantID, "tenantID")
 	if err != nil {
-		return pgtype.UUID{}, pgtype.UUID{}, fmt.Errorf("%w: invalid tenantID", ErrNotFound)
+		return pgtype.UUID{}, pgtype.UUID{}, err
 	}
 	return jid, tid, nil
+}
+
+func validateID(id, key string) (pgtype.UUID, error) {
+	parsedID, err := parseUUID(id)
+	if err != nil {
+		return pgtype.UUID{}, fmt.Errorf("%w: invalid %s", ErrNotFound, key)
+	}
+	return parsedID, nil
 }
 
 func isWaterCategory(category string) bool {
@@ -440,19 +456,4 @@ func isWaterCategory(category string) bool {
 	default:
 		return false
 	}
-}
-
-func nullableText(value pgtype.Text) *string {
-	if !value.Valid {
-		return nil
-	}
-	text := value.String
-	return &text
-}
-
-func pgUUIDString(value pgtype.UUID) string {
-	if !value.Valid {
-		return ""
-	}
-	return uuid.UUID(value.Bytes).String()
 }

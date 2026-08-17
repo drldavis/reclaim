@@ -282,7 +282,6 @@ func TestMoistureLogServiceGetReturnsCanonicalEmptyLog(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, moistureTestJobID, log.JobID)
 	assert.Nil(t, log.WaterCategory)
-	assert.Zero(t, log.EntryCount)
 	assert.Nil(t, log.LatestLoggedDate)
 	assert.NotNil(t, log.Entries)
 	assert.Empty(t, log.Entries)
