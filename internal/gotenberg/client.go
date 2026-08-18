@@ -26,14 +26,34 @@ func NewClient(baseURL string) *Client {
 // Render converts an HTML document to PDF via Gotenberg's Chromium route.
 // The form file must be named index.html — Gotenberg treats it as the page entry point.
 func (c *Client) Render(ctx context.Context, html string) ([]byte, error) {
+	return c.render(ctx, []htmlDocument{{filename: "index.html", content: html}})
+}
+
+// RenderWithFooter converts an HTML document to PDF and supplies Gotenberg's
+// page-aware footer document alongside the page entry point.
+func (c *Client) RenderWithFooter(ctx context.Context, html, footerHTML string) ([]byte, error) {
+	return c.render(ctx, []htmlDocument{
+		{filename: "index.html", content: html},
+		{filename: "footer.html", content: footerHTML},
+	})
+}
+
+type htmlDocument struct {
+	filename string
+	content  string
+}
+
+func (c *Client) render(ctx context.Context, documents []htmlDocument) ([]byte, error) {
 	var body bytes.Buffer
 	w := multipart.NewWriter(&body)
-	part, err := w.CreateFormFile("files", "index.html")
-	if err != nil {
-		return nil, fmt.Errorf("create form file: %w", err)
-	}
-	if _, err := part.Write([]byte(html)); err != nil {
-		return nil, fmt.Errorf("write form file: %w", err)
+	for _, document := range documents {
+		part, err := w.CreateFormFile("files", document.filename)
+		if err != nil {
+			return nil, fmt.Errorf("create %s form file: %w", document.filename, err)
+		}
+		if _, err := part.Write([]byte(document.content)); err != nil {
+			return nil, fmt.Errorf("write %s form file: %w", document.filename, err)
+		}
 	}
 	if err := w.Close(); err != nil {
 		return nil, fmt.Errorf("close multipart writer: %w", err)

@@ -179,6 +179,11 @@ func main() {
 	api.DELETE("/line-items/:id", lineItemHandler.Delete)
 
 	gotenbergClient := gotenberg.NewClient(os.Getenv("GOTENBERG_URL"))
+	moisturePDFHandler := handler.NewMoisturePDFHandler(
+		service.NewMoisturePDFService(queries, gotenbergClient, r2Client, time.Now),
+	)
+	api.POST("/jobs/:jobId/moisture-log/pdf", moisturePDFHandler.Generate)
+
 	pdfHandler := handler.NewPDFHandler(service.NewPDFService(queries, gotenbergClient, r2Client))
 	api.POST("/jobs/:id/pdf", pdfHandler.Generate)
 	api.GET("/jobs/:id/pdf", pdfHandler.GetURL)
