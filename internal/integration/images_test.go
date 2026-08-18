@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
@@ -26,6 +27,11 @@ type imagePresignResponse struct {
 	ImageID       string            `json:"image_id"`
 	UploadURL     string            `json:"upload_url"`
 	UploadHeaders map[string]string `json:"upload_headers"`
+}
+
+type confirmedImageUpload struct {
+	storedImage *store.Image
+	createdAt   time.Time
 }
 
 func doPresignAs(t *testing.T, tenantID, userID, jobID, roomID, contentType string, contentLength int64) *http.Response {
@@ -160,7 +166,7 @@ func uploadAndConfirmImage(
 	roomID string,
 	contentType string,
 	data []byte,
-) (*store.Image, string) {
+) confirmedImageUpload {
 	t.Helper()
 	presign := mustPresign(t, jobID, roomID, contentType, int64(len(data)))
 	upload := putPresigned(t, presign, data, nil)
@@ -169,7 +175,15 @@ func uploadAndConfirmImage(
 	confirm := confirmImage(t, jobID, presign.ImageID)
 	defer confirm.Body.Close()
 	require.Equal(t, http.StatusOK, confirm.StatusCode)
-	return getImageRow(t, tenantID, presign.ImageID), presign.ImageID
+	var confirmed struct {
+		CreatedAt time.Time `json:"created_at"`
+	}
+	readJSON(t, confirm, &confirmed)
+	require.False(t, confirmed.CreatedAt.IsZero())
+	return confirmedImageUpload{
+		storedImage: getImageRow(t, tenantID, presign.ImageID),
+		createdAt:   confirmed.CreatedAt,
+	}
 }
 
 func TestImages(t *testing.T) {
@@ -391,12 +405,14 @@ func TestImages(t *testing.T) {
 
 		kitchenBytes := []byte("kitchen jpeg bytes")
 		bathBytes := []byte("bath png bytes")
-		kitchenImage, _ := uploadAndConfirmImage(
+		kitchenImage := uploadAndConfirmImage(
 			t, exportJobID, kitchenID, "image/jpeg", kitchenBytes,
 		)
-		_, _ = uploadAndConfirmImage(
+		bathImage := uploadAndConfirmImage(
 			t, exportJobID, bathID, "image/png", bathBytes,
 		)
+		kitchenDate := kitchenImage.createdAt.UTC().Format("2006-01-02")
+		bathDate := bathImage.createdAt.UTC().Format("2006-01-02")
 
 		export := doRequest(t, http.MethodGet, "/api/v1/jobs/"+exportJobID+"/images.zip", nil)
 		defer export.Body.Close()
@@ -415,8 +431,8 @@ func TestImages(t *testing.T) {
 			path string
 			data []byte
 		}{
-			{path: "Kitchen/Kitchen-01.jpg", data: kitchenBytes},
-			{path: "Bath/Bath-01.png", data: bathBytes},
+			{path: "Kitchen/" + kitchenDate + "/Kitchen-01.jpg", data: kitchenBytes},
+			{path: "Bath/" + bathDate + "/Bath-01.png", data: bathBytes},
 		} {
 			assert.Equal(t, want.path, archive.File[i].Name)
 			body, err := archive.File[i].Open()
@@ -478,7 +494,7 @@ func TestImages(t *testing.T) {
 
 		_, err = testS3.HeadObject(context.Background(), &s3.HeadObjectInput{
 			Bucket: aws.String(testObjectBucket),
-			Key:    aws.String(kitchenImage.ObjectKey),
+			Key:    aws.String(kitchenImage.storedImage.ObjectKey),
 		})
 		assert.Error(t, err, "deleting a room must delete its image objects")
 
@@ -497,6 +513,6 @@ func TestImages(t *testing.T) {
 		)
 		require.NoError(t, err)
 		require.Len(t, afterDeleteArchive.File, 1)
-		assert.Equal(t, "Bath/Bath-01.png", afterDeleteArchive.File[0].Name)
+		assert.Equal(t, "Bath/"+bathDate+"/Bath-01.png", afterDeleteArchive.File[0].Name)
 	})
 }
