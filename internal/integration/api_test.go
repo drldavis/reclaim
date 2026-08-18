@@ -181,7 +181,8 @@ func TestMain(m *testing.M) {
 	testS3 = s3c
 	testObjectBucket = testBucket
 
-	renderer := gotenberg.NewClient(gotenbergEndpoint)
+	renderer := &capturingIntegrationPDFRenderer{delegate: gotenberg.NewClient(gotenbergEndpoint)}
+	testPDFRenderer = renderer
 	objects := objectstore.NewClient(objectstore.Config{
 		Endpoint:        minioEndpoint,
 		AccessKeyID:     minioC.Username,
@@ -204,7 +205,12 @@ func migrationsDir() string {
 	return filepath.Join(filepath.Dir(filename), "..", "..", "db", "migrations")
 }
 
-func buildApp(queries *store.Queries, renderer service.PDFRenderer, objects *objectstore.Client) *echo.Echo {
+type integrationPDFRenderer interface {
+	service.PDFRenderer
+	service.MoisturePDFRenderer
+}
+
+func buildApp(queries *store.Queries, renderer integrationPDFRenderer, objects *objectstore.Client) *echo.Echo {
 	e := echo.New()
 	e.HideBanner = true
 
@@ -240,6 +246,11 @@ func buildApp(queries *store.Queries, renderer service.PDFRenderer, objects *obj
 	pdfH := handler.NewPDFHandler(service.NewPDFService(queries, renderer, objects))
 	api.POST("/jobs/:id/pdf", pdfH.Generate)
 	api.GET("/jobs/:id/pdf", pdfH.GetURL)
+
+	moisturePDFH := handler.NewMoisturePDFHandler(
+		service.NewMoisturePDFService(queries, renderer, objects, time.Now),
+	)
+	api.POST("/jobs/:jobId/moisture-log/pdf", moisturePDFH.Generate)
 
 	imageH := handler.NewImageHandler(service.NewImageService(queries, objects))
 	api.POST("/jobs/:jobId/images/presign", imageH.Presign)
