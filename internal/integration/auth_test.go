@@ -35,16 +35,22 @@ func TestAuthMiddlewareBehavior(t *testing.T) {
 	probeURL := ts.URL + "/api/v1/probe"
 
 	cases := []struct {
-		name   string
-		header string // empty string means no Authorization header
+		name       string
+		header     string // empty string means no Authorization header
+		wantStatus int
 	}{
-		{"no Authorization header", ""},
-		{"wrong scheme (Basic)", "Basic dXNlcjpwYXNz"},
-		{"scheme only, no space or token", "Bearer"},
-		{"Bearer with empty token", "Bearer "},
-		{"Bearer with plaintext non-JWT", "Bearer not-a-jwt-at-all"},
-		{"Bearer with malformed JWT segments", "Bearer bad.jwt.sig"},
-		{"Bearer with plausible JWT but invalid signature", "Bearer eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ1c2VyX3Rlc3QiLCJpYXQiOjE2MDAwMDAwMDB9.invalidsignature"},
+		{"no Authorization header", "", http.StatusUnauthorized},
+		{"wrong scheme (Basic)", "Basic dXNlcjpwYXNz", http.StatusUnauthorized},
+		{"scheme only, no space or token", "Bearer", http.StatusUnauthorized},
+		{"Bearer with empty token", "Bearer ", http.StatusUnauthorized},
+		{"Bearer with plaintext non-JWT", "Bearer not-a-jwt-at-all", http.StatusUnauthorized},
+		{"Bearer with malformed JWT segments", "Bearer bad.jwt.sig", http.StatusUnauthorized},
+		// A plausible JWT forces the middleware to fetch Clerk's JWKS. In this
+		// integration environment Clerk is unreachable, so the failure surfaces as
+		// 503 Service Unavailable rather than 401. AD-5 deliberately maps JWKS
+		// fetch failures to 503 to distinguish auth-service outages from invalid
+		// credentials.
+		{"Bearer with plausible JWT but unreachable Clerk JWKS", "Bearer eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ1c2VyX3Rlc3QiLCJpYXQiOjE2MDAwMDAwMDB9.invalidsignature", http.StatusServiceUnavailable},
 	}
 
 	for _, tc := range cases {
@@ -59,7 +65,7 @@ func TestAuthMiddlewareBehavior(t *testing.T) {
 			require.NoError(t, err)
 			defer resp.Body.Close()
 
-			assert.Equal(t, http.StatusUnauthorized, resp.StatusCode)
+			assert.Equal(t, tc.wantStatus, resp.StatusCode)
 		})
 	}
 }
