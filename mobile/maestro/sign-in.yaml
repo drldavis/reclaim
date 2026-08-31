@@ -10,6 +10,17 @@ appId: construction.reclaim
 ---
 - launchApp:
     stopApp: false
+
+# First launch after install shows an iOS "Open in Reclaim?" deep-link alert.
+# Wait for any alert animation, then dismiss it if present so the sign-in
+# screen is reachable.
+- waitForAnimationToEnd
+- runFlow:
+    when:
+      visible: "Open in Reclaim?"
+    commands:
+      - tapOn: "Open"
+
 - tapOn: "Email"
 - inputText: ${EMAIL}
 - tapOn: "Password"
