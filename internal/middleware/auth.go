@@ -43,16 +43,17 @@ var errUnknownKeyID = errors.New("unknown jwt key id")
 // fault, so it must not produce a 401.
 var errEmptyKeySet = errors.New("empty jwt key set")
 
+// jwkFetcher fetches the signing key for a given key ID. It's a seam: production
+// wires it to Clerk (fetchJSONWebKey), and tests substitute a fake so the cache's
+// hit/miss/expiry/prune behavior can be exercised without any network.
+type jwkFetcher func(ctx context.Context, kid string) (*clerk.JSONWebKey, error)
+
 // jwkCache memoizes Clerk's JSON Web Keys by key ID. Without it, verifying a
 // token fetches Clerk's whole key set over the network on every request (the SDK
 // does no caching of its own), putting a synchronous call to Clerk on the hot
 // path of every authenticated request. Keying by the token's key ID means a key
 // rotation — which mints a new key ID — misses the cache and re-fetches
 // automatically, so no explicit invalidation is needed.
-// jwkFetcher fetches the signing key for a given key ID. It's a seam: production
-// wires it to Clerk (fetchJSONWebKey), and tests substitute a fake so the cache's
-// hit/miss/expiry/prune behavior can be exercised without any network.
-type jwkFetcher func(ctx context.Context, kid string) (*clerk.JSONWebKey, error)
 
 // findKeyByID returns the key matching kid from set, or an error describing why
 // it cannot be found.
