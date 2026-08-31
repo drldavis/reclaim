@@ -11,6 +11,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { ApiError, AuthError } from '../lib/api';
 import { dark } from '../lib/colors';
 import { logger } from '../lib/logger';
+import { consumeSignInNotice, setSignInNotice } from '../lib/signInNotice';
 
 const AppTheme: Theme = {
   ...DarkTheme,
@@ -36,17 +37,35 @@ const tokenCache = {
 let isHandlingAuthError = false;
 
 function AuthedProviders({ children }: { children: React.ReactNode }) {
-  const { signOut } = useAuth();
+  const { signOut, isSignedIn } = useAuth();
   const signOutRef = useRef(signOut);
   signOutRef.current = signOut;
+  const isSignedInRef = useRef(isSignedIn);
+  isSignedInRef.current = isSignedIn;
 
-  const handleAuthError = () => {
+  const handleAuthError = async () => {
     if (isHandlingAuthError) return;
+    if (!isSignedInRef.current) return;
+
     isHandlingAuthError = true;
-    void signOutRef.current().finally(() => {
+    setSignInNotice('Session expired. Please sign in again.');
+
+    try {
+      await Promise.race([
+        signOutRef.current(),
+        new Promise<void>((_, reject) =>
+          setTimeout(() => reject(new Error('Sign-out timed out')), 10_000),
+        ),
+      ]);
+      router.replace('/(auth)/sign-in');
+      queryClient.clear();
+    } catch (error) {
+      consumeSignInNotice();
+      logger.error('Auth error sign-out failed', error);
+      Alert.alert("Couldn't sign out", 'Check your connection and try again.');
+    } finally {
       isHandlingAuthError = false;
-    });
-    router.replace({ pathname: '/(auth)/sign-in', params: { error: 'Session expired. Please sign in again.' } });
+    }
   };
 
   // Single source of truth for the app-wide error policy, shared by both caches:
