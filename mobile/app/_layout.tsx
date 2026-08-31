@@ -148,6 +148,7 @@ export default function RootLayout() {
         <ClerkProvider
           publishableKey={process.env.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY!}
           tokenCache={tokenCache}
+          experimental={{ rethrowOfflineNetworkErrors: true }}
         >
           <ThemeProvider value={AppTheme}>
             <AuthedProviders>

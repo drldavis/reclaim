@@ -1,5 +1,6 @@
 import { useAuth } from '@clerk/clerk-expo';
 import { File, type Directory } from 'expo-file-system';
+import { useRef } from 'react';
 
 const BASE_URL = `${process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:8080'}/api/v1`;
 
@@ -80,12 +81,15 @@ function downloadErrorStatus(error: unknown): number | null {
 // useApiClient returns a typed client bound to the current Clerk session.
 // Use this inside TanStack Query queryFns and mutationFns.
 export function useApiClient() {
-  const { getToken } = useAuth();
+  const { getToken, isSignedIn } = useAuth();
+  const isSignedInRef = useRef(isSignedIn);
+  isSignedInRef.current = isSignedIn;
 
   async function getAuthToken(options?: { skipCache: boolean }): Promise<string> {
     const token = await getToken(options);
-    if (!token) throw new AuthError();
-    return token;
+    if (token) return token;
+    if (!isSignedInRef.current) throw new AuthError();
+    throw new Error('Could not obtain an auth token');
   }
 
   // A 401 usually means the token expired in transit: Clerk session JWTs live
