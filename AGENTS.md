@@ -15,6 +15,19 @@ The canonical standards and review workflow live in `.agents/skills/readability-
 
 At a high level, design interfaces from the caller inward, use one precise term and representation for each concept, separate transport from state transitions and presentation, preserve stable identity, and keep secondary failures from rewriting the truth of successful primary operations.
 
+## Testing Philosophy
+
+Tests should build confidence in observable behavior, not mirror the implementation.
+
+- Prefer black-box tests through the narrowest meaningful public interface. An internal refactor that preserves behavior should not require test changes.
+- Derive test cases from requirements and expected functionality, not from the structure of the implementation.
+- Assert on the result or state exposed through the public interface, not on which collaborators were called, how they were called, or what requests they received. An external call is still an implementation detail unless making that exact call is itself a product requirement.
+- Use mocks, fakes, and test servers sparingly. A system boundary such as the network, clock, filesystem, database, or a third-party service makes a test double permissible, not automatically valuable. Use one to supply controlled inputs or failures when exercising meaningful behavior beyond that boundary, not merely to assert that wiring made the expected call.
+- For thin adapters and wrappers whose behavior is primarily delegating or translating an external protocol, prefer a real integration test that verifies the resulting functionality when the risk justifies it. Otherwise, it is acceptable to leave straightforward wiring untested rather than reproduce the implementation in a mock-based test.
+- Unit-test meaningful logic rather than boilerplate wiring. When logic is difficult to test, consider refactoring it into a focused pure function with explicit inputs and outputs when that produces a clearer design.
+- Straightforward, low-risk code that is unlikely to contain meaningful bugs may not need a test. Use judgment based on risk and the confidence a test would add.
+- Test coverage is not a project goal or an important success metric. Do not add low-value tests solely to increase a coverage percentage.
+
 ## Logging in for testing
 
 Use the following credentials if you ever need to login to the dev app:
