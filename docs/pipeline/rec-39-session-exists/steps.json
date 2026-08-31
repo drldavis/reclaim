@@ -1,0 +1,46 @@
+{
+  "steps": [
+    {
+      "number": 1,
+      "title": "Make sign-out clear session and cached data reliably",
+      "instructions": "Implement only Step 1 from docs/pipeline/rec-39-session-exists/implementation-plan.md. Read the plan's goal, architecture decisions AD-3 and AD-6, Step 1 changes, invariants, tests, and failure semantics before editing. Add the sign-in notice module and tests; make auth-error and Settings sign-out bounded, awaited, cache-safe, and visibly fail without clearing a live session. Do not implement route guards or any later step. Do not commit.",
+      "verification": "go build ./... && go vet ./... && go test ./... && golangci-lint run && (cd mobile && npx expo lint && npm run typecheck && npm test)",
+      "commitMessage": "Make sign-out clear session and cached data reliably"
+    },
+    {
+      "number": 2,
+      "title": "Guard auth and app route groups by session state",
+      "instructions": "Implement only Step 2 from docs/pipeline/rec-39-session-exists/implementation-plan.md. Read architecture decisions AD-1, AD-2, and AD-4 plus the complete Step 2 specification. Add session-state guards to the auth and app route-group layouts without changing their existing Stack configuration or app/index.tsx. Steps before this one are already committed. Do not implement later steps. Do not commit.",
+      "verification": "go build ./... && go vet ./... && go test ./... && golangci-lint run && (cd mobile && npx expo lint && npm run typecheck && npm test)",
+      "commitMessage": "Guard auth and app route groups by session state"
+    },
+    {
+      "number": 3,
+      "title": "Distinguish unreachable auth service from invalid credentials",
+      "instructions": "Implement only Step 3 from docs/pipeline/rec-39-session-exists/implementation-plan.md. Read architecture decision AD-5, the complete Step 3 mobile and Go changes, invariants, tests, and carried risk. Preserve valid sessions when Clerk is unreachable, explicitly separate JWKS fetch failure from unknown key ID, and add the specified Go tests. Steps before this one are already committed. Do not implement later steps. Do not commit.",
+      "verification": "go build ./... && go vet ./... && go test ./... && golangci-lint run && (cd mobile && npx expo lint && npm run typecheck && npm test)",
+      "commitMessage": "Distinguish unreachable auth service from invalid credentials"
+    },
+    {
+      "number": 4,
+      "title": "Use Clerk's maintained SecureStore token cache",
+      "instructions": "Implement only Step 4 from docs/pipeline/rec-39-session-exists/implementation-plan.md. Replace the hand-rolled SecureStore token cache with Clerk's maintained tokenCache export exactly as specified, preserving the rest of the provider configuration. Steps before this one are already committed. Do not implement later steps. Do not commit.",
+      "verification": "go build ./... && go vet ./... && go test ./... && golangci-lint run && (cd mobile && npx expo lint && npm run typecheck && npm test)",
+      "commitMessage": "Use Clerk's maintained SecureStore token cache"
+    },
+    {
+      "number": 5,
+      "title": "Handle sign-in outcomes the app currently drops",
+      "instructions": "Implement only Step 5 from docs/pipeline/rec-39-session-exists/implementation-plan.md. Read the full Step 5 specification and non-goals. Add human-readable status mapping and tests, log raw incomplete statuses, and recover from session_exists with at most one sign-out-and-retry while leaving the broader Clerk error cleanup for REC-41. Steps before this one are already committed. Do not implement later steps. Do not commit.",
+      "verification": "go build ./... && go vet ./... && go test ./... && golangci-lint run && (cd mobile && npx expo lint && npm run typecheck && npm test)",
+      "commitMessage": "Handle sign-in outcomes the app currently drops"
+    },
+    {
+      "number": 6,
+      "title": "Preserve existing tenant name when Clerk lookup fails",
+      "instructions": "Implement only Step 6 from docs/pipeline/rec-39-session-exists/implementation-plan.md. Change UpsertTenant so an empty incoming Clerk organization name preserves an existing non-empty name while non-empty renames still propagate; regenerate sqlc output and add the specified real-database integration coverage. Steps before this one are already committed. Do not commit.",
+      "verification": "go build ./... && go vet ./... && go test ./... && golangci-lint run && go test -tags=integration -v -count=1 -timeout=120s ./internal/integration/... && (cd mobile && npx expo lint && npm run typecheck && npm test)",
+      "commitMessage": "Preserve existing tenant name when Clerk lookup fails"
+    }
+  ]
+}
