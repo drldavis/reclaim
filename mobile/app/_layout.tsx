@@ -1,10 +1,10 @@
 import '../global.css';
 import { ClerkProvider, useAuth } from '@clerk/clerk-expo';
+import { tokenCache } from '@clerk/clerk-expo/token-cache';
 import { BottomSheetModalProvider } from '@gorhom/bottom-sheet';
 import { DarkTheme, ThemeProvider, type Theme } from '@react-navigation/native';
 import { MutationCache, QueryCache, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { router, Slot } from 'expo-router';
-import * as SecureStore from 'expo-secure-store';
 import { useRef, useState } from 'react';
 import { ActivityIndicator, Alert, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -21,15 +21,6 @@ const AppTheme: Theme = {
     card: dark.background,
     text: dark.foreground,
     border: dark.border,
-  },
-};
-
-const tokenCache = {
-  async getToken(key: string) {
-    return SecureStore.getItemAsync(key);
-  },
-  async saveToken(key: string, value: string) {
-    return SecureStore.setItemAsync(key, value);
   },
 };
 
