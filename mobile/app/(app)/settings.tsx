@@ -1,6 +1,8 @@
 import { useAuth } from "@clerk/clerk-expo";
+import { useQueryClient } from "@tanstack/react-query";
 import Constants from "expo-constants";
 import { Stack, useRouter } from "expo-router";
+import { useState } from "react";
 import {
   Alert,
   Linking,
@@ -101,10 +103,26 @@ export default function SettingsScreen() {
   const { signOut } = useAuth();
   const router = useRouter();
   const { me, error } = useMe();
+  const queryClient = useQueryClient();
+  const [signingOut, setSigningOut] = useState(false);
 
   async function handleSignOut() {
-    await signOut();
-    router.replace("/sign-in");
+    setSigningOut(true);
+    try {
+      await Promise.race([
+        signOut(),
+        new Promise<void>((_, reject) =>
+          setTimeout(() => reject(new Error('Sign-out timed out')), 10_000),
+        ),
+      ]);
+      router.replace('/sign-in');
+      queryClient.clear();
+    } catch (error) {
+      logger.error('Settings sign-out failed', error);
+      Alert.alert("Couldn't sign out", 'Check your connection and try again.');
+    } finally {
+      setSigningOut(false);
+    }
   }
 
   return (
@@ -194,9 +212,9 @@ export default function SettingsScreen() {
         <ListCard className="mt-4">
           <ActionRow
             icon="exit-outline"
-            label="Sign Out"
+            label={signingOut ? "Signing Out..." : "Sign Out"}
             destructive
-            onPress={handleSignOut}
+            onPress={signingOut ? undefined : handleSignOut}
             last
           />
         </ListCard>

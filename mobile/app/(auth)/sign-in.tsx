@@ -1,20 +1,20 @@
 import { useSignIn } from "@clerk/clerk-expo";
-import { useLocalSearchParams, useRouter } from "expo-router";
+import { useRouter } from "expo-router";
 import { useState } from "react";
 import { View, Keyboard, Pressable } from "react-native";
 import { KeyboardAvoider } from "../../components/KeyboardAvoider";
 import { Button, Input, Text } from "../../components/ui";
+import { consumeSignInNotice } from "../../lib/signInNotice";
 import { useFieldFocus } from "../../lib/useFieldFocus";
 
 export default function SignInScreen() {
   const { signIn, setActive, isLoaded } = useSignIn();
   const router = useRouter();
-  const params = useLocalSearchParams<{ error?: string }>();
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(params.error ?? null);
+  const [error, setError] = useState<string | null>(consumeSignInNotice());
 
   const { registerRef, focusField } = useFieldFocus<"email" | "password">();
 
