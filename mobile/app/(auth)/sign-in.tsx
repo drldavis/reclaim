@@ -1,20 +1,26 @@
-import { useSignIn } from "@clerk/clerk-expo";
+import { useClerk, useSignIn } from "@clerk/clerk-expo";
 import { useRouter } from "expo-router";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { View, Keyboard, Pressable } from "react-native";
 import { KeyboardAvoider } from "../../components/KeyboardAvoider";
 import { Button, Input, Text } from "../../components/ui";
 import { consumeSignInNotice } from "../../lib/signInNotice";
+import { describeSignInStatus } from "../../lib/signInStatus";
+import { logger } from "../../lib/logger";
 import { useFieldFocus } from "../../lib/useFieldFocus";
 
 export default function SignInScreen() {
   const { signIn, setActive, isLoaded } = useSignIn();
+  const { signOut } = useClerk();
   const router = useRouter();
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  // Guards the session_exists retry so it can fire at most once per attempt.
+  const hasRetriedRef = useRef(false);
 
   useEffect(() => {
     const notice = consumeSignInNotice();
@@ -28,6 +34,8 @@ export default function SignInScreen() {
 
     setError(null);
     setLoading(true);
+    hasRetriedRef.current = false;
+
     try {
       const result = await signIn.create({
         identifier: email,
@@ -38,11 +46,24 @@ export default function SignInScreen() {
         await setActive({ session: result.createdSessionId });
         router.replace("/(app)");
       } else {
-        setError(`Sign-in incomplete (${result.status})`);
+        logger.error("Sign-in incomplete", { status: result.status });
+        setError(describeSignInStatus(result.status ?? ""));
       }
     } catch (err: any) {
+      const clerkError = err.errors?.[0];
+      if (clerkError?.code === "session_exists" && !hasRetriedRef.current) {
+        hasRetriedRef.current = true;
+        try {
+          await signOut();
+        } catch {
+          // If sign-out also fails, fall through to normal error display.
+        }
+        return handleSignIn();
+      }
+
+      logger.error("Sign-in failed", { code: clerkError?.code, message: clerkError?.message });
       setError(
-        err.errors?.[0]?.message ?? "Something went wrong. Please try again.",
+        clerkError?.message ?? "Something went wrong. Please try again.",
       );
     } finally {
       setLoading(false);
