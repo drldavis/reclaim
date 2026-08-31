@@ -110,12 +110,12 @@ export default function SettingsScreen() {
     setSigningOut(true);
     try {
       await Promise.race([
-        signOut(),
+        signOut().catch(() => {}),
         new Promise<void>((_, reject) =>
           setTimeout(() => reject(new Error('Sign-out timed out')), 10_000),
         ),
       ]);
-      router.replace('/sign-in');
+      router.replace('/(auth)/sign-in');
       queryClient.clear();
     } catch (error) {
       logger.error('Settings sign-out failed', error);
