@@ -15,6 +15,7 @@ import (
 	clerkjwt "github.com/clerk/clerk-sdk-go/v2/jwt"
 	clerkorg "github.com/clerk/clerk-sdk-go/v2/organization"
 	clerkuser "github.com/clerk/clerk-sdk-go/v2/user"
+	"github.com/clerk/clerk-sdk-go/v2/jwks"
 	"github.com/drldavis/reclaim/internal/store"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -33,6 +34,15 @@ const (
 // so this is just a safety net to bound staleness and memory.
 const jwkCacheTTL = time.Hour
 
+// errUnknownKeyID means Clerk returned a usable key set but it contains no key
+// with the ID the token names — a forged, stale, rotated-out, or
+// foreign-instance token. The client's fault.
+var errUnknownKeyID = errors.New("unknown jwt key id")
+
+// errEmptyKeySet means Clerk answered without usable keys. Never the client's
+// fault, so it must not produce a 401.
+var errEmptyKeySet = errors.New("empty jwt key set")
+
 // jwkCache memoizes Clerk's JSON Web Keys by key ID. Without it, verifying a
 // token fetches Clerk's whole key set over the network on every request (the SDK
 // does no caching of its own), putting a synchronous call to Clerk on the hot
@@ -44,9 +54,41 @@ const jwkCacheTTL = time.Hour
 // hit/miss/expiry/prune behavior can be exercised without any network.
 type jwkFetcher func(ctx context.Context, kid string) (*clerk.JSONWebKey, error)
 
+// findKeyByID returns the key matching kid from set, or an error describing why
+// it cannot be found.
+func findKeyByID(set *clerk.JSONWebKeySet, kid string) (*clerk.JSONWebKey, error) {
+	if set == nil || len(set.Keys) == 0 {
+		return nil, errEmptyKeySet
+	}
+	for _, k := range set.Keys {
+		if k.KeyID == kid {
+			return k, nil
+		}
+	}
+	return nil, fmt.Errorf("%w: %s", errUnknownKeyID, kid)
+}
+
 // fetchJSONWebKey is the production jwkFetcher — it asks Clerk for the key set.
 func fetchJSONWebKey(ctx context.Context, kid string) (*clerk.JSONWebKey, error) {
-	return clerkjwt.GetJSONWebKey(ctx, &clerkjwt.GetJSONWebKeyParams{KeyID: kid})
+	// We call the JWKS endpoint directly rather than using clerkjwt.GetJSONWebKey
+	// because the latter collapses transport failures and "key not in set" into
+	// indistinguishable plain errors. We need to separate them to return 503 for
+	// Clerk being unreachable and 401 for an unknown key ID.
+	set, err := (&jwks.Client{Backend: clerk.GetBackend()}).Get(ctx, &jwks.GetParams{})
+	if err != nil {
+		return nil, fmt.Errorf("fetch jwks: %w", err)
+	}
+	return findKeyByID(set, kid)
+}
+
+// jwkFetchErrorStatus maps a JWKS fetch/lookup error to the correct HTTP status.
+// Only errUnknownKeyID yields 401; everything else (transport failure, empty set,
+// API error) yields 503 because it's not the client's fault.
+func jwkFetchErrorStatus(err error) int {
+	if errors.Is(err, errUnknownKeyID) {
+		return http.StatusUnauthorized
+	}
+	return http.StatusServiceUnavailable
 }
 
 type jwkCache struct {
@@ -147,14 +189,19 @@ func Auth(q *store.Queries) echo.MiddlewareFunc {
 
 			jwk, err := keys.get(ctx, unverified.KeyID)
 			if err != nil {
-				// We couldn't obtain Clerk's signing key (cold cache + Clerk
-				// unreachable, or an unrecognized key ID). This is not necessarily
-				// the client's fault, but we can't validate the token, so reject.
-				slog.WarnContext(ctx, "could not resolve jwt signing key",
+				status := jwkFetchErrorStatus(err)
+				if status == http.StatusUnauthorized {
+					slog.WarnContext(ctx, "jwt key id not found in clerk key set",
+						"path", c.Request().URL.Path,
+						"error", err,
+					)
+					return echo.NewHTTPError(http.StatusUnauthorized, "invalid token")
+				}
+				slog.ErrorContext(ctx, "could not fetch clerk jwks",
 					"path", c.Request().URL.Path,
 					"error", err,
 				)
-				return echo.NewHTTPError(http.StatusUnauthorized, "invalid token")
+				return echo.NewHTTPError(http.StatusServiceUnavailable, "authentication service unavailable")
 			}
 
 			claims, err := clerkjwt.Verify(ctx, &clerkjwt.VerifyParams{

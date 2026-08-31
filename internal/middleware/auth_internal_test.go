@@ -3,6 +3,7 @@ package middleware
 import (
 	"context"
 	"errors"
+	"fmt"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -241,4 +242,95 @@ func TestExtractClerkProfile(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestFindKeyByID(t *testing.T) {
+	t.Run("set containing the requested kid returns that key", func(t *testing.T) {
+		set := &clerk.JSONWebKeySet{
+			Keys: []*clerk.JSONWebKey{
+				{KeyID: "kid-a"},
+				{KeyID: "kid-b"},
+			},
+		}
+		key, err := findKeyByID(set, "kid-b")
+		if err != nil {
+			t.Fatalf("expected no error, got %v", err)
+		}
+		if key.KeyID != "kid-b" {
+			t.Errorf("expected key id kid-b, got %s", key.KeyID)
+		}
+	})
+
+	t.Run("non-empty set without the kid returns errUnknownKeyID", func(t *testing.T) {
+		set := &clerk.JSONWebKeySet{
+			Keys: []*clerk.JSONWebKey{{KeyID: "kid-a"}},
+		}
+		_, err := findKeyByID(set, "kid-missing")
+		if !errors.Is(err, errUnknownKeyID) {
+			t.Errorf("expected errUnknownKeyID, got %v", err)
+		}
+	})
+
+	t.Run("set with Keys empty returns errEmptyKeySet", func(t *testing.T) {
+		set := &clerk.JSONWebKeySet{Keys: []*clerk.JSONWebKey{}}
+		_, err := findKeyByID(set, "kid-a")
+		if !errors.Is(err, errEmptyKeySet) {
+			t.Errorf("expected errEmptyKeySet, got %v", err)
+		}
+	})
+
+	t.Run("nil set returns errEmptyKeySet", func(t *testing.T) {
+		_, err := findKeyByID(nil, "kid-a")
+		if !errors.Is(err, errEmptyKeySet) {
+			t.Errorf("expected errEmptyKeySet, got %v", err)
+		}
+	})
+}
+
+func TestJWKFetchErrorStatus(t *testing.T) {
+	t.Run("errUnknownKeyID returns 401", func(t *testing.T) {
+		if got := jwkFetchErrorStatus(errUnknownKeyID); got != 401 {
+			t.Errorf("expected 401, got %d", got)
+		}
+	})
+
+	t.Run("wrapped errUnknownKeyID returns 401", func(t *testing.T) {
+		wrapped := fmt.Errorf("fetch jwks: %w", errUnknownKeyID)
+		if got := jwkFetchErrorStatus(wrapped); got != 401 {
+			t.Errorf("expected 401, got %d", got)
+		}
+	})
+
+	t.Run("errEmptyKeySet returns 503", func(t *testing.T) {
+		if got := jwkFetchErrorStatus(errEmptyKeySet); got != 503 {
+			t.Errorf("expected 503, got %d", got)
+		}
+	})
+
+	t.Run("plain transport error returns 503", func(t *testing.T) {
+		if got := jwkFetchErrorStatus(errors.New("dial tcp: connection refused")); got != 503 {
+			t.Errorf("expected 503, got %d", got)
+		}
+	})
+
+	t.Run("clerk API error with 401 returns 503", func(t *testing.T) {
+		apiErr := &clerk.APIErrorResponse{HTTPStatusCode: 401}
+		if got := jwkFetchErrorStatus(apiErr); got != 503 {
+			t.Errorf("expected 503, got %d", got)
+		}
+	})
+
+	t.Run("clerk API error with 429 returns 503", func(t *testing.T) {
+		apiErr := &clerk.APIErrorResponse{HTTPStatusCode: 429}
+		if got := jwkFetchErrorStatus(apiErr); got != 503 {
+			t.Errorf("expected 503, got %d", got)
+		}
+	})
+
+	t.Run("clerk API error with 500 returns 503", func(t *testing.T) {
+		apiErr := &clerk.APIErrorResponse{HTTPStatusCode: 500}
+		if got := jwkFetchErrorStatus(apiErr); got != 503 {
+			t.Errorf("expected 503, got %d", got)
+		}
+	})
 }
