@@ -52,7 +52,7 @@ function AuthedProviders({ children }: { children: React.ReactNode }) {
 
     try {
       await Promise.race([
-        signOutRef.current(),
+        signOutRef.current().catch(() => {}),
         new Promise<void>((_, reject) =>
           setTimeout(() => reject(new Error('Sign-out timed out')), 10_000),
         ),

@@ -1,6 +1,6 @@
 import { useSignIn } from "@clerk/clerk-expo";
 import { useRouter } from "expo-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { View, Keyboard, Pressable } from "react-native";
 import { KeyboardAvoider } from "../../components/KeyboardAvoider";
 import { Button, Input, Text } from "../../components/ui";
@@ -14,7 +14,12 @@ export default function SignInScreen() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(consumeSignInNotice());
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const notice = consumeSignInNotice();
+    if (notice) setError(notice);
+  }, []);
 
   const { registerRef, focusField } = useFieldFocus<"email" | "password">();
 

@@ -1,8 +1,15 @@
-import { Stack } from 'expo-router';
+import { useAuth } from '@clerk/clerk-expo';
+import { Redirect, Stack } from 'expo-router';
 import { useTheme } from '../../lib/theme-context';
 
 export default function AppLayout() {
   const colors = useTheme();
+  const { isSignedIn } = useAuth();
+
+  if (!isSignedIn) {
+    return <Redirect href="/(auth)/sign-in" />;
+  }
+
   return (
     <Stack screenOptions={{ headerShadowVisible: false, headerTintColor: colors.primary }}>
       <Stack.Screen name="index" options={{ title: 'Jobs', headerBackVisible: false }} />
