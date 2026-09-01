@@ -1,0 +1,53 @@
+{
+  "steps": [
+    {
+      "number": 1,
+      "title": "Add Job Report backend data and composition",
+      "instructions": "Implement the backend foundations for REC-38's server-owned Job Report. Read the REC-38 Linear ticket and existing job, image, humidity-reading, object-store, and PDF service boundaries before editing. Add only the database model/metadata needed for the current generated report, tenant-scoped queries, and a report composition service that reads Job details, line items, completed photos, and humidity readings from one request-start snapshot. Include device-time-zone handling, authoritative filename generation with the required fallback, section filtering, demo-sheet ordering, photo grouping/order inputs, and humidity date/value filtering. Keep report publication and mobile UI out of this step. Add focused service tests for the composition and naming rules. Do not commit.",
+      "verification": "go build ./... && go vet ./... && go test ./...",
+      "commitMessage": "Add Job Report backend composition"
+    },
+    {
+      "number": 2,
+      "title": "Render the unified Job Report PDF",
+      "instructions": "Implement the PDF renderer and templates for the REC-38 Job Report using the composition contract from Step 1. Use US Letter portrait pages, the exact Job Report section order and titles, new-page major sections, tenant branding rules, em-dash missing values, complete Job details, Demo Sheet empty states, four-per-page contain-style photos, filtered Daily Humidity Readings, and global Page X of Y footers. Preserve numeric zero values and HTML-escape user-derived content. Add renderer/template tests covering populated and empty sections, ordering, layout inputs, branding, filename fallback, and footer/page-number markup. Do not add API routes or mobile changes. Do not commit.",
+      "verification": "go build ./... && go vet ./... && go test ./...",
+      "commitMessage": "Render the unified Job Report PDF"
+    },
+    {
+      "number": 3,
+      "title": "Publish and retrieve current Job Reports",
+      "instructions": "Implement authenticated backend generation and current-report retrieval for REC-38. Connect the composition and renderer to image retrieval, PDF upload, current-report metadata, atomic publication, signed-URL retrieval, and the required failure semantics: failed generation or viewing preserves the prior snapshot and timestamp, while concurrent successful generations use last-successful-completion ordering. Add the generation and retrieval handlers and production/integration routes with tenant scoping, device IANA time-zone validation, contextual errors, and AuthError propagation. Remove or stop exposing the superseded standalone export endpoints only when this step's replacement routes are ready. Add integration coverage for empty/populated combinations, snapshot preservation, tenant isolation, filename, and current-report retrieval. Do not implement the mobile Job Detail card. Do not commit.",
+      "verification": "go build ./... && go vet ./... && go test ./... && go test -tags=integration -v -count=1 -timeout=120s ./internal/integration/...",
+      "commitMessage": "Publish and retrieve current Job Reports"
+    },
+    {
+      "number": 4,
+      "title": "Add mobile Job Report actions",
+      "instructions": "Implement the mobile Job Detail Job Report card and API hooks for REC-38. Replace the old export presentation with one card showing Not generated, Generate or Regenerate, and View states; display the precise local generated timestamp with time-zone abbreviation; keep View available during regeneration and pending photo uploads when an older snapshot exists; and open the fresh signed URL in Apple's system PDF preview/browser. Use the existing authenticated API, file-system, sharing, query, logging, and local-error patterns. Keep AuthError owned by the root session-expiry path and preserve prior report metadata on failures. Add or update pure mobile tests for report state/formatting where the project supports them. Do not implement pending-upload cleanup or legacy endpoint deletion beyond what is required to compile this card. Do not commit.",
+      "verification": "go build ./... && go vet ./... && go test ./... && (cd mobile && npx expo lint && npm run typecheck && npm test)",
+      "commitMessage": "Add mobile Job Report actions"
+    },
+    {
+      "number": 5,
+      "title": "Gate reports on photo upload state",
+      "instructions": "Implement REC-38 photo-upload interaction semantics. Ensure Generate and Regenerate are disabled while recent photo uploads are pending, show Waiting for N photo uploads..., automatically unblock after uploads complete, and keep View available for an existing snapshot. Add cancellation cleanup so failed or abandoned uploads remove their pending server record immediately. At 10 or more completed photos, show the required long-generation guidance without confirmation. Add behavioral tests at the narrowest existing service/API/mobile seams for pending gating, cancellation cleanup, and unblocking. Do not change the Job Report PDF layout or introduce a product-level photo cap. Do not commit.",
+      "verification": "go build ./... && go vet ./... && go test ./... && go test -tags=integration -v -count=1 -timeout=120s ./internal/integration/... && (cd mobile && npx expo lint && npm run typecheck && npm test)",
+      "commitMessage": "Gate Job Reports on photo upload state"
+    },
+    {
+      "number": 6,
+      "title": "Remove superseded export flows",
+      "instructions": "Remove the separate demo-sheet PDF, photo ZIP, and standalone Daily Humidity Readings PDF endpoints, hooks, actions, and dedicated mobile sharing flow as required by REC-38. Update route registries, API types, query invalidation, and Job Detail so only the unified Job Report flow remains, without backward-compatibility shims. Preserve unrelated demo-sheet, photo, and humidity CRUD behavior. Add regression coverage proving the old routes/actions are absent and the unified card remains the only export surface. Do not commit.",
+      "verification": "go build ./... && go vet ./... && go test ./... && go test -tags=integration -v -count=1 -timeout=120s ./internal/integration/... && (cd mobile && npx expo lint && npm run typecheck && npm test)",
+      "commitMessage": "Remove superseded export flows"
+    },
+    {
+      "number": 7,
+      "title": "Verify the complete Job Report workflow",
+      "instructions": "Complete REC-38 verification without broadening scope. Review the full diff against the Linear ticket, add only missing high-value behavioral tests for snapshot consistency, atomic publication, ordering, tenant isolation, failure preservation, and mobile state transitions, and ensure generated files are current. Run the repository's backend and mobile checks, the exact CI golangci-lint version, the integration suite, the explicit-UDID iOS build and Maestro flow, and capture/read the final Job Report card and PDF preview screenshots as required by the ticket. Do not commit.",
+      "verification": "go build ./... && go vet ./... && go test ./... && go test -tags=integration -v -count=1 -timeout=120s ./internal/integration/... && go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.11.4 run && (cd mobile && npx expo lint && npm run typecheck && npm test)",
+      "commitMessage": "Verify the complete Job Report workflow"
+    }
+  ]
+}
