@@ -20,7 +20,7 @@ func (h *HumidityReadingsPDFHandler) Generate(c echo.Context) error {
 	var body struct {
 		TimeZone string `json:"time_zone"`
 	}
-	if err := decodeStrictJSON(c.Request().Body, &body); err != nil || body.TimeZone == "" {
+	if err := c.Bind(&body); err != nil || body.TimeZone == "" {
 		return echo.NewHTTPError(http.StatusBadRequest, "time_zone is required")
 	}
 

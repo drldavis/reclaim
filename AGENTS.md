@@ -159,6 +159,8 @@ reclaim/
 - `internal/service/` — business logic and input validation; returns typed errors (`ErrNotFound`, `ErrValidation`) from `service/errors.go`
 - `internal/store/` — sqlc-generated type-safe query functions; no raw SQL outside of `db/queries/*.sql`
 
+**Request decoding** — default to Echo's `c.Bind()` for request bodies, consistent with existing handlers. Introduce custom JSON decoding or request wrappers only when a concrete API requirement cannot be expressed with `c.Bind()`; document that requirement in code and cover it with a focused test.
+
 Auth runs as Echo middleware in `internal/middleware/auth.go`: validates Clerk JWT, upserts tenant/user on first request, stores `tenantID` and `userID` in Echo context. Every store query is scoped by `tenant_id` — multi-tenancy is enforced at the data layer, not in business logic.
 
 ### API Routes
