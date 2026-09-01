@@ -1,11 +1,11 @@
-# Signs in to the dev app and dismisses the iOS Save Password prompt. Assumes
-# the app is signed out (fresh install or after sign-out) — if already signed
-# in, this flow fails at the Email tap.
+# Signs in to the dev app and dismisses the iOS Save Password prompt.
+# Only performs the sign-in steps when the login view is showing; if the app
+# is already signed in, the flow skips ahead to the Jobs screen.
 #
 # Usage:
 #   maestro --device <UDID> test maestro/sign-in.yaml \
 #     -e EMAIL=claude_clerk_test@test.com -e PASSWORD=<see repo CLAUDE.md>
-# or via the Maestro MCP `run` tool with { files, env }.
+# Always run through the Maestro CLI with an explicit simulator UDID.
 appId: construction.reclaim
 ---
 - launchApp:
@@ -21,15 +21,23 @@ appId: construction.reclaim
     commands:
       - tapOn: "Open"
 
-- tapOn: "Email"
-- inputText: ${EMAIL}
-- tapOn: "Password"
-- inputText: ${PASSWORD}
-- tapOn: "Sign In"
-- extendedWaitUntil:
-    visible: "Not Now"
-    timeout: 30000
-- tapOn: "Not Now"
+# Only run the sign-in steps when the login view is actually showing. This
+# lets the same flow run safely during a cold start (signed out) or a warm
+# relaunch (already signed in).
+- runFlow:
+    when:
+      visible: "Sign In"
+    commands:
+      - tapOn: "Email"
+      - inputText: ${EMAIL}
+      - tapOn: "Password"
+      - inputText: ${PASSWORD}
+      - tapOn: "Sign In"
+      - extendedWaitUntil:
+          visible: "Not Now"
+          timeout: 30000
+      - tapOn: "Not Now"
+
 - extendedWaitUntil:
     visible: "Jobs"
     timeout: 30000

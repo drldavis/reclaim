@@ -161,16 +161,16 @@ func main() {
 	api.POST("/jobs", jobHandler.Create)
 	api.GET("/jobs/:id", jobHandler.Get)
 	api.PATCH("/jobs/:id", jobHandler.Update)
+	api.PUT("/jobs/:jobId/water-category", jobHandler.UpdateWaterCategory)
 	api.DELETE("/jobs/:id", jobHandler.Delete)
 
-	moistureLogHandler := handler.NewMoistureLogHandler(
-		service.NewMoistureLogService(queries, time.Now),
+	humidityReadingsHandler := handler.NewHumidityReadingsHandler(
+		service.NewHumidityReadingsService(queries, time.Now),
 	)
-	api.GET("/jobs/:jobId/moisture-log", moistureLogHandler.Get)
-	api.PUT("/jobs/:jobId/water-category", moistureLogHandler.UpdateWaterCategory)
-	api.POST("/jobs/:jobId/moisture-log/entries", moistureLogHandler.CreateEntry)
-	api.PUT("/jobs/:jobId/moisture-log/entries/:entryId", moistureLogHandler.ReplaceEntry)
-	api.DELETE("/jobs/:jobId/moisture-log/entries/:entryId", moistureLogHandler.DeleteEntry)
+	api.GET("/jobs/:jobId/humidity-readings", humidityReadingsHandler.Get)
+	api.POST("/jobs/:jobId/humidity-readings", humidityReadingsHandler.CreateReading)
+	api.PUT("/jobs/:jobId/humidity-readings/:readingId", humidityReadingsHandler.ReplaceReading)
+	api.DELETE("/jobs/:jobId/humidity-readings/:readingId", humidityReadingsHandler.DeleteReading)
 
 	lineItemHandler := handler.NewLineItemHandler(service.NewLineItemService(queries))
 	api.GET("/jobs/:id/line-items", lineItemHandler.List)
@@ -179,10 +179,10 @@ func main() {
 	api.DELETE("/line-items/:id", lineItemHandler.Delete)
 
 	gotenbergClient := gotenberg.NewClient(os.Getenv("GOTENBERG_URL"))
-	moisturePDFHandler := handler.NewMoisturePDFHandler(
-		service.NewMoisturePDFService(queries, gotenbergClient, r2Client, time.Now),
+	humidityReadingsPDFHandler := handler.NewHumidityReadingsPDFHandler(
+		service.NewHumidityReadingsPDFService(queries, gotenbergClient, r2Client, time.Now),
 	)
-	api.POST("/jobs/:jobId/moisture-log/pdf", moisturePDFHandler.Generate)
+	api.POST("/jobs/:jobId/humidity-readings/pdf", humidityReadingsPDFHandler.Generate)
 
 	pdfHandler := handler.NewPDFHandler(service.NewPDFService(queries, gotenbergClient, r2Client))
 	api.POST("/jobs/:id/pdf", pdfHandler.Generate)

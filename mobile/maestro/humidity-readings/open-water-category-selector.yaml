@@ -1,0 +1,4 @@
+appId: construction.reclaim
+---
+# Starts on a job detail screen and opens the job-level Water Category selector.
+- tapOn: "Water category.*"

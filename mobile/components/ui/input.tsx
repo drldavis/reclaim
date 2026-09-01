@@ -32,6 +32,7 @@ export const Input = forwardRef<TextInput, InputProps>(function Input(
   const [focused, setFocused] = useState(false);
 
   const isEditable = !disabled && editable !== false;
+  const accessibilityLabel = props.accessibilityLabel ?? label;
   const input = (
     <TextInput
       className={cn(
@@ -54,7 +55,11 @@ export const Input = forwardRef<TextInput, InputProps>(function Input(
       editable={isEditable}
       ref={ref}
       {...props}
-      accessibilityLabel={props.accessibilityLabel ?? label}
+      accessibilityLabel={
+        accessibilityLabel && error
+          ? `${accessibilityLabel}. ${error}`
+          : accessibilityLabel
+      }
     />
   );
 
@@ -84,7 +89,14 @@ export const Input = forwardRef<TextInput, InputProps>(function Input(
         ) : null}
       </View>
       {error ? (
-        <Text className="text-caption text-destructive">{error}</Text>
+        <Text
+          accessible
+          accessibilityRole="alert"
+          accessibilityLabel={error}
+          className="text-caption text-destructive"
+        >
+          {error}
+        </Text>
       ) : null}
     </View>
   );

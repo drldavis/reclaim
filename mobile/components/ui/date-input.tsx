@@ -16,6 +16,8 @@ type DateInputProps = {
   onBlur?: () => void;
   error?: string;
   disabled?: boolean;
+  maximumDate?: Date;
+  clearable?: boolean;
 };
 
 export function formatDisplayDate(isoString: string): string {
@@ -36,7 +38,16 @@ function toIsoDate(date: Date): string {
   return date.toLocaleDateString('en-CA'); // yields YYYY-MM-DD
 }
 
-export function DateInput({ label, value, onChange, onBlur, error, disabled }: DateInputProps) {
+export function DateInput({
+  label,
+  value,
+  onChange,
+  onBlur,
+  error,
+  disabled,
+  maximumDate,
+  clearable = true,
+}: DateInputProps) {
   const t = useTheme();
   const { colorScheme } = useColorScheme();
   const { bottom } = useSafeAreaInsets();
@@ -113,7 +124,14 @@ export function DateInput({ label, value, onChange, onBlur, error, disabled }: D
 
   return (
     <>
-      <Pressable onPress={handlePress}>
+      <Pressable
+        onPress={handlePress}
+        accessible
+        accessibilityRole="button"
+        accessibilityLabel={error ? `${label ?? 'Date'}. ${error}` : label}
+        accessibilityValue={{ text: displayValue }}
+        accessibilityState={{ disabled }}
+      >
         <Input
           label={label}
           value={displayValue}
@@ -122,6 +140,7 @@ export function DateInput({ label, value, onChange, onBlur, error, disabled }: D
           pointerEvents="none"
           error={error}
           disabled={disabled}
+          accessibilityState={{ disabled }}
         />
       </Pressable>
       {Platform.OS === 'android' && showAndroidPicker && (
@@ -130,6 +149,7 @@ export function DateInput({ label, value, onChange, onBlur, error, disabled }: D
           display="spinner"
           value={parsePickerDate(value)}
           onChange={handleAndroidChange}
+          maximumDate={maximumDate}
         />
       )}
       {Platform.OS === 'ios' && (
@@ -145,9 +165,13 @@ export function DateInput({ label, value, onChange, onBlur, error, disabled }: D
         >
           <BottomSheetView style={{ paddingBottom: Math.max(bottom, 24) }}>
             <View className="flex-row items-center justify-between px-4 pb-1">
-              <Pressable onPress={handleClear} hitSlop={8} disabled={!value} className={value ? '' : 'opacity-0'}>
-                <Text className="text-body text-destructive">Clear</Text>
-              </Pressable>
+              {clearable ? (
+                <Pressable onPress={handleClear} hitSlop={8} disabled={!value} className={value ? '' : 'opacity-0'}>
+                  <Text className="text-body text-destructive">Clear</Text>
+                </Pressable>
+              ) : (
+                <View className="w-11" />
+              )}
               {label ? <Text className="text-body font-semibold">{label}</Text> : null}
               <Pressable onPress={() => sheetRef.current?.dismiss()} hitSlop={8}>
                 <Text className="text-body font-semibold text-primary">Done</Text>
@@ -157,6 +181,7 @@ export function DateInput({ label, value, onChange, onBlur, error, disabled }: D
               mode="date"
               display="spinner"
               value={draft}
+              maximumDate={maximumDate}
               onChange={(_event: DateTimePickerEvent, selectedDate?: Date) => {
                 if (selectedDate) setDraft(selectedDate);
               }}

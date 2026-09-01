@@ -7,6 +7,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/drldavis/reclaim/internal/store"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -36,6 +37,10 @@ func (*searchFakeStore) UpdateJobStatus(context.Context, *store.UpdateJobStatusP
 
 func (*searchFakeStore) UpdateJobFields(context.Context, *store.UpdateJobFieldsParams) (*store.Job, error) {
 	panic("unexpected UpdateJobFields")
+}
+
+func (*searchFakeStore) UpdateJobWaterCategory(context.Context, *store.UpdateJobWaterCategoryParams) (pgtype.Text, error) {
+	panic("unexpected UpdateJobWaterCategory")
 }
 
 func (*searchFakeStore) AppendRoom(context.Context, *store.AppendRoomParams) (*store.Job, error) {

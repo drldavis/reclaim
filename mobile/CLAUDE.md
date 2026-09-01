@@ -17,9 +17,11 @@ npm run android         # build & run on Android
 npm run web              # Expo web bundle
 npm run lint             # expo lint (ESLint, flat config + eslint-config-expo)
 npm run storybook        # dev client with on-device Storybook enabled (EXPO_PUBLIC_STORYBOOK_ENABLED=true)
+npm run typecheck        # TypeScript check
+npm test                 # Jest unit tests for pure logic (dates, humidity-reading drafts, room photos)
 ```
 
-There is no Jest/unit test setup in this app — verification is via Storybook (component states) and full-screen screenshot checks against `designs/`.
+Verification combines Jest for deterministic pure logic, Storybook for component states, and full-screen screenshot checks against `designs/` for visual fit.
 
 ### Cold-start on a worktree simulator
 

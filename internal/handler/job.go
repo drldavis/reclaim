@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"log/slog"
@@ -130,6 +131,33 @@ func (h *JobHandler) Update(c echo.Context) error {
 		return mapServiceError(c, err)
 	}
 	return c.JSON(http.StatusOK, job)
+}
+
+func (h *JobHandler) UpdateWaterCategory(c echo.Context) error {
+	tenantID, _ := middleware.TenantIDFromCtx(c)
+	jobID := c.Param("jobId")
+
+	var body struct {
+		WaterCategory json.RawMessage `json:"water_category"`
+	}
+	if err := decodeStrictJSON(c.Request().Body, &body); err != nil || len(body.WaterCategory) == 0 {
+		return echo.NewHTTPError(http.StatusBadRequest, "water_category is required")
+	}
+
+	var category *string
+	if !bytes.Equal(bytes.TrimSpace(body.WaterCategory), []byte("null")) {
+		var value string
+		if err := json.Unmarshal(body.WaterCategory, &value); err != nil {
+			return echo.NewHTTPError(http.StatusBadRequest, "invalid water_category")
+		}
+		category = &value
+	}
+
+	result, err := h.svc.UpdateWaterCategory(c.Request().Context(), jobID, tenantID, category)
+	if err != nil {
+		return mapServiceError(c, err)
+	}
+	return c.JSON(http.StatusOK, result)
 }
 
 func (h *JobHandler) Delete(c echo.Context) error {

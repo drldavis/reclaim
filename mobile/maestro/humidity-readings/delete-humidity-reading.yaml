@@ -1,0 +1,11 @@
+appId: construction.reclaim
+---
+# Starts on an edit reading screen and deletes the open reading.
+- scrollUntilVisible:
+    element: Delete Reading
+    direction: DOWN
+- tapOn: Delete Reading
+- tapOn: Delete
+- extendedWaitUntil:
+    visible: Daily Humidity Readings
+    timeout: 30000

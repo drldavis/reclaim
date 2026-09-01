@@ -67,13 +67,17 @@ function AuthedProviders({ children }: { children: React.ReactNode }) {
   // that owns it (which can show a retry and survive background refetches), so
   // every query-driven screen renders its own error state. Mutations are
   // one-shot user actions with no such surface, so the Alert is their fallback.
-  const handleError = (error: unknown, kind: 'query' | 'mutation') => {
+  const handleError = (
+    error: unknown,
+    kind: 'query' | 'mutation',
+    handlesErrorLocally = false,
+  ) => {
     if (error instanceof AuthError) {
       handleAuthError();
       return;
     }
     logger.error(`${kind} error`, error);
-    if (kind !== 'mutation') return;
+    if (kind !== 'mutation' || handlesErrorLocally) return;
 
     // A 409 means the server rejected what was asked for, not that it broke —
     // its message names the cause (e.g. an item already on the job), so show
@@ -95,7 +99,12 @@ function AuthedProviders({ children }: { children: React.ReactNode }) {
           onError: (error) => handleError(error, 'query'),
         }),
         mutationCache: new MutationCache({
-          onError: (error) => handleError(error, 'mutation'),
+          onError: (error, _variables, _context, mutation) =>
+            handleError(
+              error,
+              'mutation',
+              mutation.meta?.handlesErrorLocally === true,
+            ),
         }),
         defaultOptions: {
           queries: {

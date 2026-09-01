@@ -24,6 +24,7 @@ import {
 import { SelectItemSheet } from "../../../../components/SelectItemSheet";
 import { LineItemSheet } from "../../../../components/LineItemSheet";
 import { ExportActionCard } from "../../../../components/ExportActionCard";
+import { WaterCategorySelector } from "../../../../components/WaterCategorySelector";
 import {
   JOB_ITEMS,
   findCatalogItem,
@@ -33,11 +34,14 @@ import { useDemoSheetExport } from "../../../../lib/hooks/useDemoSheetExport";
 import { useJobDetail } from "../../../../lib/hooks/useJobDetail";
 import { usePhotoExport } from "../../../../lib/hooks/usePhotoExport";
 import { useJobLineItemSummary } from "../../../../lib/hooks/useJobLineItemSummary";
+import { useHumidityReadings } from "../../../../lib/hooks/useHumidityReadings";
+import { formatShortDate } from "../../../../lib/dates";
 import {
   useRoomView,
   type RoomViewItem,
 } from "../../../../lib/hooks/useRoomView";
 import { useUpdateJob } from "../../../../lib/hooks/useUpdateJob";
+import { useUpdateJobWaterCategory } from "../../../../lib/hooks/useUpdateJobWaterCategory";
 
 const headerActionStyle = {
   alignItems: "center" as const,
@@ -63,8 +67,10 @@ export default function JobDetailScreen() {
     removeItem: removeJobItem,
   } = useRoomView(id, "job");
   const updateJob = useUpdateJob(id);
+  const updateWaterCategory = useUpdateJobWaterCategory(id);
   const demoSheetExport = useDemoSheetExport(id);
   const photoExport = usePhotoExport(id);
+  const humidityReadings = useHumidityReadings(id);
 
   const [statusOpen, setStatusOpen] = useState(false);
   const [jobItemsSheetVisible, setJobItemsSheetVisible] = useState(false);
@@ -115,6 +121,16 @@ export default function JobDetailScreen() {
   ].filter(
     (row): row is { label: string; value: string } => !!row.value,
   );
+
+  const humidityReadingsSubtitle = humidityReadings.isLoading
+    ? "Loading readings…"
+    : humidityReadings.error || !humidityReadings.data
+      ? "Couldn’t load · Tap to retry"
+      : `${humidityReadings.data.entries.length} reading${humidityReadings.data.entries.length === 1 ? "" : "s"}${
+          humidityReadings.data.latest_logged_date
+            ? ` · Latest ${formatShortDate(humidityReadings.data.latest_logged_date)}`
+            : ""
+        }`;
 
   return (
     <View className="flex-1 bg-background">
@@ -220,8 +236,44 @@ export default function JobDetailScreen() {
             keyboardDismissMode="on-drag"
           >
             <Pressable onPress={() => Keyboard.dismiss()} accessible={false}>
+              <WaterCategorySelector
+                value={job.water_category}
+                onSelect={(category) => updateWaterCategory.mutateAsync(category)}
+              />
+
+              {/* DAILY READINGS */}
+              <View className="px-4 pt-6">
+                <Text className="text-micro font-semibold text-hint uppercase tracking-widest mb-2">
+                  Daily Readings
+                </Text>
+                <ListCard>
+                  <Pressable
+                    className="flex-row items-center px-4 py-4 min-h-16"
+                    onPress={() => {
+                      if (humidityReadings.error) {
+                        void humidityReadings.refetch();
+                        return;
+                      }
+                      router.push(`/jobs/${id}/humidity-readings`);
+                    }}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Open Daily Humidity Readings. ${humidityReadingsSubtitle}`}
+                  >
+                    <View className="flex-1">
+                      <Text className="text-body font-semibold text-foreground">
+                        Daily Humidity Readings
+                      </Text>
+                      <Text className="text-footnote text-muted-foreground mt-0.5">
+                        {humidityReadingsSubtitle}
+                      </Text>
+                    </View>
+                    <Text className="text-muted-foreground text-title leading-none">›</Text>
+                  </Pressable>
+                </ListCard>
+              </View>
+
               {/* ROOMS */}
-              <View className="px-4 pt-4">
+              <View className="px-4 pt-6">
                 <Text className="text-micro font-semibold text-hint uppercase tracking-widest mb-2">
                   Rooms
                 </Text>

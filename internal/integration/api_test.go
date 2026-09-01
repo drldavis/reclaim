@@ -207,7 +207,7 @@ func migrationsDir() string {
 
 type integrationPDFRenderer interface {
 	service.PDFRenderer
-	service.MoisturePDFRenderer
+	service.HumidityReadingsPDFRenderer
 }
 
 func buildApp(queries *store.Queries, renderer integrationPDFRenderer, objects *objectstore.Client) *echo.Echo {
@@ -228,14 +228,14 @@ func buildApp(queries *store.Queries, renderer integrationPDFRenderer, objects *
 	api.POST("/jobs", jobH.Create)
 	api.GET("/jobs/:id", jobH.Get)
 	api.PATCH("/jobs/:id", jobH.Update)
+	api.PUT("/jobs/:jobId/water-category", jobH.UpdateWaterCategory)
 	api.DELETE("/jobs/:id", jobH.Delete)
 
-	moistureLogH := handler.NewMoistureLogHandler(service.NewMoistureLogService(queries, time.Now))
-	api.GET("/jobs/:jobId/moisture-log", moistureLogH.Get)
-	api.PUT("/jobs/:jobId/water-category", moistureLogH.UpdateWaterCategory)
-	api.POST("/jobs/:jobId/moisture-log/entries", moistureLogH.CreateEntry)
-	api.PUT("/jobs/:jobId/moisture-log/entries/:entryId", moistureLogH.ReplaceEntry)
-	api.DELETE("/jobs/:jobId/moisture-log/entries/:entryId", moistureLogH.DeleteEntry)
+	humidityReadingsH := handler.NewHumidityReadingsHandler(service.NewHumidityReadingsService(queries, time.Now))
+	api.GET("/jobs/:jobId/humidity-readings", humidityReadingsH.Get)
+	api.POST("/jobs/:jobId/humidity-readings", humidityReadingsH.CreateReading)
+	api.PUT("/jobs/:jobId/humidity-readings/:readingId", humidityReadingsH.ReplaceReading)
+	api.DELETE("/jobs/:jobId/humidity-readings/:readingId", humidityReadingsH.DeleteReading)
 
 	liH := handler.NewLineItemHandler(service.NewLineItemService(queries))
 	api.GET("/jobs/:id/line-items", liH.List)
@@ -247,10 +247,10 @@ func buildApp(queries *store.Queries, renderer integrationPDFRenderer, objects *
 	api.POST("/jobs/:id/pdf", pdfH.Generate)
 	api.GET("/jobs/:id/pdf", pdfH.GetURL)
 
-	moisturePDFH := handler.NewMoisturePDFHandler(
-		service.NewMoisturePDFService(queries, renderer, objects, time.Now),
+	humidityReadingsPDFH := handler.NewHumidityReadingsPDFHandler(
+		service.NewHumidityReadingsPDFService(queries, renderer, objects, time.Now),
 	)
-	api.POST("/jobs/:jobId/moisture-log/pdf", moisturePDFH.Generate)
+	api.POST("/jobs/:jobId/humidity-readings/pdf", humidityReadingsPDFH.Generate)
 
 	imageH := handler.NewImageHandler(service.NewImageService(queries, objects))
 	api.POST("/jobs/:jobId/images/presign", imageH.Presign)

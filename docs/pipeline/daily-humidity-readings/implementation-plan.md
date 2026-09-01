@@ -1,7 +1,7 @@
-# Implementation Plan — Daily Moisture Log
+# Implementation Plan — Daily Humidity Readings
 
-- **Project:** [Daily Moisture Log](https://linear.app/reclaimconstruction/project/daily-moisture-log-ab905ed39a1c/overview)
-- **Slug:** `daily-moisture-log`
+- **Project:** Daily Humidity Readings
+- **Slug:** `daily-humidity-readings`
 - **Upstream artifacts:** [`requirements.md`](./requirements.md),
   [`entities.md`](./entities.md), [`data-models.md`](./data-models.md),
   [`api.md`](./api.md), and [`high-level-design.md`](./high-level-design.md).
@@ -11,12 +11,12 @@
 
 ## Goal & non-goals
 
-**Goal.** Give every Job a dedicated iOS Daily Moisture Log: an optional
-job-level water category, a complete history of editable dated entries with six
-fixed reading groups, and a standalone current-data PDF that can be shared from
-Job Detail.
+**Goal.** Give every Job a job-level water category, a dedicated iOS Daily
+Humidity Readings with a complete history of editable dated entries in six fixed
+reading groups, and a standalone current-data PDF that can be shared from Job
+Detail.
 
-**Non-goals.** Do not add a persisted moisture-log/form row, custom reading
+**Non-goals.** Do not add a persisted humidity-readings/form row, custom reading
 groups, notes, completeness state, audit/version history, offline behavior,
 pagination, a combined export action, or Android-specific acceptance work. Do
 not reorganize Rooms or Job-Level Items, and do not reproduce the physical paper
@@ -35,19 +35,19 @@ form into another independently managed database entity.
 
 ```text
 Job Detail
-  ├─ GET /jobs/:jobId/moisture-log
-  │    └─ jobs.water_category + daily_moisture_entries (newest first)
+  ├─ PUT /jobs/:jobId/water-category
+  ├─ GET /jobs/:jobId/humidity-readings
+  │    └─ daily_humidity_readings (newest first)
   │
-  ├─ Daily Moisture Log row ──> overview
-  │    ├─ PUT /jobs/:jobId/water-category
-  │    ├─ POST /jobs/:jobId/moisture-log/entries
-  │    ├─ PUT /jobs/:jobId/moisture-log/entries/:entryId
-  │    └─ DELETE /jobs/:jobId/moisture-log/entries/:entryId
+  ├─ Daily Humidity Readings row ──> overview
+  │    ├─ POST /jobs/:jobId/humidity-readings
+  │    ├─ PUT /jobs/:jobId/humidity-readings/:readingId
+  │    └─ DELETE /jobs/:jobId/humidity-readings/:readingId
   │
-  └─ Share Moisture Log
-       └─ POST /jobs/:jobId/moisture-log/pdf
+  └─ Share Humidity Readings
+       └─ POST /jobs/:jobId/humidity-readings/pdf
             ├─ current Job + entries (oldest first)
-            ├─ moisture HTML ──> Gotenberg ──> PDF
+            ├─ humidity readings HTML ──> Gotenberg ──> PDF
             ├─ deterministic R2 object ──> presigned URL
             └─ iOS download ──> native share sheet
 ```
@@ -56,10 +56,10 @@ Job Detail
 
 | Concern | Existing | After this feature |
 |---|---|---|
-| Job persistence | No water category or moisture entries | Nullable `jobs.water_category` plus Job-owned dated entry rows |
-| Job Detail | Rooms, Job-Level Items, Details, and current exports | Standalone Daily Moisture Log row after Job-Level Items; no Forms header; Share Moisture Log in Exports |
-| Mobile navigation | No moisture routes | Overview, new-entry editor, and direct existing-entry editor |
-| PDF generation | Demo sheet only | Separate moisture PDF generated from current persisted data on every share |
+| Job persistence | No water category or humidity readings | Nullable `jobs.water_category` plus Job-owned dated entry rows |
+| Job Detail | Rooms, Job-Level Items, Details, and current exports | Water Category above Rooms, standalone Daily Humidity Readings row after Job-Level Items; no Forms header; Share Humidity Readings in Exports |
+| Mobile navigation | No humidity readings routes | Overview, new-entry editor, and direct existing-entry editor |
+| PDF generation | Demo sheet only | Separate humidity readings PDF generated from current persisted data on every share |
 
 ## Architecture decisions
 
@@ -67,12 +67,12 @@ Only decisions that constrain implementation are repeated here.
 
 | # | Decision | Implementation consequence |
 |---|---|---|
-| **AD1** | The Daily Moisture Log is logical, not a stored row. | Compose `jobs.water_category` and Job-owned entries in the service and API. Do not create `daily_moisture_logs`. |
-| **AD2** | Entry UUID is stable identity; date is editable and unique only within a Job. | Route edits by `entryId`; enforce `UNIQUE (job_id, logged_date)`; never identify an entry by date. |
+| **AD1** | The Daily Humidity Readings is logical, not a stored row. | Compose Job-owned entries in the service and API. Water category remains on the Job contract. Do not create `daily_humidity_readings_logs`. |
+| **AD2** | Reading UUID is stable identity; date is editable and unique only within a Job. | Identify edits by `readingId`; enforce `UNIQUE (job_id, logged_date)`; never identify a reading by date. |
 | **AD3** | Entry Save is a complete atomic replacement. | PUT carries the date and all six groups. An omitted reading clears its prior value; no merge or PATCH behavior. |
 | **AD4** | Mobile strings are drafts; the API owns authoritative validation. | Convert nonblank strings to JSON numbers only on Save, then repeat date, shape, bounds, finiteness, and precision validation in Go. |
-| **AD5** | One complete log response feeds Job Detail, overview, and editors. | Use `['jobs', jobId, 'moisture-log']`; no per-entry GET and no pagination. |
-| **AD6** | Moisture PDF generation is separate from demo-sheet generation. | Reuse renderer/object-store boundaries, but add a distinct service, handler, template/view model, route, and R2 key. Store no PDF metadata. |
+| **AD5** | One complete log response feeds Job Detail, overview, and editors. | Use `['jobs', jobId, 'humidity-readings']`; no per-entry GET and no pagination. |
+| **AD6** | Humidity readings PDF generation is separate from demo-sheet generation. | Reuse renderer/object-store boundaries, but add a distinct service, handler, template/view model, route, and R2 key. Store no PDF metadata. |
 | **AD7** | Four substantial commits are the approved history. | Backend CRUD, backend PDF, mobile CRUD, then mobile sharing. Tests land with each behavior; there is no tests-only cleanup commit. |
 
 ## Ordered implementation steps
@@ -81,38 +81,39 @@ Each step below is exactly one commit and must leave the repository buildable an
 green. Generated sqlc files are committed with the source query that produced
 them and are never edited by hand.
 
-### Step 1 — Add the Daily Moisture Log CRUD API end to end
+### Step 1 — Add the Daily Humidity Readings CRUD API end to end
 
 **Outcome.** The database and authenticated API persist, read, replace, and
-delete tenant-scoped moisture-log data. Accessible Jobs return an empty logical
-log before either a category or entry exists (FR-1, FR-7–FR-19, FR-21,
+delete tenant-scoped humidity-readings data. Accessible Jobs return an empty logical
+log before any entry exists (FR-1, FR-7–FR-19, FR-21,
 FR-24, FR-36–FR-39; NFR-2–NFR-5, NFR-7).
 
 **Depends on.** None.
 
 **Files.**
 
-- Create `db/migrations/000008_add_daily_moisture_log.up.sql`.
-- Create `db/migrations/000008_add_daily_moisture_log.down.sql`.
+- Create `db/migrations/000008_add_daily_moisture_log.up.sql` and the follow-up
+  rename migration `000009_rename_daily_moisture_entries_to_daily_humidity_readings.up.sql`.
+- Create the matching down migrations.
 - Modify `db/queries/jobs.sql`.
-- Create `db/queries/daily_moisture_entries.sql`.
+- Create `db/queries/daily_humidity_readings.sql`.
 - Regenerate `internal/store/models.go`, `internal/store/jobs.sql.go`, and create
-  the generated `internal/store/daily_moisture_entries.sql.go` with
+  the generated `internal/store/daily_humidity_readings.sql.go` with
   `sqlc generate`.
-- Create `internal/service/moisture_log.go`.
-- Create `internal/service/moisture_log_test.go`.
-- Create `internal/handler/moisture_log.go`.
+- Create `internal/service/humidity_readings.go`.
+- Create `internal/service/humidity_readings_test.go`.
+- Create `internal/handler/humidity_readings.go`.
 - Modify `cmd/api/main.go`.
 - Modify `internal/integration/api_test.go` (the integration harness has its own
   route registry).
-- Create `internal/integration/moisture_log_test.go`.
+- Create `internal/integration/humidity_readings_test.go`.
 
 **Changes.**
 
 1. Add the exact Stage 3 schema:
    - nullable `jobs.water_category TEXT` constrained to `cat_1`, `cat_2`,
      `cat_3`, or `mold`;
-   - `daily_moisture_entries(id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+   - `daily_humidity_readings(id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
      job_id UUID NOT NULL REFERENCES jobs(id) ON DELETE CASCADE, logged_date
      DATE NOT NULL, readings JSONB NOT NULL, created_at TIMESTAMPTZ NOT NULL
      DEFAULT NOW(), updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`;
@@ -131,16 +132,16 @@ FR-24, FR-36–FR-39; NFR-2–NFR-5, NFR-7).
    - delete only under that same entry/Job/tenant scope.
    Do not add `tenant_id` to the entry table or issue an unscoped child write
    after a separate authorization preflight.
-4. Define transport-independent service results matching `api.md`:
-   `DailyMoistureLog`, `DailyMoistureEntry`, and the category result. Keep store
+4. Define transport-independent humidity-readings service results matching `api.md`:
+   `DailyHumidityReadings` and `DailyHumidityReading`. Keep store
    models and `pgtype` values inside the service boundary. Encode dates as
    `YYYY-MM-DD`, timestamps as UTC RFC 3339 values through `time.Time`, blank
    summaries as `latest_logged_date: null`, and empty entries as `[]`, never
    `null`.
-5. Give `MoistureLogService` a narrow `moistureLogStore` and an injected
+5. Give `HumidityReadingsService` a narrow `humidityReadingsStore` and an injected
    `func() time.Time` clock. Production passes `time.Now`; tests pass a fixed
-   instant. Its public operations are `Get`, `UpdateWaterCategory`,
-   `CreateEntry`, `ReplaceEntry`, and `DeleteEntry`.
+   instant. Its public operations are `Get`, `CreateEntry`, `ReplaceEntry`, and
+   `DeleteEntry`. `JobService` owns category validation and persistence.
 6. Validate an entry request before calling a write query:
    - `logged_date` must parse exactly as `2006-01-02`;
    - `time_zone` must be a nonempty IANA name accepted by `time.LoadLocation`;
@@ -163,18 +164,19 @@ FR-24, FR-36–FR-39; NFR-2–NFR-5, NFR-7).
    `ErrNotFound`. Translate SQLSTATE `23505` from create or replacement into a
    date-specific `ErrConflict`. All validation finishes before replacement so
    an invalid request cannot clear or partially update stored readings.
-8. Add a strict `MoistureLogHandler`. For every body-bearing operation use
+8. Add a strict `HumidityReadingsHandler` for entry operations and a job-owned
+   category update on `JobHandler`. For every body-bearing operation use
    `json.Decoder.DisallowUnknownFields`, reject a second/trailing JSON value,
    and distinguish a missing `water_category` member from a present null value.
    Register:
-   - `GET /api/v1/jobs/:jobId/moisture-log`;
+   - `GET /api/v1/jobs/:jobId/humidity-readings`;
    - `PUT /api/v1/jobs/:jobId/water-category`;
-   - `POST /api/v1/jobs/:jobId/moisture-log/entries`;
-   - `PUT /api/v1/jobs/:jobId/moisture-log/entries/:entryId`;
-   - `DELETE /api/v1/jobs/:jobId/moisture-log/entries/:entryId`.
+   - `POST /api/v1/jobs/:jobId/humidity-readings`;
+   - `PUT /api/v1/jobs/:jobId/humidity-readings/:readingId`;
+   - `DELETE /api/v1/jobs/:jobId/humidity-readings/:readingId`.
    Use `mapServiceError` for the approved 400/404/409/500 model and the exact
    200/201/204 success statuses from `api.md`.
-9. Register the same service, handler, and five routes in both `cmd/api/main.go`
+9. Register the same services, handlers, and five routes in both `cmd/api/main.go`
    and `internal/integration/api_test.go`. The production and integration route
    graphs must not diverge.
 10. Add an integration request helper in `internal/integration/api_test.go` that
@@ -248,7 +250,7 @@ Authenticated integration tests exercise the HTTP interface against Postgres:
 
 ```bash
 sqlc generate
-gofmt -w internal/service/moisture_log.go internal/service/moisture_log_test.go internal/handler/moisture_log.go internal/integration/moisture_log_test.go
+gofmt -w internal/service/humidity_readings.go internal/service/humidity_readings_test.go internal/handler/humidity_readings.go internal/integration/humidity_readings_test.go
 go test ./...
 go vet ./...
 make build
@@ -258,35 +260,35 @@ go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.11.4 run
 
 Run `sqlc generate` a second time and confirm it produces no additional diff.
 
-**Commit message.** `Add daily moisture log CRUD API`
+**Commit message.** `Add daily humidity readings CRUD API`
 
 ---
 
-### Step 2 — Add current-data moisture-log PDF generation
+### Step 2 — Add current-data humidity-readings PDF generation
 
 **Outcome.** An authenticated caller can regenerate, store, and receive a fresh
-download URL for a standalone moisture-log PDF containing the complete current
+download URL for a standalone humidity-readings PDF containing the complete current
 history (FR-29–FR-37; NFR-2, NFR-5, NFR-7).
 
 **Depends on.** Step 1.
 
 **Files.**
 
-- Create `internal/service/moisture_pdf.go`.
-- Create `internal/service/moisture_pdf_template.go`.
-- Create `internal/service/moisture_pdf_test.go`.
-- Create `internal/handler/moisture_pdf.go`.
+- Create `internal/service/humidity_readings_pdf.go`.
+- Create `internal/service/humidity_readings_pdf_template.go`.
+- Create `internal/service/humidity_readings_pdf_test.go`.
+- Create `internal/handler/humidity_readings_pdf.go`.
 - Modify `internal/gotenberg/client.go`.
 - Create `internal/gotenberg/client_test.go`.
 - Modify `cmd/api/main.go`.
 - Modify `internal/integration/api_test.go`.
-- Create `internal/integration/moisture_pdf_test.go`.
+- Create `internal/integration/humidity_readings_pdf_test.go`.
 
 **Changes.**
 
-1. Add a separate `MoisturePDFService`; do not add moisture concepts to
+1. Add a separate `HumidityReadingsPDFService`; do not add humidity-readings concepts to
    `PDFService` or `pdf_template.go`. Reuse the existing `ObjectStore` boundary
-   and define a moisture-specific renderer boundary with
+   and define a humidity-readings-specific renderer boundary with
    `RenderWithFooter(ctx, html, footerHTML string)`. Add that method to the
    existing Gotenberg client without changing `PDFRenderer.Render` or the demo
    sheet. Depend on the Step 1 store's tenant-scoped Job and complete
@@ -298,21 +300,21 @@ history (FR-29–FR-37; NFR-2, NFR-5, NFR-7).
    - load the complete newest-first entry history and reverse a copy in memory
      to oldest-first before building presentation data;
    - return `ErrConflict` before rendering when no entry exists;
-   - construct the moisture view model in canonical location/reading order;
+   - construct the humidity readings view model in canonical location/reading order;
    - render HTML, upload PDF bytes, presign the uploaded object, and return
      `{url, filename, generated_at}`.
 3. Use deterministic object key
-   `pdfs/<tenant-id>/<job-id>/moisture-log.pdf`. Every generation overwrites the
+   `pdfs/<tenant-id>/<job-id>/humidity-readings.pdf`. Every generation overwrites the
    previous object only after rendering succeeds. Do not update
-   `jobs.pdf_object_key`/`pdf_generated_at` and do not add moisture PDF metadata
+   `jobs.pdf_object_key`/`pdf_generated_at` and do not add humidity readings PDF metadata
    to PostgreSQL. A failed render/upload/presign returns an error and never
    reports a successful generation.
 4. Build the response filename from the trimmed insured first/last name:
    normalize whitespace to hyphens, remove filesystem-unsafe characters, keep
-   a bounded valid component, and append `-moisture-log.pdf`. If the combined
+   a bounded valid component, and append `-humidity-readings.pdf`. If the combined
    name contains no Unicode letter or digit, return
-   `job-<first-8-job-id>-moisture-log.pdf`. Keep the filename logic specific to
-   the moisture export so image ZIP naming does not change.
+   `job-<first-8-job-id>-humidity-readings.pdf`. Keep the filename logic specific to
+   the humidity readings export so image ZIP naming does not change.
 5. Render a dedicated HTML document with:
    - insured name, property address, claim number, category, and the generated
      calendar date in the supplied timezone;
@@ -337,10 +339,10 @@ history (FR-29–FR-37; NFR-2, NFR-5, NFR-7).
    one-file `Render` method and demo-sheet behavior unchanged, and share a small
    private multipart/render helper only if it makes the two public methods
    clearer.
-7. Add a strict `MoisturePDFHandler` accepting only
+7. Add a strict `HumidityReadingsPDFHandler` accepting only
    `{ "time_zone": "America/Denver" }`. Reject a missing field, unknown field,
    malformed body, or trailing JSON with `400`. Register
-   `POST /api/v1/jobs/:jobId/moisture-log/pdf` in production and integration
+   `POST /api/v1/jobs/:jobId/humidity-readings/pdf` in production and integration
    route registries and return the API contract's `200` response.
 
 **Invariants and failure behavior.**
@@ -360,7 +362,7 @@ history (FR-29–FR-37; NFR-2, NFR-5, NFR-7).
 
 **Tests.**
 
-Service tests call `MoisturePDFService.Generate` and fake only database,
+Service tests call `HumidityReadingsPDFService.Generate` and fake only database,
 renderer, clock, and object-store boundaries:
 
 1. Empty history returns conflict and never calls renderer or object storage.
@@ -403,7 +405,7 @@ and MinIO:
 **Verification.** Before committing:
 
 ```bash
-gofmt -w internal/service/moisture_pdf.go internal/service/moisture_pdf_template.go internal/service/moisture_pdf_test.go internal/handler/moisture_pdf.go internal/integration/moisture_pdf_test.go
+gofmt -w internal/service/humidity_readings_pdf.go internal/service/humidity_readings_pdf_template.go internal/service/humidity_readings_pdf_test.go internal/handler/humidity_readings_pdf.go internal/integration/humidity_readings_pdf_test.go
 go test ./...
 go vet ./...
 make build
@@ -416,9 +418,9 @@ and use the already-available Poppler tools to confirm both page count and
 rendered footer text:
 
 ```bash
-pdfinfo /tmp/daily-moisture-log.pdf
-pdftotext -layout /tmp/daily-moisture-log.pdf -
-pdftoppm -png -r 144 /tmp/daily-moisture-log.pdf /tmp/daily-moisture-page
+pdfinfo /tmp/daily-humidity-readings.pdf
+pdftotext -layout /tmp/daily-humidity-readings.pdf -
+pdftoppm -png -r 144 /tmp/daily-humidity-readings.pdf /tmp/daily-humidity-readings-page
 ```
 
 The output must show more than one page and `Page 1 of <total>` through
@@ -429,11 +431,11 @@ visible, and six-row entry sections avoid splitting when they fit. Merely
 finding counter markup in HTML, `%PDF` bytes, or extracted footer text does not
 satisfy FR-34's readability requirement.
 
-**Commit message.** `Add daily moisture log PDF generation`
+**Commit message.** `Add daily humidity readings PDF generation`
 
 ---
 
-### Step 3 — Add the complete iOS moisture-log CRUD workflow
+### Step 3 — Add the complete iOS humidity-readings CRUD workflow
 
 **Outcome.** Job Detail exposes the logical log, and iOS users can review,
 categorize, create, replace, and delete entries through dedicated screens with
@@ -454,38 +456,37 @@ iOS runtime; do not fall back to `booted` or another worktree's simulator.
 
 **Files.**
 
-- Create `mobile/lib/moistureLog.ts`.
-- Create `mobile/lib/moistureLog.test.ts`.
-- Create `mobile/lib/hooks/useMoistureLog.ts`.
-- Create `mobile/lib/hooks/useUpdateWaterCategory.ts`.
-- Create `mobile/lib/hooks/useCreateMoistureEntry.ts`.
-- Create `mobile/lib/hooks/useUpdateMoistureEntry.ts`.
-- Create `mobile/lib/hooks/useDeleteMoistureEntry.ts`.
+- Create `mobile/lib/humidityReadings.ts`.
+- Create `mobile/lib/humidityReadings.test.ts`.
+- Create `mobile/lib/hooks/useHumidityReadings.ts`.
+- Create `mobile/lib/hooks/useUpdateJobWaterCategory.ts`.
+- Create `mobile/lib/hooks/useCreateHumidityReading.ts`.
+- Create `mobile/lib/hooks/useUpdateHumidityReading.ts`.
+- Create `mobile/lib/hooks/useDeleteHumidityReading.ts`.
 - Modify `mobile/components/ui/date-input.tsx`.
 - Create `mobile/components/WaterCategorySelector.tsx`.
-- Create `mobile/components/MoistureReadingInput.tsx`.
-- Create `mobile/components/MoistureReadingGroup.tsx`.
-- Create `mobile/components/MoistureEntryForm.tsx`.
-- Create `mobile/app/(app)/jobs/[id]/moisture-log/index.tsx`.
-- Create `mobile/app/(app)/jobs/[id]/moisture-log/new.tsx`.
-- Create `mobile/app/(app)/jobs/[id]/moisture-log/[entryId].tsx`.
+- Create `mobile/components/HumidityReadingInput.tsx`.
+- Create `mobile/components/HumidityReadingGroup.tsx`.
+- Create `mobile/components/HumidityReadingForm.tsx`.
+- Create `mobile/app/(app)/jobs/[id]/humidity-readings/index.tsx`.
+- Create `mobile/app/(app)/jobs/[id]/humidity-readings/new.tsx`.
+- Create `mobile/app/(app)/jobs/[id]/humidity-readings/[readingId].tsx`.
 - Modify `mobile/app/(app)/jobs/[id]/index.tsx`.
 - Modify `mobile/app/_layout.tsx`.
 - Modify `mobile/app/(app)/_layout.tsx`.
-- Create `mobile/maestro/daily-moisture-log/crud.yaml`.
-- Create `mobile/maestro/daily-moisture-log/job-detail-state.yaml`.
-- Create `mobile/maestro/daily-moisture-log/overview-state.yaml`.
-- Create `mobile/maestro/daily-moisture-log/new-entry-state.yaml`.
-- Create `mobile/maestro/daily-moisture-log/edit-entry-state.yaml`.
-- Create `mobile/scripts/verify-daily-moisture-log.sh`.
+- Create `mobile/maestro/daily-humidity-readings/crud.yaml`.
+- Create `mobile/maestro/daily-humidity-readings/job-detail-state.yaml`.
+- Create `mobile/maestro/daily-humidity-readings/overview-state.yaml`.
+- Create `mobile/maestro/daily-humidity-readings/new-entry-state.yaml`.
+- Create `mobile/maestro/daily-humidity-readings/edit-entry-state.yaml`.
 
 **Changes.**
 
-1. Define the complete mobile contract in `moistureLog.ts`: category/location/
+1. Define the complete mobile contract in `humidityReadings.ts`: location/
    reading literal unions; API log and entry types; canonical ordered metadata;
    a six-group string draft; empty-draft and persisted-entry conversion; and a
-   `buildMoistureEntryRequest(draft, { now, timeZone, occupiedDates,
-   currentEntryId })` result that either returns field errors or the exact
+   `buildHumidityReadingRequest(draft, { now, timeZone, occupiedDates,
+   currentReadingId })` result that either returns field errors or the exact
    complete API request. Do not put server state in Zustand. This builder is the
    sole client validation/conversion owner; React Hook Form tracks values and
    dirty state, then maps the builder's field errors into its public `setError`
@@ -507,66 +508,72 @@ iOS runtime; do not fall back to `booted` or another worktree's simulator.
    - RH/GPP/temperature bounds mirror the server.
    Preserve the exact user strings after validation failure; never round or
    rewrite the draft to match parsed numbers.
-4. Add `useMoistureLog(jobId)` at exact key
-   `['jobs', jobId, 'moisture-log']`. Add the four mutation hooks with the API
-   paths from Stage 4. Successful category PUT updates only
-   `water_category` in that exact cache. Successful entry create/replace/delete
-   invalidates the exact log key. Mark moisture mutations with
+4. Add `useHumidityReadings(jobId)` at exact key
+   `['jobs', jobId, 'humidity-readings']`. Add the three entry mutation hooks with
+   the API paths from Stage 4. A job-owned category mutation updates only
+   `water_category` in `['jobs', jobId]`. Successful entry
+   create/replace/delete invalidates the exact log key. Mark humidity readings mutations with
    `meta: { handlesErrorLocally: true }`. Extend the root `MutationCache.onError`
    policy so `AuthError` is always handled first by the existing sign-out owner;
    only after that check may the metadata suppress the generic mutation Alert.
-   Non-auth failures remain logged and are presented once by the moisture UI;
+   Non-auth failures remain logged and are presented once by the humidity readings UI;
    all other mutations retain their current global behavior. This prevents the
-   generic **Already added** line-item alert from owning moisture date conflicts
+   generic **Already added** line-item alert from owning humidity reading date conflicts
    without weakening session-expiry handling.
 5. Extend `DateInput` with optional `maximumDate` and `clearable` props whose
    defaults preserve every existing caller. Apply `maximumDate` to both native
    pickers. When `clearable={false}`, remove the functional Clear action rather
    than rendering a focusable invisible control.
-6. Implement `WaterCategorySelector` as five inline, accessible Radio choices in
-   this order: Not set, CAT 1, CAT 2, CAT 3, MOLD. The tapped selection is a
+6. Implement `WaterCategorySelector` as one accessible dropdown select with five
+   choices in this order: Not set, CAT 1, CAT 2, CAT 3, MOLD. The tapped selection is a
    pending display while its PUT runs; success adopts the server response;
    failure restores the cached persisted category. Disable repeat choices while
    saving so out-of-order responses cannot make an earlier tap win visually.
-7. Implement `MoistureReadingInput` on a normal React Native text input—not
-   `QuantityInput`, which is coupled to bottom sheets. Use a numeric/decimal
-   keypad, an input accessory Done action on iOS, a descriptive label including
-   location and reading, and a temperature-only minus action that toggles one
-   leading `-` without changing the remaining draft. Give accessory IDs stable
-   field-specific values so eighteen inputs do not share one native ID.
-8. Implement `MoistureReadingGroup` as the three labeled fields and
-   `MoistureEntryForm` as the shared new/edit form. Render the six groups expanded
-   in canonical order. The form owns React Hook Form state, local validation,
-   server error display, Save submission, busy-state protection, and navigation
-   removal protection. It maps an `ApiError` 409 detail into the date/server
-   error area, and maps other save failures to one plain-language retryable form
-   error; it never shows the API client's method/path diagnostic to the user.
-   Category and delete callers similarly own one context-specific Alert or
-   inline message. Its header Save action submits the same form as any keyboard
-   action; a failed mutation leaves the screen and draft intact.
-9. Use React Navigation's removal guard whenever the React Hook Form draft is
-   dirty. Show exactly **Keep Editing** and **Discard Changes**; Discard reruns
-   the blocked navigation action. On successful save, reset dirty state from the
-   returned entry before replacing/popping the route so no warning appears.
-10. Build the overview route with inline category selector, complete newest-first
-    date-only rows and chevrons, loading/error/retry states, and a consistently
-    visible Add Entry action. Add Entry always opens `/new`, even when today is
-    occupied; the new form defaults to today and immediately shows the occupied
-    date error while allowing a past date.
-11. Build the direct editor route by selecting `entryId` from the complete log
-    cache. A missing entry after loading shows not found rather than silently
-    constructing a new draft. Add Delete Entry only here. Confirm with
-    `Delete <readable date> entry?`; after the server confirms deletion, disarm
-    or reset the dirty-removal guard before navigating to the overview. This
-    applies even when the user edited fields before choosing Delete. A failed
-    delete leaves both the draft and guard active so the editor remains mounted
-    and retryable.
-12. Register all three routes in the app Stack. On Job Detail, load the same
-    moisture query and insert one standalone tappable Daily Moisture Log card
-    after Job-Level Items and before Details. Do not add a Forms header. Render
-    `0 entries` or `<n> entries · Latest <short date>` with singular `1 entry`.
-    Moisture-query loading must not hide already-loaded Job content; show a
-    stable loading subtitle in the row and a retryable error state if needed.
+7. Implement `HumidityReadingInput` on a normal React Native text input—not
+   `QuantityInput`, which is coupled to bottom sheets. Use the decimal keypad
+   for RH and GPP, the native numbers-and-punctuation keyboard for temperature,
+   an input accessory Done action on iOS, and a descriptive label including
+   location and reading. Give accessory IDs stable field-specific values so
+   eighteen inputs do not share one native ID.
+8. Implement `HumidityReadingGroup` as the three labeled fields and
+   `HumidityReadingForm` as the shared new/edit form. Render the six groups
+   expanded in canonical order inside a full-screen ScrollView. The form is used
+   by two dedicated routes: `new.tsx` for creating an entry and `[entryId].tsx`
+   for editing an existing entry by stable ID. The form owns React Hook Form
+   state, local validation, server error display, Save submission, busy-state
+   protection, and the delete confirmation. It maps an `ApiError` 409 detail
+   into the date/server error area, and maps other save failures to one
+   plain-language retryable form error; it never shows the API client's
+   method/path diagnostic to the user. Category and delete callers similarly
+   own one context-specific Alert or inline message. The header Save action
+   submits the form; a failed mutation leaves the screen and draft intact.
+9. Guard screen removal whenever the React Hook Form draft is dirty. Use React
+   Navigation's `usePreventRemove` hook to show exactly **Keep Editing** and
+   **Discard Changes** when the user presses the back button or swipes back.
+   Keep Editing cancels the navigation and preserves the draft. On successful
+   save, reset dirty state from the returned entry before popping the route so
+   no warning appears.
+10. Build the overview route with complete newest-first date sections that
+    expose all six reading rows and their RH/temperature/GPP values,
+    loading/error/retry states, and an outlined **+ Add Entry** action above the
+    date sections. Each date section has its own **Edit** button; tapping the
+    reading table does nothing. Add Entry pushes `/new`, even when today is
+    occupied; its draft defaults to today and immediately shows the occupied
+    date error while allowing a past date. Edit pushes `/[entryId]` selected
+    from the complete log cache by stable `entryId`; a missing entry after
+    loading shows not found rather than silently constructing a new draft.
+11. Add Delete Entry only in the edit route. Confirm with
+    `Delete <readable date> entry?`; after the server confirms deletion, pop
+    back to the overview. This applies even when the user edited fields before
+    choosing Delete. A failed delete leaves the screen and draft active so the
+    editor remains mounted and retryable.
+12. Register all three routes in the app Stack. On Job Detail, render the
+    job-owned Water Category selector above Rooms and insert one standalone
+    tappable Daily Humidity Readings card after Job-Level Items and before Details.
+    Do not add a Forms header. Render `0 entries` or
+    `<n> entries · Latest <short date>` with singular `1 entry`. Humidity-readings-query
+    loading must not hide already-loaded Job content; show a stable loading
+    subtitle in the row and a retryable error state if needed.
 13. Add one complete CRUD Maestro flow plus four state-specific flows using
     stable accessibility labels. Reuse `mobile/maestro/sign-in.yaml`; do not
     create another sign-in flow. `crud.yaml` exercises navigation, category
@@ -576,11 +583,9 @@ iOS runtime; do not fall back to `booted` or another worktree's simulator.
     Each `*-state.yaml` deterministically navigates to and stops on exactly the
     named screenshot state rather than relying on the final frame of the CRUD
     flow.
-14. Add `mobile/scripts/verify-daily-moisture-log.sh`. It reads the explicit
-    `SIMULATOR_UDID`, runs one state flow, immediately captures that state with
-    `xcrun simctl io "$SIMULATOR_UDID" screenshot <path>`, and repeats for the
-    next state. It must not aim at `booted`, run all flows before all captures,
-    or capture four filenames from one unchanged frame.
+14. Capture each desired state by running the matching `*-state.yaml` flow and
+    then `xcrun simctl io "$SIMULATOR_UDID" screenshot <path>`. Do not aim at
+    `booted` or capture multiple filenames from one unchanged frame.
 
 **Invariants and failure behavior.**
 
@@ -598,8 +603,8 @@ iOS runtime; do not fall back to `booted` or another worktree's simulator.
   pop. Cached truth changes only after a successful response.
 - Entry invalidation refreshes Job Detail summaries and overview history because
   both consume the same exact cache key.
-- The iOS keyboard can enter negative temperature through the explicit minus
-  affordance. RH and GPP do not expose it.
+- Temperature uses the native iOS numbers-and-punctuation keyboard so negative
+  values can be entered. RH and GPP use the decimal keypad.
 - Existing `DateInput` callers remain clearable and unbounded unless they opt
   into the new props.
 
@@ -624,10 +629,10 @@ Pure Jest tests cover behavior through exported draft/date interfaces:
 Maestro verifies observable iOS behavior from the public UI as described in
 Change 13. Capture and visually inspect explicit-UDID screenshots of:
 
-7. Job Detail with the headerless Daily Moisture Log row.
+7. Job Detail with the headerless Daily Humidity Readings row.
 8. The overview with category choices and multiple newest-first rows.
-9. The new-entry editor with six expanded groups and occupied-date feedback.
-10. The existing-entry editor with populated readings and Delete Entry.
+9. The new-entry screen with six expanded groups and occupied-date feedback.
+10. The existing-entry screen with populated readings and Delete Entry.
 
 Manually exercise deterministic system-boundary failures on the simulator:
 
@@ -635,12 +640,12 @@ Manually exercise deterministic system-boundary failures on the simulator:
     worktree's API before choosing another category. Verify one contextual
     failure message appears and the prior persisted category remains selected;
     restart the API and retry successfully.
-12. With a persisted entry editor visible, stop this worktree's API before
+12. With a persisted entry edit screen visible, stop this worktree's API before
     confirming Delete. Verify the editor and entry remain visible and retryable;
     restart the API and retry successfully. This validates FR-26/NFR-5 through
     the visible interface rather than a database back channel.
 13. Modify an existing entry so the editor is dirty, then confirm Delete while
-    the API is available. Verify the successful delete returns directly to the
+    the API is available. Verify the successful delete pops directly back to the
     overview without an unsaved-changes warning and the deleted date is absent.
 
 **Verification.** Before committing:
@@ -669,13 +674,12 @@ cd mobile
 set -a
 source .env.development
 set +a
-maestro --device "$SIMULATOR_UDID" test maestro/daily-moisture-log/crud.yaml
-./scripts/verify-daily-moisture-log.sh
+maestro --device "$SIMULATOR_UDID" test maestro/daily-humidity-readings/crud.yaml
 ```
 
-The verification script must capture each screenshot immediately after its own
-state flow stops. Read all four distinct PNGs and compare them with the approved
-wireframe intent and `docs/planning/mobile-interface-design.md`.
+Capture each screenshot immediately after running its matching state flow.
+Read all four distinct PNGs and compare them with the approved wireframe intent
+and `docs/planning/mobile-interface-design.md`.
 
 From the repository root, also run the Go CI lint gate before committing:
 
@@ -683,13 +687,13 @@ From the repository root, also run the Go CI lint gate before committing:
 go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.11.4 run
 ```
 
-**Commit message.** `Add daily moisture log iOS workflow`
+**Commit message.** `Add daily humidity readings iOS workflow`
 
 ---
 
-### Step 4 — Add iOS moisture-log PDF sharing
+### Step 4 — Add iOS humidity-readings PDF sharing
 
-**Outcome.** Job Detail always exposes truthful moisture-export availability and
+**Outcome.** Job Detail always exposes truthful humidity-readings-export availability and
 can generate, download, and share the current PDF without overlapping another
 iOS share sheet (FR-27–FR-35; NFR-1, NFR-2, NFR-5–NFR-7).
 
@@ -697,21 +701,19 @@ iOS share sheet (FR-27–FR-35; NFR-1, NFR-2, NFR-5–NFR-7).
 
 **Files.**
 
-- Create `mobile/lib/hooks/useMoistureLogExport.ts`.
+- Create `mobile/lib/hooks/useHumidityReadingsExport.ts`.
 - Modify `mobile/app/(app)/jobs/[id]/index.tsx`.
-- Modify `mobile/maestro/daily-moisture-log/crud.yaml`.
-- Modify `mobile/scripts/verify-daily-moisture-log.sh` when the export state
-  needs its own deterministic capture.
+- Modify `mobile/maestro/daily-humidity-readings/crud.yaml`.
 
 No new native dependency is expected: reuse `expo-file-system` and
 `expo-sharing` already used by `useDemoSheetExport`.
 
 **Changes.**
 
-1. Implement `useMoistureLogExport(jobId)` as a TanStack mutation with
+1. Implement `useHumidityReadingsExport(jobId)` as a TanStack mutation with
    `meta: { handlesErrorLocally: true }`. Its mutation function POSTs the
    resolved device IANA timezone to
-   `/jobs/:jobId/moisture-log/pdf`, decode `url`, `filename`, and
+   `/jobs/:jobId/humidity-readings/pdf`, decode `url`, `filename`, and
    `generated_at`, delete any same-name cache file, download into `Paths.cache`
    using the server-provided filename, then invoke `Sharing.shareAsync` with PDF
    MIME type and UTI. Expose `share()` and the mutation's pending state as
@@ -720,14 +722,14 @@ No new native dependency is expected: reuse `expo-file-system` and
    must reach the app-wide sign-out path even though this mutation handles other
    errors locally. The hook's local `onError` returns without showing an Alert
    for `AuthError`; for generation/download/share failures it logs and shows one
-   plain-language actionable Alert. Do not invalidate moisture data: export is
+   plain-language actionable Alert. Do not invalidate humidity readings data: export is
    derived and writes no database state.
-3. On Job Detail, render **Share Moisture Log** beside the existing export cards
+3. On Job Detail, render **Share Humidity Readings** beside the existing export cards
    on every accessible Job. When `entries.length === 0`, disable it and show exactly
    **Add an entry to enable export.** A category without an entry does not enable
    it. When enabled, pressing it calls the hook.
 4. Expand the existing single-active-export guard so demo sheet, photos, and
-   moisture PDF cannot start while any one is sharing. The actively running card
+   humidity readings PDF cannot start while any one is sharing. The actively running card
    retains its spinner; the other actions are disabled. Keep existing primary
    styling and photo visibility behavior unchanged.
 5. Extend the Maestro flow to verify the disabled empty state, enabled state
@@ -740,7 +742,7 @@ No new native dependency is expected: reuse `expo-file-system` and
 - Availability comes from the persisted log response, not local drafts or a
   remembered generated PDF.
 - Every press regenerates through POST. Mobile never reuses a previously
-  downloaded or presigned moisture PDF as the current artifact.
+  downloaded or presigned humidity readings PDF as the current artifact.
 - The server-provided filename is authoritative for the local file and share
   sheet. The hook does not reconstruct it from Job data.
 - A failed generation/download/share does not report success, alter the log
@@ -752,17 +754,17 @@ No new native dependency is expected: reuse `expo-file-system` and
 1. Empty log shows the disabled card and required subtitle; tapping it does not
    start a request.
 2. A date-only persisted entry enables the card.
-3. Starting moisture share disables the other export cards and presents one
+3. Starting humidity readings share disables the other export cards and presents one
    native share sheet with the server filename.
 4. Dismissing the share sheet restores every card's correct enabled state.
 5. Force the PDF POST system boundary to return `401` with an expired/revoked
    test session and verify the app follows its existing session-expired sign-out
-   path without also showing the moisture export Alert. This is a manual
+   path without also showing the humidity readings export Alert. This is a manual
    simulator check when Clerk session revocation is available; the implementation
    must not introduce a test-only auth path.
 
 Capture and inspect the final Job Detail screenshot with all export actions and
-the moisture card in its enabled state.
+the humidity readings card in its enabled state.
 
 **Verification.** Before committing:
 
@@ -784,7 +786,7 @@ make test-integration
 go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.11.4 run
 ```
 
-**Commit message.** `Add daily moisture log PDF sharing`
+**Commit message.** `Add daily humidity readings PDF sharing`
 
 ## Test strategy and traceability
 
@@ -819,7 +821,7 @@ back channel when GET exposes the result.
 | Complete replacement omits an old reading | The old reading is cleared in the same atomic update. |
 | Entry belongs to another Job/tenant | `404`; no existence disclosure and no write. |
 | Category/save/delete fails | Present one context-specific error, do not navigate or mutate cached truth, retain the persisted selection or draft/entry, and allow retry. |
-| Session expires during moisture mutation/export | Root `AuthError` owner signs out; local error ownership must not suppress it or stack a second Alert. |
+| Session expires during humidity readings mutation/export | Root `AuthError` owner signs out; local error ownership must not suppress it or stack a second Alert. |
 | User leaves a dirty editor by back button or gesture | Block removal; offer only Keep Editing and Discard Changes. |
 | Export has no entries | UI disabled; direct API request returns `409`. Category alone is insufficient. |
 | PDF render/upload/presign fails | `500`, no success response, and no fallback to an older artifact. |
@@ -879,12 +881,12 @@ review according to `metaplan.md`.
 
 ## Deferred / out of scope
 
-- Dedicated `daily_moisture_logs` persistence or a separate form lifecycle.
+- Dedicated `daily_humidity_readings_logs` persistence or a separate form lifecycle.
 - Notes, attachments, custom locations/readings, completion state, approvals,
   authorship, history, optimistic concurrency, or audit records.
 - Offline drafts, background sync, idempotency keys, or merge resolution.
 - Pagination, filtering, CSV export, bulk import, or master Export All.
-- Stored moisture-PDF metadata, PDF history, or serving an earlier generation.
+- Stored humidity-readings-PDF metadata, PDF history, or serving an earlier generation.
 - Android-specific layout, keyboard affordances, Maestro acceptance, and
   screenshots.
 - Refactors of existing demo-sheet or photo-export behavior beyond the small
@@ -897,10 +899,9 @@ review according to `metaplan.md`.
   `RenderWithFooter` extension is the required renderer-boundary change; do not
   fall back to unsupported CSS page-margin counters or ship an unnumbered PDF.
 - iOS may associate `InputAccessoryView` by native ID differently across
-  eighteen inputs. Step 3's simulator run must verify that the minus action
-  targets only the focused temperature input and that Done dismisses the
-  keyboard.
-- The approved overview category choices are compact in ASCII but still require
+  eighteen inputs. Step 3's simulator run must verify that Done dismisses the
+  focused input's keyboard.
+- The approved Job Detail category choices are compact in ASCII but still require
   simulator inspection at the app's supported text sizes. Do not replace them
   with a sheet without routing that design change back through the user.
 
@@ -908,12 +909,12 @@ review according to `metaplan.md`.
 
 The Stage 7 critique forced one implementation-level clarification in
 `high-level-design.md`: the existing Gotenberg client must gain a
-moisture-specific `RenderWithFooter` boundary because Chromium page numbering
+humidity-readings-specific `RenderWithFooter` boundary because Chromium page numbering
 uses a separate `footer.html`; unsupported CSS page-margin counters are not an
 implementation option. This does not change the API or product behavior.
 
 The plan otherwise implements the already approved Stage 3 replacement of a dedicated form table with
-`jobs.water_category` plus Job-owned entries, the Stage 4 dedicated category PUT
+`jobs.water_category` plus Job-owned entries, the Stage 4 job-owned category PUT
 and complete entry PUT, and the Stage 5 standalone Job Detail row without a
-Forms header. Those changes are already reflected in `requirements.md`,
+Forms header. The category placement is updated here ahead of Rooms; the other changes are reflected in `requirements.md`,
 `entities.md`, `data-models.md`, `api.md`, and `high-level-design.md`.

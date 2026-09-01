@@ -25,6 +25,7 @@ type jobStore interface {
 	GetJob(context.Context, *store.GetJobParams) (*store.Job, error)
 	UpdateJobStatus(context.Context, *store.UpdateJobStatusParams) (*store.Job, error)
 	UpdateJobFields(context.Context, *store.UpdateJobFieldsParams) (*store.Job, error)
+	UpdateJobWaterCategory(context.Context, *store.UpdateJobWaterCategoryParams) (pgtype.Text, error)
 	AppendRoom(context.Context, *store.AppendRoomParams) (*store.Job, error)
 	RemoveRoom(context.Context, *store.RemoveRoomParams) (*store.Job, error)
 	DeleteJob(context.Context, *store.DeleteJobParams) (int64, error)
@@ -63,6 +64,10 @@ type JobParams struct {
 
 type AppendRoomParams struct {
 	Name string
+}
+
+type WaterCategoryResult struct {
+	WaterCategory *string `json:"water_category"`
 }
 
 func (s *JobService) ListJobs(ctx context.Context, tenantID, search string, limit, offset int32) ([]*store.Job, error) {
@@ -231,6 +236,44 @@ func (s *JobService) UpdateJob(ctx context.Context, jobID, tenantID string, p Jo
 	return job, nil
 }
 
+func (s *JobService) UpdateWaterCategory(
+	ctx context.Context,
+	jobID string,
+	tenantID string,
+	category *string,
+) (*WaterCategoryResult, error) {
+	jid, err := parseUUID(jobID)
+	if err != nil {
+		return nil, fmt.Errorf("%w: invalid jobID", ErrNotFound)
+	}
+	tid, err := parseUUID(tenantID)
+	if err != nil {
+		return nil, fmt.Errorf("%w: invalid tenantID", ErrNotFound)
+	}
+	if category != nil && !isWaterCategory(*category) {
+		return nil, fmt.Errorf("%w: invalid water_category", ErrValidation)
+	}
+
+	persisted, err := s.q.UpdateJobWaterCategory(ctx, &store.UpdateJobWaterCategoryParams{
+		WaterCategory: toText(category),
+		ID:            jid,
+		TenantID:      tid,
+	})
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, fmt.Errorf("job %s: %w", jobID, ErrNotFound)
+		}
+		return nil, fmt.Errorf("update water category for job %s: %w", jobID, err)
+	}
+
+	var waterCategory *string
+	if persisted.Valid {
+		value := persisted.String
+		waterCategory = &value
+	}
+	return &WaterCategoryResult{WaterCategory: waterCategory}, nil
+}
+
 func (s *JobService) AppendRoom(ctx context.Context, jobID, tenantID string, p AppendRoomParams) (*store.Job, error) {
 	jid, err := parseUUID(jobID)
 	if err != nil {
@@ -345,4 +388,13 @@ func toDate(s *string) (pgtype.Date, error) {
 		return pgtype.Date{}, err
 	}
 	return t, nil
+}
+
+func isWaterCategory(category string) bool {
+	switch category {
+	case "cat_1", "cat_2", "cat_3", "mold":
+		return true
+	default:
+		return false
+	}
 }

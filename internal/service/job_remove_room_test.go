@@ -46,6 +46,10 @@ func (*removeRoomFakeStore) UpdateJobFields(context.Context, *store.UpdateJobFie
 	panic("unexpected UpdateJobFields")
 }
 
+func (*removeRoomFakeStore) UpdateJobWaterCategory(context.Context, *store.UpdateJobWaterCategoryParams) (pgtype.Text, error) {
+	panic("unexpected UpdateJobWaterCategory")
+}
+
 func (*removeRoomFakeStore) AppendRoom(context.Context, *store.AppendRoomParams) (*store.Job, error) {
 	panic("unexpected AppendRoom")
 }

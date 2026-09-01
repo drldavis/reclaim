@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { useApiClient } from '../api';
+import type { WaterCategory } from '../jobWaterCategory';
 
 type Room = { id: string; name: string };
 
@@ -20,6 +21,7 @@ export type Job = {
   status: 'active' | 'completed' | 'archived';
   rooms: Room[];
   pdf_generated_at: string | null;
+  water_category: WaterCategory | null;
 };
 
 export function useJobDetail(id: string) {

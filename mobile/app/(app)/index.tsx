@@ -44,6 +44,8 @@ function JobRow({ job, onPress, isLast }: { job: Job; onPress: () => void; isLas
     <TouchableOpacity
       onPress={onPress}
       activeOpacity={0.7}
+      accessibilityRole="button"
+      accessibilityLabel={`Open job ${insuredDisplayName(job)}`}
       className={`flex-row items-center px-4 py-3.5${!isLast ? ' border-b border-border-muted' : ''}`}
     >
       <View

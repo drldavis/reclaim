@@ -1,0 +1,17 @@
+appId: construction.reclaim
+---
+# Starts on a new or edit reading screen. Supply LOCATION, RELATIVE_HUMIDITY,
+# TEMPERATURE, and GPP for one location, for example LOCATION="Affected Area".
+- scrollUntilVisible:
+    element: "${LOCATION} Relative Humidity"
+    direction: DOWN
+- tapOn: "${LOCATION} Relative Humidity"
+- eraseText
+- inputText: ${RELATIVE_HUMIDITY}
+- tapOn: "${LOCATION} Temperature"
+- eraseText
+- inputText: ${TEMPERATURE}
+- tapOn: "${LOCATION} GPP"
+- eraseText
+- inputText: ${GPP}
+- tapOn: "Done editing ${LOCATION} GPP"

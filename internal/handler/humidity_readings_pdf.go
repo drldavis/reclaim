@@ -8,15 +8,15 @@ import (
 	"github.com/labstack/echo/v4"
 )
 
-type MoisturePDFHandler struct {
-	svc *service.MoisturePDFService
+type HumidityReadingsPDFHandler struct {
+	svc *service.HumidityReadingsPDFService
 }
 
-func NewMoisturePDFHandler(svc *service.MoisturePDFService) *MoisturePDFHandler {
-	return &MoisturePDFHandler{svc: svc}
+func NewHumidityReadingsPDFHandler(svc *service.HumidityReadingsPDFService) *HumidityReadingsPDFHandler {
+	return &HumidityReadingsPDFHandler{svc: svc}
 }
 
-func (h *MoisturePDFHandler) Generate(c echo.Context) error {
+func (h *HumidityReadingsPDFHandler) Generate(c echo.Context) error {
 	var body struct {
 		TimeZone string `json:"time_zone"`
 	}
