@@ -18,65 +18,57 @@ import (
 )
 
 const (
-	moistureTestJobID    = "11111111-1111-1111-1111-111111111111"
-	moistureTestTenantID = "22222222-2222-2222-2222-222222222222"
-	moistureTestEntryID  = "33333333-3333-3333-3333-333333333333"
+	humidityReadingsTestJobID    = "11111111-1111-1111-1111-111111111111"
+	humidityReadingsTestTenantID = "22222222-2222-2222-2222-222222222222"
+	humidityReadingsTestEntryID  = "33333333-3333-3333-3333-333333333333"
 )
 
-var moistureTestNow = time.Date(2026, 8, 15, 1, 0, 0, 0, time.UTC)
+var humidityReadingsTestNow = time.Date(2026, 8, 15, 1, 0, 0, 0, time.UTC)
 
-type fakeMoistureLogStore struct {
-	getJob              func(context.Context, *store.GetJobParams) (*store.Job, error)
-	updateWaterCategory func(context.Context, *store.UpdateJobWaterCategoryParams) (pgtype.Text, error)
-	listEntries         func(context.Context, *store.ListDailyMoistureEntriesByJobParams) ([]*store.DailyMoistureEntry, error)
-	insertEntry         func(context.Context, *store.InsertDailyMoistureEntryParams) (*store.DailyMoistureEntry, error)
-	replaceEntry        func(context.Context, *store.ReplaceDailyMoistureEntryParams) (*store.DailyMoistureEntry, error)
-	deleteEntry         func(context.Context, *store.DeleteDailyMoistureEntryParams) (int64, error)
+type fakeHumidityReadingsStore struct {
+	getJob       func(context.Context, *store.GetJobParams) (*store.Job, error)
+	listEntries  func(context.Context, *store.ListDailyHumidityReadingsByJobParams) ([]*store.DailyHumidityReading, error)
+	insertEntry  func(context.Context, *store.InsertDailyHumidityReadingParams) (*store.DailyHumidityReading, error)
+	replaceEntry func(context.Context, *store.ReplaceDailyHumidityReadingParams) (*store.DailyHumidityReading, error)
+	deleteEntry  func(context.Context, *store.DeleteDailyHumidityReadingParams) (int64, error)
 }
 
-func (f *fakeMoistureLogStore) GetJob(
+func (f *fakeHumidityReadingsStore) GetJob(
 	ctx context.Context,
 	params *store.GetJobParams,
 ) (*store.Job, error) {
 	return f.getJob(ctx, params)
 }
 
-func (f *fakeMoistureLogStore) UpdateJobWaterCategory(
+func (f *fakeHumidityReadingsStore) ListDailyHumidityReadingsByJob(
 	ctx context.Context,
-	params *store.UpdateJobWaterCategoryParams,
-) (pgtype.Text, error) {
-	return f.updateWaterCategory(ctx, params)
-}
-
-func (f *fakeMoistureLogStore) ListDailyMoistureEntriesByJob(
-	ctx context.Context,
-	params *store.ListDailyMoistureEntriesByJobParams,
-) ([]*store.DailyMoistureEntry, error) {
+	params *store.ListDailyHumidityReadingsByJobParams,
+) ([]*store.DailyHumidityReading, error) {
 	return f.listEntries(ctx, params)
 }
 
-func (f *fakeMoistureLogStore) InsertDailyMoistureEntry(
+func (f *fakeHumidityReadingsStore) InsertDailyHumidityReading(
 	ctx context.Context,
-	params *store.InsertDailyMoistureEntryParams,
-) (*store.DailyMoistureEntry, error) {
+	params *store.InsertDailyHumidityReadingParams,
+) (*store.DailyHumidityReading, error) {
 	return f.insertEntry(ctx, params)
 }
 
-func (f *fakeMoistureLogStore) ReplaceDailyMoistureEntry(
+func (f *fakeHumidityReadingsStore) ReplaceDailyHumidityReading(
 	ctx context.Context,
-	params *store.ReplaceDailyMoistureEntryParams,
-) (*store.DailyMoistureEntry, error) {
+	params *store.ReplaceDailyHumidityReadingParams,
+) (*store.DailyHumidityReading, error) {
 	return f.replaceEntry(ctx, params)
 }
 
-func (f *fakeMoistureLogStore) DeleteDailyMoistureEntry(
+func (f *fakeHumidityReadingsStore) DeleteDailyHumidityReading(
 	ctx context.Context,
-	params *store.DeleteDailyMoistureEntryParams,
+	params *store.DeleteDailyHumidityReadingParams,
 ) (int64, error) {
 	return f.deleteEntry(ctx, params)
 }
 
-func TestMoistureLogServiceValidatesDateInRequesterTimeZone(t *testing.T) {
+func TestHumidityReadingsServiceValidatesDateInRequesterTimeZone(t *testing.T) {
 	tests := []struct {
 		name       string
 		date       string
@@ -94,12 +86,12 @@ func TestMoistureLogServiceValidatesDateInRequesterTimeZone(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			writes := 0
 			fake := newEntryWritingFake(&writes)
-			svc := NewMoistureLogService(fake, func() time.Time { return moistureTestNow })
+			svc := NewHumidityReadingsService(fake, func() time.Time { return humidityReadingsTestNow })
 
-			_, err := svc.CreateEntry(context.Background(), moistureTestJobID, moistureTestTenantID, DailyMoistureEntryParams{
+			_, err := svc.CreateReading(context.Background(), humidityReadingsTestJobID, humidityReadingsTestTenantID, DailyHumidityReadingParams{
 				LoggedDate: tt.date,
 				TimeZone:   tt.timeZone,
-				Readings:   emptyMoistureReadings(),
+				Readings:   emptyHumidityReadings(),
 			})
 
 			if tt.wantErr {
@@ -112,7 +104,7 @@ func TestMoistureLogServiceValidatesDateInRequesterTimeZone(t *testing.T) {
 	}
 }
 
-func TestMoistureLogServiceRejectsInvalidDateAndTimeZoneBeforeWriting(t *testing.T) {
+func TestHumidityReadingsServiceRejectsInvalidDateAndTimeZoneBeforeWriting(t *testing.T) {
 	tests := []struct {
 		name     string
 		date     string
@@ -129,11 +121,11 @@ func TestMoistureLogServiceRejectsInvalidDateAndTimeZoneBeforeWriting(t *testing
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			writes := 0
-			svc := NewMoistureLogService(newEntryWritingFake(&writes), func() time.Time { return moistureTestNow })
-			_, err := svc.CreateEntry(context.Background(), moistureTestJobID, moistureTestTenantID, DailyMoistureEntryParams{
+			svc := NewHumidityReadingsService(newEntryWritingFake(&writes), func() time.Time { return humidityReadingsTestNow })
+			_, err := svc.CreateReading(context.Background(), humidityReadingsTestJobID, humidityReadingsTestTenantID, DailyHumidityReadingParams{
 				LoggedDate: tt.date,
 				TimeZone:   tt.timeZone,
-				Readings:   emptyMoistureReadings(),
+				Readings:   emptyHumidityReadings(),
 			})
 			require.ErrorIs(t, err, ErrValidation)
 			assert.Zero(t, writes)
@@ -141,13 +133,13 @@ func TestMoistureLogServiceRejectsInvalidDateAndTimeZoneBeforeWriting(t *testing
 	}
 }
 
-func TestMoistureLogServiceValidatesReadingsShapeBeforeWriting(t *testing.T) {
+func TestHumidityReadingsServiceValidatesReadingsShapeBeforeWriting(t *testing.T) {
 	tests := []struct {
 		name     string
 		readings json.RawMessage
 		wantOK   bool
 	}{
-		{name: "date only document", readings: emptyMoistureReadings(), wantOK: true},
+		{name: "date only document", readings: emptyHumidityReadings(), wantOK: true},
 		{name: "blank input", readings: json.RawMessage("   ")},
 		{name: "top-level array", readings: json.RawMessage(`[]`)},
 		{name: "missing group", readings: json.RawMessage(`{"affected_area":{},"unaffected_area":{},"outdoors":{},"dehumidifier_1":{},"dehumidifier_2":{}}`)},
@@ -163,8 +155,8 @@ func TestMoistureLogServiceValidatesReadingsShapeBeforeWriting(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			writes := 0
-			svc := NewMoistureLogService(newEntryWritingFake(&writes), func() time.Time { return moistureTestNow })
-			entry, err := svc.CreateEntry(context.Background(), moistureTestJobID, moistureTestTenantID, DailyMoistureEntryParams{
+			svc := NewHumidityReadingsService(newEntryWritingFake(&writes), func() time.Time { return humidityReadingsTestNow })
+			entry, err := svc.CreateReading(context.Background(), humidityReadingsTestJobID, humidityReadingsTestTenantID, DailyHumidityReadingParams{
 				LoggedDate: "2026-08-14",
 				TimeZone:   "America/Denver",
 				Readings:   tt.readings,
@@ -181,7 +173,7 @@ func TestMoistureLogServiceValidatesReadingsShapeBeforeWriting(t *testing.T) {
 	}
 }
 
-func TestMoistureLogServiceValidatesReadingBoundsAndPrecision(t *testing.T) {
+func TestHumidityReadingsServiceValidatesReadingBoundsAndPrecision(t *testing.T) {
 	tests := []struct {
 		name   string
 		field  string
@@ -206,8 +198,8 @@ func TestMoistureLogServiceValidatesReadingBoundsAndPrecision(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			writes := 0
-			svc := NewMoistureLogService(newEntryWritingFake(&writes), func() time.Time { return moistureTestNow })
-			_, err := svc.CreateEntry(context.Background(), moistureTestJobID, moistureTestTenantID, DailyMoistureEntryParams{
+			svc := NewHumidityReadingsService(newEntryWritingFake(&writes), func() time.Time { return humidityReadingsTestNow })
+			_, err := svc.CreateReading(context.Background(), humidityReadingsTestJobID, humidityReadingsTestTenantID, DailyHumidityReadingParams{
 				LoggedDate: "2026-08-14",
 				TimeZone:   "America/Denver",
 				Readings: readingsWithAffectedArea(fmt.Sprintf(
@@ -225,7 +217,7 @@ func TestMoistureLogServiceValidatesReadingBoundsAndPrecision(t *testing.T) {
 	}
 }
 
-func TestMoistureLogServiceMapsStoreWriteErrors(t *testing.T) {
+func TestHumidityReadingsServiceMapsStoreWriteErrors(t *testing.T) {
 	unexpected := errors.New("database unavailable")
 	unique := &pgconn.PgError{Code: "23505"}
 	tests := []struct {
@@ -241,11 +233,11 @@ func TestMoistureLogServiceMapsStoreWriteErrors(t *testing.T) {
 	for _, tt := range tests {
 		t.Run("create "+tt.name, func(t *testing.T) {
 			fake := newEntryWritingFake(nil)
-			fake.insertEntry = func(context.Context, *store.InsertDailyMoistureEntryParams) (*store.DailyMoistureEntry, error) {
+			fake.insertEntry = func(context.Context, *store.InsertDailyHumidityReadingParams) (*store.DailyHumidityReading, error) {
 				return nil, tt.err
 			}
-			svc := NewMoistureLogService(fake, func() time.Time { return moistureTestNow })
-			_, err := svc.CreateEntry(context.Background(), moistureTestJobID, moistureTestTenantID, validMoistureEntryParams())
+			svc := NewHumidityReadingsService(fake, func() time.Time { return humidityReadingsTestNow })
+			_, err := svc.CreateReading(context.Background(), humidityReadingsTestJobID, humidityReadingsTestTenantID, validHumidityReadingParams())
 			require.ErrorIs(t, err, tt.wantErr)
 			if errors.Is(tt.err, unique) {
 				assert.Contains(t, err.Error(), "2026-08-14")
@@ -254,77 +246,73 @@ func TestMoistureLogServiceMapsStoreWriteErrors(t *testing.T) {
 
 		t.Run("replace "+tt.name, func(t *testing.T) {
 			fake := newEntryWritingFake(nil)
-			fake.replaceEntry = func(context.Context, *store.ReplaceDailyMoistureEntryParams) (*store.DailyMoistureEntry, error) {
+			fake.replaceEntry = func(context.Context, *store.ReplaceDailyHumidityReadingParams) (*store.DailyHumidityReading, error) {
 				return nil, tt.err
 			}
-			svc := NewMoistureLogService(fake, func() time.Time { return moistureTestNow })
-			_, err := svc.ReplaceEntry(
-				context.Background(), moistureTestJobID, moistureTestEntryID,
-				moistureTestTenantID, validMoistureEntryParams(),
+			svc := NewHumidityReadingsService(fake, func() time.Time { return humidityReadingsTestNow })
+			_, err := svc.ReplaceReading(
+				context.Background(), humidityReadingsTestJobID, humidityReadingsTestEntryID,
+				humidityReadingsTestTenantID, validHumidityReadingParams(),
 			)
 			require.ErrorIs(t, err, tt.wantErr)
 		})
 	}
 }
 
-func TestMoistureLogServiceGetReturnsCanonicalEmptyLog(t *testing.T) {
+func TestHumidityReadingsServiceGetReturnsCanonicalEmptyLog(t *testing.T) {
 	fake := newEntryWritingFake(nil)
 	fake.getJob = func(context.Context, *store.GetJobParams) (*store.Job, error) {
-		return &store.Job{ID: mustPGUUID(moistureTestJobID)}, nil
+		return &store.Job{ID: mustPGUUID(humidityReadingsTestJobID)}, nil
 	}
-	fake.listEntries = func(context.Context, *store.ListDailyMoistureEntriesByJobParams) ([]*store.DailyMoistureEntry, error) {
+	fake.listEntries = func(context.Context, *store.ListDailyHumidityReadingsByJobParams) ([]*store.DailyHumidityReading, error) {
 		return nil, nil
 	}
-	svc := NewMoistureLogService(fake, func() time.Time { return moistureTestNow })
+	svc := NewHumidityReadingsService(fake, func() time.Time { return humidityReadingsTestNow })
 
-	log, err := svc.Get(context.Background(), moistureTestJobID, moistureTestTenantID)
+	log, err := svc.Get(context.Background(), humidityReadingsTestJobID, humidityReadingsTestTenantID)
 
 	require.NoError(t, err)
-	assert.Equal(t, moistureTestJobID, log.JobID)
-	assert.Nil(t, log.WaterCategory)
+	assert.Equal(t, humidityReadingsTestJobID, log.JobID)
 	assert.Nil(t, log.LatestLoggedDate)
 	assert.NotNil(t, log.Entries)
 	assert.Empty(t, log.Entries)
 }
 
-func newEntryWritingFake(writes *int) *fakeMoistureLogStore {
-	return &fakeMoistureLogStore{
+func newEntryWritingFake(writes *int) *fakeHumidityReadingsStore {
+	return &fakeHumidityReadingsStore{
 		getJob: func(context.Context, *store.GetJobParams) (*store.Job, error) {
 			return nil, errors.New("unexpected GetJob call")
 		},
-		updateWaterCategory: func(context.Context, *store.UpdateJobWaterCategoryParams) (pgtype.Text, error) {
-			return pgtype.Text{}, errors.New("unexpected UpdateJobWaterCategory call")
+		listEntries: func(context.Context, *store.ListDailyHumidityReadingsByJobParams) ([]*store.DailyHumidityReading, error) {
+			return nil, errors.New("unexpected ListDailyHumidityReadingsByJob call")
 		},
-		listEntries: func(context.Context, *store.ListDailyMoistureEntriesByJobParams) ([]*store.DailyMoistureEntry, error) {
-			return nil, errors.New("unexpected ListDailyMoistureEntriesByJob call")
-		},
-		insertEntry: func(_ context.Context, params *store.InsertDailyMoistureEntryParams) (*store.DailyMoistureEntry, error) {
+		insertEntry: func(_ context.Context, params *store.InsertDailyHumidityReadingParams) (*store.DailyHumidityReading, error) {
 			if writes != nil {
 				*writes++
 			}
-			return storedMoistureEntry(params.LoggedDate, params.Readings), nil
+			return storedHumidityReading(params.LoggedDate, params.Readings), nil
 		},
-		replaceEntry: func(_ context.Context, params *store.ReplaceDailyMoistureEntryParams) (*store.DailyMoistureEntry, error) {
+		replaceEntry: func(_ context.Context, params *store.ReplaceDailyHumidityReadingParams) (*store.DailyHumidityReading, error) {
 			if writes != nil {
 				*writes++
 			}
-			return storedMoistureEntry(params.LoggedDate, params.Readings), nil
+			return storedHumidityReading(params.LoggedDate, params.Readings), nil
 		},
-		deleteEntry: func(context.Context, *store.DeleteDailyMoistureEntryParams) (int64, error) {
-			return 0, errors.New("unexpected DeleteDailyMoistureEntry call")
+		deleteEntry: func(context.Context, *store.DeleteDailyHumidityReadingParams) (int64, error) {
+			return 0, errors.New("unexpected DeleteDailyHumidityReading call")
 		},
 	}
 }
 
-func validMoistureEntryParams() DailyMoistureEntryParams {
-	return DailyMoistureEntryParams{
+func validHumidityReadingParams() DailyHumidityReadingParams {
+	return DailyHumidityReadingParams{
 		LoggedDate: "2026-08-14",
 		TimeZone:   "America/Denver",
-		Readings:   emptyMoistureReadings(),
+		Readings:   emptyHumidityReadings(),
 	}
 }
 
-func emptyMoistureReadings() json.RawMessage {
+func emptyHumidityReadings() json.RawMessage {
 	return json.RawMessage(`{
 		"affected_area":{},
 		"unaffected_area":{},
@@ -346,11 +334,11 @@ func readingsWithAffectedArea(affectedArea string) json.RawMessage {
 	}`, affectedArea))
 }
 
-func storedMoistureEntry(date pgtype.Date, readings json.RawMessage) *store.DailyMoistureEntry {
+func storedHumidityReading(date pgtype.Date, readings json.RawMessage) *store.DailyHumidityReading {
 	createdAt := time.Date(2026, 8, 14, 18, 0, 0, 0, time.UTC)
-	return &store.DailyMoistureEntry{
-		ID:         mustPGUUID(moistureTestEntryID),
-		JobID:      mustPGUUID(moistureTestJobID),
+	return &store.DailyHumidityReading{
+		ID:         mustPGUUID(humidityReadingsTestEntryID),
+		JobID:      mustPGUUID(humidityReadingsTestJobID),
 		LoggedDate: date,
 		Readings:   readings,
 		CreatedAt:  pgtype.Timestamptz{Time: createdAt, Valid: true},

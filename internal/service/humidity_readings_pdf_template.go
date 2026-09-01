@@ -14,38 +14,38 @@ import (
 )
 
 const (
-	missingMoisturePDFValue   = "—"
-	maxMoistureFilenameRunes  = 80
-	moisturePDFEntriesPerPage = 3
+	missingHumidityReadingsPDFValue   = "—"
+	maxHumidityReadingsFilenameRunes  = 80
+	humidityReadingsPDFEntriesPerPage = 3
 )
 
-type moisturePDFData struct {
+type humidityReadingsPDFData struct {
 	InsuredName     string
 	PropertyAddress string
 	ClaimNumber     string
 	WaterCategory   string
 	GeneratedDate   string
-	Pages           []moisturePDFPage
+	Pages           []humidityReadingsPDFPage
 }
 
-type moisturePDFPage struct {
+type humidityReadingsPDFPage struct {
 	PageBreakBefore bool
-	Entries         []moisturePDFEntry
+	Entries         []humidityReadingsPDFEntry
 }
 
-type moisturePDFEntry struct {
+type humidityReadingsPDFEntry struct {
 	LoggedDate string
-	Rows       []moisturePDFRow
+	Rows       []humidityReadingsPDFRow
 }
 
-type moisturePDFRow struct {
+type humidityReadingsPDFRow struct {
 	Location         string
 	RelativeHumidity string
 	Temperature      string
 	GPP              string
 }
 
-var moisturePDFTemplate = template.Must(template.New("moisture-pdf").Parse(`<!DOCTYPE html>
+var humidityReadingsPDFTemplate = template.Must(template.New("humidity-readings").Parse(`<!DOCTYPE html>
 <html>
 <head>
 <meta charset="utf-8">
@@ -71,7 +71,7 @@ var moisturePDFTemplate = template.Must(template.New("moisture-pdf").Parse(`<!DO
 </style>
 </head>
 <body>
-  <h1>Daily Moisture Log</h1>
+  <h1>Daily Humidity Readings</h1>
   <p class="subtitle">Generated {{.GeneratedDate}}</p>
 
   <div class="job-details">
@@ -99,7 +99,7 @@ var moisturePDFTemplate = template.Must(template.New("moisture-pdf").Parse(`<!DO
 </body>
 </html>`))
 
-var moisturePDFFooterTemplate = template.Must(template.New("moisture-footer").Parse(`<!DOCTYPE html>
+var humidityReadingsPDFFooterTemplate = template.Must(template.New("humidity-readings-footer").Parse(`<!DOCTYPE html>
 <html>
 <head><meta charset="utf-8"></head>
 <body style="font-family: Helvetica, Arial, sans-serif; font-size: 10px; color: #333; margin: 0;">
@@ -107,79 +107,79 @@ var moisturePDFFooterTemplate = template.Must(template.New("moisture-footer").Pa
 </body>
 </html>`))
 
-func buildMoisturePDFData(
+func buildHumidityReadingsPDFData(
 	job *store.Job,
-	entries []DailyMoistureEntry,
+	entries []DailyHumidityReading,
 	generatedAt time.Time,
-) moisturePDFData {
+) humidityReadingsPDFData {
 	// Keeping each three-entry group together avoids Chromium splitting a date
 	// heading from its readings table while still producing a dense report.
-	pageCount := (len(entries) + moisturePDFEntriesPerPage - 1) / moisturePDFEntriesPerPage
-	pages := make([]moisturePDFPage, 0, pageCount)
+	pageCount := (len(entries) + humidityReadingsPDFEntriesPerPage - 1) / humidityReadingsPDFEntriesPerPage
+	pages := make([]humidityReadingsPDFPage, 0, pageCount)
 	for index, entry := range entries {
-		if index%moisturePDFEntriesPerPage == 0 {
-			pages = append(pages, moisturePDFPage{PageBreakBefore: index > 0})
+		if index%humidityReadingsPDFEntriesPerPage == 0 {
+			pages = append(pages, humidityReadingsPDFPage{PageBreakBefore: index > 0})
 		}
 		page := &pages[len(pages)-1]
-		page.Entries = append(page.Entries, moisturePDFEntry{
-			LoggedDate: formatMoisturePDFDate(entry.LoggedDate),
-			Rows:       moisturePDFRows(entry.Readings),
+		page.Entries = append(page.Entries, humidityReadingsPDFEntry{
+			LoggedDate: formatHumidityReadingsPDFDate(entry.LoggedDate),
+			Rows:       humidityReadingsPDFRows(entry.Readings),
 		})
 	}
 
-	return moisturePDFData{
-		InsuredName:     moisturePDFDisplayText(moisturePDFInsuredName(job)),
-		PropertyAddress: moisturePDFJobField(job.PropertyAddress),
-		ClaimNumber:     moisturePDFJobField(job.ClaimNumber),
-		WaterCategory:   moisturePDFWaterCategory(job),
+	return humidityReadingsPDFData{
+		InsuredName:     humidityReadingsPDFDisplayText(humidityReadingsPDFInsuredName(job)),
+		PropertyAddress: humidityReadingsPDFJobField(job.PropertyAddress),
+		ClaimNumber:     humidityReadingsPDFJobField(job.ClaimNumber),
+		WaterCategory:   humidityReadingsPDFWaterCategory(job),
 		GeneratedDate:   generatedAt.Format("January 2, 2006"),
 		Pages:           pages,
 	}
 }
 
-func moisturePDFRows(readings DailyMoistureReadings) []moisturePDFRow {
-	return []moisturePDFRow{
-		moisturePDFRowFromValues("Affected Area", readings.AffectedArea),
-		moisturePDFRowFromValues("Unaffected Area", readings.UnaffectedArea),
-		moisturePDFRowFromValues("Outdoors", readings.Outdoors),
-		moisturePDFRowFromValues("Dehumidifier 1", readings.Dehumidifier1),
-		moisturePDFRowFromValues("Dehumidifier 2", readings.Dehumidifier2),
-		moisturePDFRowFromValues("AC Unit", readings.ACUnit),
+func humidityReadingsPDFRows(readings DailyHumidityReadingGroups) []humidityReadingsPDFRow {
+	return []humidityReadingsPDFRow{
+		humidityReadingsPDFRowFromValues("Affected Area", readings.AffectedArea),
+		humidityReadingsPDFRowFromValues("Unaffected Area", readings.UnaffectedArea),
+		humidityReadingsPDFRowFromValues("Outdoors", readings.Outdoors),
+		humidityReadingsPDFRowFromValues("Dehumidifier 1", readings.Dehumidifier1),
+		humidityReadingsPDFRowFromValues("Dehumidifier 2", readings.Dehumidifier2),
+		humidityReadingsPDFRowFromValues("AC Unit", readings.ACUnit),
 	}
 }
 
-func moisturePDFRowFromValues(location string, values MoistureReadingValues) moisturePDFRow {
-	return moisturePDFRow{
+func humidityReadingsPDFRowFromValues(location string, values HumidityReadingValues) humidityReadingsPDFRow {
+	return humidityReadingsPDFRow{
 		Location:         location,
-		RelativeHumidity: moisturePDFNumber(values.RelativeHumidity),
-		Temperature:      moisturePDFNumber(values.Temperature),
-		GPP:              moisturePDFNumber(values.GPP),
+		RelativeHumidity: humidityReadingsPDFNumber(values.RelativeHumidity),
+		Temperature:      humidityReadingsPDFNumber(values.Temperature),
+		GPP:              humidityReadingsPDFNumber(values.GPP),
 	}
 }
 
-func moisturePDFNumber(number *json.Number) string {
+func humidityReadingsPDFNumber(number *json.Number) string {
 	if number == nil {
-		return missingMoisturePDFValue
+		return missingHumidityReadingsPDFValue
 	}
 	return number.String()
 }
 
-func moisturePDFDisplayText(value string) string {
+func humidityReadingsPDFDisplayText(value string) string {
 	value = strings.TrimSpace(value)
 	if value == "" {
-		return missingMoisturePDFValue
+		return missingHumidityReadingsPDFValue
 	}
 	return value
 }
 
-func moisturePDFJobField(value pgtype.Text) string {
+func humidityReadingsPDFJobField(value pgtype.Text) string {
 	if !value.Valid {
-		return missingMoisturePDFValue
+		return missingHumidityReadingsPDFValue
 	}
-	return moisturePDFDisplayText(value.String)
+	return humidityReadingsPDFDisplayText(value.String)
 }
 
-func moisturePDFInsuredName(job *store.Job) string {
+func humidityReadingsPDFInsuredName(job *store.Job) string {
 	names := make([]string, 0, 2)
 	if job.InsuredFirstName.Valid && strings.TrimSpace(job.InsuredFirstName.String) != "" {
 		names = append(names, strings.TrimSpace(job.InsuredFirstName.String))
@@ -190,7 +190,7 @@ func moisturePDFInsuredName(job *store.Job) string {
 	return strings.Join(names, " ")
 }
 
-func moisturePDFWaterCategory(job *store.Job) string {
+func humidityReadingsPDFWaterCategory(job *store.Job) string {
 	if !job.WaterCategory.Valid {
 		return "Not specified"
 	}
@@ -204,53 +204,53 @@ func moisturePDFWaterCategory(job *store.Job) string {
 	case "mold":
 		return "MOLD"
 	default:
-		return moisturePDFDisplayText(job.WaterCategory.String)
+		return humidityReadingsPDFDisplayText(job.WaterCategory.String)
 	}
 }
 
-func formatMoisturePDFDate(value string) string {
-	date, err := time.Parse(moistureLogDateLayout, value)
+func formatHumidityReadingsPDFDate(value string) string {
+	date, err := time.Parse(humidityReadingsDateLayout, value)
 	if err != nil {
 		return value
 	}
 	return date.Format("January 2, 2006")
 }
 
-func renderMoisturePDFHTML(data moisturePDFData) (string, error) {
+func renderHumidityReadingsPDFHTML(data humidityReadingsPDFData) (string, error) {
 	var buffer bytes.Buffer
-	if err := moisturePDFTemplate.Execute(&buffer, data); err != nil {
-		return "", fmt.Errorf("execute moisture PDF template: %w", err)
+	if err := humidityReadingsPDFTemplate.Execute(&buffer, data); err != nil {
+		return "", fmt.Errorf("execute humidity readings PDF template: %w", err)
 	}
 	return buffer.String(), nil
 }
 
-func renderMoisturePDFFooter() (string, error) {
+func renderHumidityReadingsPDFFooter() (string, error) {
 	var buffer bytes.Buffer
-	if err := moisturePDFFooterTemplate.Execute(&buffer, nil); err != nil {
-		return "", fmt.Errorf("execute moisture PDF footer template: %w", err)
+	if err := humidityReadingsPDFFooterTemplate.Execute(&buffer, nil); err != nil {
+		return "", fmt.Errorf("execute humidity readings PDF footer template: %w", err)
 	}
 	return buffer.String(), nil
 }
 
-func moisturePDFFilename(job *store.Job, jobID string) string {
-	component := moistureFilenameComponent(moisturePDFInsuredName(job))
+func humidityReadingsPDFFilename(job *store.Job, jobID string) string {
+	component := humidityReadingsFilenameComponent(humidityReadingsPDFInsuredName(job))
 	if component == "" {
 		component = "job-" + jobID[:8]
 	}
-	return component + "-moisture-log.pdf"
+	return component + "-humidity-readings.pdf"
 }
 
-func moistureFilenameComponent(value string) string {
+func humidityReadingsFilenameComponent(value string) string {
 	component := make([]rune, 0, len(value))
 	pendingSeparator := false
 	for _, character := range strings.TrimSpace(value) {
 		switch {
 		case unicode.IsLetter(character) || unicode.IsDigit(character):
-			if pendingSeparator && len(component) > 0 && len(component) < maxMoistureFilenameRunes {
+			if pendingSeparator && len(component) > 0 && len(component) < maxHumidityReadingsFilenameRunes {
 				component = append(component, '-')
 			}
 			pendingSeparator = false
-			if len(component) < maxMoistureFilenameRunes {
+			if len(component) < maxHumidityReadingsFilenameRunes {
 				component = append(component, character)
 			}
 		case unicode.IsSpace(character) || character == '-' || character == '_':

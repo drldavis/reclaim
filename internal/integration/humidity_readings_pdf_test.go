@@ -49,21 +49,21 @@ func (r *capturingIntegrationPDFRenderer) RenderWithFooter(
 	return r.delegate.RenderWithFooter(ctx, html, footerHTML)
 }
 
-func (r *capturingIntegrationPDFRenderer) moistureDocuments() (string, string) {
+func (r *capturingIntegrationPDFRenderer) humidityReadingsDocuments() (string, string) {
 	r.mutex.Lock()
 	defer r.mutex.Unlock()
 	return r.html, r.footerHTML
 }
 
-type moisturePDFResponse struct {
+type humidityReadingsPDFResponse struct {
 	URL         string    `json:"url"`
 	Filename    string    `json:"filename"`
 	GeneratedAt time.Time `json:"generated_at"`
 }
 
-func TestDailyMoisturePDFAPI(t *testing.T) {
+func TestDailyHumidityReadingsPDFAPI(t *testing.T) {
 	emptyJobID := createJobAs(t, tenantID, userID, "Empty", "Log")
-	otherTenantID, otherUserID := createMoistureTestTenant(t)
+	otherTenantID, otherUserID := createHumidityReadingsTestTenant(t)
 
 	t.Run("validates request scope and entry history", func(t *testing.T) {
 		cases := []struct {
@@ -82,7 +82,7 @@ func TestDailyMoisturePDFAPI(t *testing.T) {
 			t.Run(test.name, func(t *testing.T) {
 				resp := doRawRequestAs(
 					t, tenantID, userID, http.MethodPost,
-					"/api/v1/jobs/"+emptyJobID+"/moisture-log/pdf",
+					"/api/v1/jobs/"+emptyJobID+"/humidity-readings/pdf",
 					test.body, "application/json",
 				)
 				defer resp.Body.Close()
@@ -91,7 +91,7 @@ func TestDailyMoisturePDFAPI(t *testing.T) {
 		}
 
 		emptyResp := doRequest(
-			t, http.MethodPost, "/api/v1/jobs/"+emptyJobID+"/moisture-log/pdf",
+			t, http.MethodPost, "/api/v1/jobs/"+emptyJobID+"/humidity-readings/pdf",
 			map[string]interface{}{"time_zone": "UTC"},
 		)
 		defer emptyResp.Body.Close()
@@ -99,7 +99,7 @@ func TestDailyMoisturePDFAPI(t *testing.T) {
 
 		foreignResp := doRequestAs(
 			t, otherTenantID, otherUserID, http.MethodPost,
-			"/api/v1/jobs/"+emptyJobID+"/moisture-log/pdf",
+			"/api/v1/jobs/"+emptyJobID+"/humidity-readings/pdf",
 			map[string]interface{}{"time_zone": "UTC"},
 		)
 		defer foreignResp.Body.Close()
@@ -124,25 +124,25 @@ func TestDailyMoisturePDFAPI(t *testing.T) {
 	baseDate := time.Now().UTC().AddDate(0, 0, -30)
 	oldDate := baseDate.Format("2006-01-02")
 	correctedDate := baseDate.AddDate(0, 0, -1).Format("2006-01-02")
-	correctedEntry := createMoistureEntry(
+	correctedEntry := createHumidityReading(
 		t, tenantID, userID, jobID,
-		moistureEntryBody(oldDate, "UTC", map[string]interface{}{"temperature": 12.34}),
+		humidityReadingBody(oldDate, "UTC", map[string]interface{}{"temperature": 12.34}),
 	)
 	for day := 1; day < 18; day++ {
 		entryDate := baseDate.AddDate(0, 0, day).Format("2006-01-02")
-		createMoistureEntry(
+		createHumidityReading(
 			t, tenantID, userID, jobID,
-			moistureEntryBody(entryDate, "UTC", map[string]interface{}{}),
+			humidityReadingBody(entryDate, "UTC", map[string]interface{}{}),
 		)
 	}
 
-	firstResult := generateMoisturePDF(t, jobID)
-	require.Equal(t, "Ada-Lovelace-moisture-log.pdf", firstResult.Filename)
+	firstResult := generateHumidityReadingsPDF(t, jobID)
+	require.Equal(t, "Ada-Lovelace-humidity-readings.pdf", firstResult.Filename)
 	assert.False(t, firstResult.GeneratedAt.IsZero())
 	assert.Equal(t, time.UTC, firstResult.GeneratedAt.Location())
-	firstPDF := downloadMoisturePDF(t, firstResult.URL)
+	firstPDF := downloadHumidityReadingsPDF(t, firstResult.URL)
 	assert.True(t, strings.HasPrefix(string(firstPDF), "%PDF"))
-	firstHTML, footerHTML := testPDFRenderer.moistureDocuments()
+	firstHTML, footerHTML := testPDFRenderer.humidityReadingsDocuments()
 	assert.Contains(t, firstHTML, formatIntegrationPDFDate(t, oldDate))
 	assert.Contains(t, firstHTML, "12.34")
 	assert.Contains(t, footerHTML, `class="pageNumber"`)
@@ -150,21 +150,21 @@ func TestDailyMoisturePDFAPI(t *testing.T) {
 
 	replaceResp := doRequest(
 		t, http.MethodPut,
-		"/api/v1/jobs/"+jobID+"/moisture-log/entries/"+correctedEntry.ID,
-		moistureEntryBody(correctedDate, "UTC", map[string]interface{}{"temperature": 98.76}),
+		"/api/v1/jobs/"+jobID+"/humidity-readings/"+correctedEntry.ID,
+		humidityReadingBody(correctedDate, "UTC", map[string]interface{}{"temperature": 98.76}),
 	)
 	defer replaceResp.Body.Close()
 	require.Equal(t, http.StatusOK, replaceResp.StatusCode)
 
-	secondResult := generateMoisturePDF(t, jobID)
-	secondPDF := downloadMoisturePDF(t, secondResult.URL)
-	secondHTML, _ := testPDFRenderer.moistureDocuments()
+	secondResult := generateHumidityReadingsPDF(t, jobID)
+	secondPDF := downloadHumidityReadingsPDF(t, secondResult.URL)
+	secondHTML, _ := testPDFRenderer.humidityReadingsDocuments()
 	assert.Contains(t, secondHTML, formatIntegrationPDFDate(t, correctedDate))
 	assert.Contains(t, secondHTML, "98.76")
 	assert.NotContains(t, secondHTML, formatIntegrationPDFDate(t, oldDate))
 	assert.NotContains(t, secondHTML, "12.34")
 
-	key := fmt.Sprintf("pdfs/%s/%s/moisture-log.pdf", tenantID, jobID)
+	key := fmt.Sprintf("pdfs/%s/%s/humidity-readings.pdf", tenantID, jobID)
 	head, err := testS3.HeadObject(context.Background(), &s3.HeadObjectInput{
 		Bucket: aws.String(testObjectBucket),
 		Key:    aws.String(key),
@@ -173,11 +173,11 @@ func TestDailyMoisturePDFAPI(t *testing.T) {
 	assert.Equal(t, "application/pdf", aws.ToString(head.ContentType))
 	assert.Positive(t, aws.ToInt64(head.ContentLength))
 
-	moisturePDFPath := filepath.Join(t.TempDir(), "daily-moisture-log.pdf")
-	require.NoError(t, os.WriteFile(moisturePDFPath, secondPDF, 0o600))
-	pageCount := moisturePDFPageCount(t, moisturePDFPath)
+	humidityReadingsPDFPath := filepath.Join(t.TempDir(), "daily-humidity-readings.pdf")
+	require.NoError(t, os.WriteFile(humidityReadingsPDFPath, secondPDF, 0o600))
+	pageCount := humidityReadingsPDFPageCount(t, humidityReadingsPDFPath)
 	assert.Equal(t, 6, pageCount)
-	extractedText := runPoppler(t, "pdftotext", "-layout", moisturePDFPath, "-")
+	extractedText := runPoppler(t, "pdftotext", "-layout", humidityReadingsPDFPath, "-")
 	assert.Contains(t, extractedText, "Page 1 of "+strconv.Itoa(pageCount))
 	assert.Contains(t, extractedText, fmt.Sprintf("Page %d of %d", pageCount, pageCount))
 	assert.Contains(t, extractedText, formatIntegrationPDFDate(t, correctedDate))
@@ -186,21 +186,21 @@ func TestDailyMoisturePDFAPI(t *testing.T) {
 	assert.NotContains(t, extractedText, "12.34")
 }
 
-func generateMoisturePDF(t *testing.T, jobID string) moisturePDFResponse {
+func generateHumidityReadingsPDF(t *testing.T, jobID string) humidityReadingsPDFResponse {
 	t.Helper()
 	resp := doRequest(
-		t, http.MethodPost, "/api/v1/jobs/"+jobID+"/moisture-log/pdf",
+		t, http.MethodPost, "/api/v1/jobs/"+jobID+"/humidity-readings/pdf",
 		map[string]interface{}{"time_zone": "America/Denver"},
 	)
 	defer resp.Body.Close()
 	require.Equal(t, http.StatusOK, resp.StatusCode)
-	var result moisturePDFResponse
+	var result humidityReadingsPDFResponse
 	readJSON(t, resp, &result)
 	require.NotEmpty(t, result.URL)
 	return result
 }
 
-func downloadMoisturePDF(t *testing.T, url string) []byte {
+func downloadHumidityReadingsPDF(t *testing.T, url string) []byte {
 	t.Helper()
 	resp, err := http.Get(url) //nolint:gosec // URL is minted by the local integration object store.
 	require.NoError(t, err)
@@ -211,7 +211,7 @@ func downloadMoisturePDF(t *testing.T, url string) []byte {
 	return pdf
 }
 
-func moisturePDFPageCount(t *testing.T, path string) int {
+func humidityReadingsPDFPageCount(t *testing.T, path string) int {
 	t.Helper()
 	info := runPoppler(t, "pdfinfo", path)
 	match := regexp.MustCompile(`(?m)^Pages:\s+(\d+)$`).FindStringSubmatch(info)

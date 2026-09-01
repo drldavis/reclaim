@@ -1,0 +1,9 @@
+appId: construction.reclaim
+---
+# Starts on the Daily Humidity Readings overview. Supply READING_INDEX.
+- tapOn:
+    text: Edit
+    index: ${READING_INDEX}
+- extendedWaitUntil:
+    visible: Edit Reading
+    timeout: 30000

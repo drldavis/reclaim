@@ -10,7 +10,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-type DailyMoistureEntry struct {
+type DailyHumidityReading struct {
 	ID         pgtype.UUID        `json:"id"`
 	JobID      pgtype.UUID        `json:"job_id"`
 	LoggedDate pgtype.Date        `json:"logged_date"`

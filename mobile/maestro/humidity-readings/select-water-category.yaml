@@ -1,0 +1,5 @@
+appId: construction.reclaim
+---
+# Starts with the Water Category selector open. Supply WATER_CATEGORY, such as
+# "CAT 2" or "Not set".
+- tapOn: "Select water category ${WATER_CATEGORY}"

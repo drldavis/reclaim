@@ -18,6 +18,9 @@ export default function AppLayout() {
       <Stack.Screen name="jobs/[id]/edit" options={{ title: 'Edit Job' }} />
       <Stack.Screen name="jobs/[id]/rooms/new" options={{ title: 'Add Room' }} />
       <Stack.Screen name="jobs/[id]/rooms/[roomId]" options={{ title: '' }} />
+      <Stack.Screen name="jobs/[id]/humidity-readings/index" options={{ title: 'Daily Humidity Readings' }} />
+      <Stack.Screen name="jobs/[id]/humidity-readings/new" options={{ title: 'New Reading' }} />
+      <Stack.Screen name="jobs/[id]/humidity-readings/[readingId]" options={{ title: '' }} />
       <Stack.Screen name="settings" options={{ title: 'Settings' }} />
     </Stack>
   );

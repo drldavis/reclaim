@@ -15,26 +15,26 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-type fakeMoisturePDFStore struct {
+type fakeHumidityReadingsPDFStore struct {
 	getJob      func(context.Context, *store.GetJobParams) (*store.Job, error)
-	listEntries func(context.Context, *store.ListDailyMoistureEntriesByJobParams) ([]*store.DailyMoistureEntry, error)
+	listEntries func(context.Context, *store.ListDailyHumidityReadingsByJobParams) ([]*store.DailyHumidityReading, error)
 }
 
-func (f *fakeMoisturePDFStore) GetJob(
+func (f *fakeHumidityReadingsPDFStore) GetJob(
 	ctx context.Context,
 	params *store.GetJobParams,
 ) (*store.Job, error) {
 	return f.getJob(ctx, params)
 }
 
-func (f *fakeMoisturePDFStore) ListDailyMoistureEntriesByJob(
+func (f *fakeHumidityReadingsPDFStore) ListDailyHumidityReadingsByJob(
 	ctx context.Context,
-	params *store.ListDailyMoistureEntriesByJobParams,
-) ([]*store.DailyMoistureEntry, error) {
+	params *store.ListDailyHumidityReadingsByJobParams,
+) ([]*store.DailyHumidityReading, error) {
 	return f.listEntries(ctx, params)
 }
 
-type fakeMoisturePDFRenderer struct {
+type fakeHumidityReadingsPDFRenderer struct {
 	html       string
 	footerHTML string
 	pdf        []byte
@@ -42,7 +42,7 @@ type fakeMoisturePDFRenderer struct {
 	calls      int
 }
 
-func (f *fakeMoisturePDFRenderer) RenderWithFooter(
+func (f *fakeHumidityReadingsPDFRenderer) RenderWithFooter(
 	_ context.Context,
 	html string,
 	footerHTML string,
@@ -53,7 +53,7 @@ func (f *fakeMoisturePDFRenderer) RenderWithFooter(
 	return f.pdf, f.err
 }
 
-type fakeMoisturePDFObjects struct {
+type fakeHumidityReadingsPDFObjects struct {
 	uploadKey         string
 	uploadBody        []byte
 	uploadContentType string
@@ -66,7 +66,7 @@ type fakeMoisturePDFObjects struct {
 	presignCalls      int
 }
 
-func (f *fakeMoisturePDFObjects) Upload(
+func (f *fakeHumidityReadingsPDFObjects) Upload(
 	_ context.Context,
 	key string,
 	body []byte,
@@ -79,7 +79,7 @@ func (f *fakeMoisturePDFObjects) Upload(
 	return f.uploadErr
 }
 
-func (f *fakeMoisturePDFObjects) PresignGet(
+func (f *fakeHumidityReadingsPDFObjects) PresignGet(
 	_ context.Context,
 	key string,
 	ttl time.Duration,
@@ -90,22 +90,22 @@ func (f *fakeMoisturePDFObjects) PresignGet(
 	return f.presignURL, f.presignErr
 }
 
-func TestMoisturePDFServiceRequiresEntryHistory(t *testing.T) {
-	storeFake := validMoisturePDFStore()
+func TestHumidityReadingsPDFServiceRequiresEntryHistory(t *testing.T) {
+	storeFake := validHumidityReadingsPDFStore()
 	storeFake.listEntries = func(
 		context.Context,
-		*store.ListDailyMoistureEntriesByJobParams,
-	) ([]*store.DailyMoistureEntry, error) {
+		*store.ListDailyHumidityReadingsByJobParams,
+	) ([]*store.DailyHumidityReading, error) {
 		return nil, nil
 	}
-	renderer := &fakeMoisturePDFRenderer{}
-	objects := &fakeMoisturePDFObjects{}
-	service := NewMoisturePDFService(storeFake, renderer, objects, func() time.Time {
-		return moistureTestNow
+	renderer := &fakeHumidityReadingsPDFRenderer{}
+	objects := &fakeHumidityReadingsPDFObjects{}
+	service := NewHumidityReadingsPDFService(storeFake, renderer, objects, func() time.Time {
+		return humidityReadingsTestNow
 	})
 
 	result, err := service.Generate(
-		context.Background(), moistureTestJobID, moistureTestTenantID, "America/Denver",
+		context.Background(), humidityReadingsTestJobID, humidityReadingsTestTenantID, "America/Denver",
 	)
 
 	require.Nil(t, result)
@@ -115,23 +115,23 @@ func TestMoisturePDFServiceRequiresEntryHistory(t *testing.T) {
 	assert.Zero(t, objects.presignCalls)
 }
 
-func TestMoisturePDFServiceValidatesScopeBeforeRendering(t *testing.T) {
+func TestHumidityReadingsPDFServiceValidatesScopeBeforeRendering(t *testing.T) {
 	t.Run("invalid timezone does not read storage", func(t *testing.T) {
 		storeReads := 0
-		storeFake := validMoisturePDFStore()
+		storeFake := validHumidityReadingsPDFStore()
 		storeFake.getJob = func(context.Context, *store.GetJobParams) (*store.Job, error) {
 			storeReads++
-			return moisturePDFTestJob(), nil
+			return humidityReadingsPDFTestJob(), nil
 		}
-		service := NewMoisturePDFService(
+		service := NewHumidityReadingsPDFService(
 			storeFake,
-			&fakeMoisturePDFRenderer{},
-			&fakeMoisturePDFObjects{},
-			func() time.Time { return moistureTestNow },
+			&fakeHumidityReadingsPDFRenderer{},
+			&fakeHumidityReadingsPDFObjects{},
+			func() time.Time { return humidityReadingsTestNow },
 		)
 
 		_, err := service.Generate(
-			context.Background(), moistureTestJobID, moistureTestTenantID, "Not/A_Zone",
+			context.Background(), humidityReadingsTestJobID, humidityReadingsTestTenantID, "Not/A_Zone",
 		)
 
 		require.ErrorIs(t, err, ErrValidation)
@@ -139,26 +139,26 @@ func TestMoisturePDFServiceValidatesScopeBeforeRendering(t *testing.T) {
 	})
 
 	t.Run("inaccessible job is not found", func(t *testing.T) {
-		storeFake := validMoisturePDFStore()
+		storeFake := validHumidityReadingsPDFStore()
 		storeFake.getJob = func(context.Context, *store.GetJobParams) (*store.Job, error) {
 			return nil, pgx.ErrNoRows
 		}
-		service := NewMoisturePDFService(
+		service := NewHumidityReadingsPDFService(
 			storeFake,
-			&fakeMoisturePDFRenderer{},
-			&fakeMoisturePDFObjects{},
-			func() time.Time { return moistureTestNow },
+			&fakeHumidityReadingsPDFRenderer{},
+			&fakeHumidityReadingsPDFObjects{},
+			func() time.Time { return humidityReadingsTestNow },
 		)
 
 		_, err := service.Generate(
-			context.Background(), moistureTestJobID, moistureTestTenantID, "UTC",
+			context.Background(), humidityReadingsTestJobID, humidityReadingsTestTenantID, "UTC",
 		)
 
 		require.ErrorIs(t, err, ErrNotFound)
 	})
 }
 
-func TestMoisturePDFServiceUsesRequesterLocalGenerationDate(t *testing.T) {
+func TestHumidityReadingsPDFServiceUsesRequesterLocalGenerationDate(t *testing.T) {
 	tests := []struct {
 		name     string
 		timeZone string
@@ -170,24 +170,24 @@ func TestMoisturePDFServiceUsesRequesterLocalGenerationDate(t *testing.T) {
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			renderer := &fakeMoisturePDFRenderer{pdf: []byte("%PDF")}
-			objects := &fakeMoisturePDFObjects{presignURL: "https://example.test/moisture.pdf"}
-			service := NewMoisturePDFService(
-				validMoisturePDFStore(), renderer, objects, func() time.Time { return moistureTestNow },
+			renderer := &fakeHumidityReadingsPDFRenderer{pdf: []byte("%PDF")}
+			objects := &fakeHumidityReadingsPDFObjects{presignURL: "https://example.test/humidity-readings.pdf"}
+			service := NewHumidityReadingsPDFService(
+				validHumidityReadingsPDFStore(), renderer, objects, func() time.Time { return humidityReadingsTestNow },
 			)
 
 			result, err := service.Generate(
-				context.Background(), moistureTestJobID, moistureTestTenantID, test.timeZone,
+				context.Background(), humidityReadingsTestJobID, humidityReadingsTestTenantID, test.timeZone,
 			)
 
 			require.NoError(t, err)
 			assert.Contains(t, renderer.html, "Generated "+test.wantDate)
-			assert.Equal(t, moistureTestNow.UTC(), result.GeneratedAt)
+			assert.Equal(t, humidityReadingsTestNow.UTC(), result.GeneratedAt)
 		})
 	}
 }
 
-func TestMoisturePDFServiceRendersCompletePresentation(t *testing.T) {
+func TestHumidityReadingsPDFServiceRendersCompletePresentation(t *testing.T) {
 	newestReadings := json.RawMessage(`{
 		"affected_area":{"relative_humidity":0,"gpp":0},
 		"unaffected_area":{},
@@ -196,9 +196,9 @@ func TestMoisturePDFServiceRendersCompletePresentation(t *testing.T) {
 		"dehumidifier_2":{},
 		"ac_unit":{}
 	}`)
-	storeFake := validMoisturePDFStore()
+	storeFake := validHumidityReadingsPDFStore()
 	storeFake.getJob = func(context.Context, *store.GetJobParams) (*store.Job, error) {
-		job := moisturePDFTestJob()
+		job := humidityReadingsPDFTestJob()
 		job.InsuredFirstName = pgtype.Text{String: "<Ada>", Valid: true}
 		job.InsuredLastName = pgtype.Text{String: "Lovelace", Valid: true}
 		job.PropertyAddress = pgtype.Text{String: "1 <Main> & Oak", Valid: true}
@@ -207,25 +207,25 @@ func TestMoisturePDFServiceRendersCompletePresentation(t *testing.T) {
 	}
 	storeFake.listEntries = func(
 		context.Context,
-		*store.ListDailyMoistureEntriesByJobParams,
-	) ([]*store.DailyMoistureEntry, error) {
-		return []*store.DailyMoistureEntry{
-			storedMoistureEntry(moisturePDFDate(2026, time.August, 14), newestReadings),
-			storedMoistureEntry(moisturePDFDate(2026, time.August, 13), emptyMoistureReadings()),
+		*store.ListDailyHumidityReadingsByJobParams,
+	) ([]*store.DailyHumidityReading, error) {
+		return []*store.DailyHumidityReading{
+			storedHumidityReading(humidityReadingsPDFDate(2026, time.August, 14), newestReadings),
+			storedHumidityReading(humidityReadingsPDFDate(2026, time.August, 13), emptyHumidityReadings()),
 		}, nil
 	}
-	renderer := &fakeMoisturePDFRenderer{pdf: []byte("%PDF")}
-	objects := &fakeMoisturePDFObjects{presignURL: "https://example.test/moisture.pdf"}
-	service := NewMoisturePDFService(
-		storeFake, renderer, objects, func() time.Time { return moistureTestNow },
+	renderer := &fakeHumidityReadingsPDFRenderer{pdf: []byte("%PDF")}
+	objects := &fakeHumidityReadingsPDFObjects{presignURL: "https://example.test/humidity-readings.pdf"}
+	service := NewHumidityReadingsPDFService(
+		storeFake, renderer, objects, func() time.Time { return humidityReadingsTestNow },
 	)
 
 	result, err := service.Generate(
-		context.Background(), moistureTestJobID, moistureTestTenantID, "UTC",
+		context.Background(), humidityReadingsTestJobID, humidityReadingsTestTenantID, "UTC",
 	)
 
 	require.NoError(t, err)
-	assert.Equal(t, "Ada-Lovelace-moisture-log.pdf", result.Filename)
+	assert.Equal(t, "Ada-Lovelace-humidity-readings.pdf", result.Filename)
 	assert.Less(
 		t,
 		stringsIndex(t, renderer.html, "August 13, 2026"),
@@ -253,17 +253,17 @@ func TestMoisturePDFServiceRendersCompletePresentation(t *testing.T) {
 	assert.Equal(t, []byte("%PDF"), objects.uploadBody)
 	assert.Equal(
 		t,
-		"pdfs/"+moistureTestTenantID+"/"+moistureTestJobID+"/moisture-log.pdf",
+		"pdfs/"+humidityReadingsTestTenantID+"/"+humidityReadingsTestJobID+"/humidity-readings.pdf",
 		objects.uploadKey,
 	)
 	assert.Equal(t, objects.uploadKey, objects.presignKey)
 	assert.Equal(t, presignTTL, objects.presignTTL)
 }
 
-func TestMoisturePDFServiceUsesJobIDFilenameFallback(t *testing.T) {
-	storeFake := validMoisturePDFStore()
+func TestHumidityReadingsPDFServiceUsesJobIDFilenameFallback(t *testing.T) {
+	storeFake := validHumidityReadingsPDFStore()
 	storeFake.getJob = func(context.Context, *store.GetJobParams) (*store.Job, error) {
-		job := moisturePDFTestJob()
+		job := humidityReadingsPDFTestJob()
 		job.InsuredFirstName = pgtype.Text{String: " !!! ", Valid: true}
 		job.InsuredLastName = pgtype.Text{String: " /:*? ", Valid: true}
 		job.PropertyAddress = pgtype.Text{}
@@ -271,41 +271,41 @@ func TestMoisturePDFServiceUsesJobIDFilenameFallback(t *testing.T) {
 		job.WaterCategory = pgtype.Text{}
 		return job, nil
 	}
-	renderer := &fakeMoisturePDFRenderer{pdf: []byte("%PDF")}
-	service := NewMoisturePDFService(
+	renderer := &fakeHumidityReadingsPDFRenderer{pdf: []byte("%PDF")}
+	service := NewHumidityReadingsPDFService(
 		storeFake,
 		renderer,
-		&fakeMoisturePDFObjects{presignURL: "https://example.test/moisture.pdf"},
-		func() time.Time { return moistureTestNow },
+		&fakeHumidityReadingsPDFObjects{presignURL: "https://example.test/humidity-readings.pdf"},
+		func() time.Time { return humidityReadingsTestNow },
 	)
 
 	result, err := service.Generate(
-		context.Background(), moistureTestJobID, moistureTestTenantID, "UTC",
+		context.Background(), humidityReadingsTestJobID, humidityReadingsTestTenantID, "UTC",
 	)
 
 	require.NoError(t, err)
-	assert.Equal(t, "job-11111111-moisture-log.pdf", result.Filename)
+	assert.Equal(t, "job-11111111-humidity-readings.pdf", result.Filename)
 	assert.Contains(t, renderer.html, `<div class="field-value">—</div>`)
 	assert.Contains(t, renderer.html, `<div class="field-value">Not specified</div>`)
 }
 
-func TestMoisturePDFServiceDoesNotHideAnUnexpectedPersistedCategory(t *testing.T) {
-	storeFake := validMoisturePDFStore()
+func TestHumidityReadingsPDFServiceDoesNotHideAnUnexpectedPersistedCategory(t *testing.T) {
+	storeFake := validHumidityReadingsPDFStore()
 	storeFake.getJob = func(context.Context, *store.GetJobParams) (*store.Job, error) {
-		job := moisturePDFTestJob()
+		job := humidityReadingsPDFTestJob()
 		job.WaterCategory = pgtype.Text{String: "cat_4", Valid: true}
 		return job, nil
 	}
-	renderer := &fakeMoisturePDFRenderer{pdf: []byte("%PDF")}
-	service := NewMoisturePDFService(
+	renderer := &fakeHumidityReadingsPDFRenderer{pdf: []byte("%PDF")}
+	service := NewHumidityReadingsPDFService(
 		storeFake,
 		renderer,
-		&fakeMoisturePDFObjects{presignURL: "https://example.test/moisture.pdf"},
-		func() time.Time { return moistureTestNow },
+		&fakeHumidityReadingsPDFObjects{presignURL: "https://example.test/humidity-readings.pdf"},
+		func() time.Time { return humidityReadingsTestNow },
 	)
 
 	_, err := service.Generate(
-		context.Background(), moistureTestJobID, moistureTestTenantID, "UTC",
+		context.Background(), humidityReadingsTestJobID, humidityReadingsTestTenantID, "UTC",
 	)
 
 	require.NoError(t, err)
@@ -313,7 +313,7 @@ func TestMoisturePDFServiceDoesNotHideAnUnexpectedPersistedCategory(t *testing.T
 	assert.NotContains(t, renderer.html, `<div class="field-value">Not specified</div>`)
 }
 
-func TestMoisturePDFServicePropagatesOutputFailures(t *testing.T) {
+func TestHumidityReadingsPDFServicePropagatesOutputFailures(t *testing.T) {
 	renderErr := errors.New("renderer unavailable")
 	uploadErr := errors.New("upload unavailable")
 	presignErr := errors.New("presign unavailable")
@@ -343,18 +343,18 @@ func TestMoisturePDFServicePropagatesOutputFailures(t *testing.T) {
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			renderer := &fakeMoisturePDFRenderer{pdf: []byte("%PDF"), err: test.renderErr}
-			objects := &fakeMoisturePDFObjects{
-				presignURL: "https://example.test/moisture.pdf",
+			renderer := &fakeHumidityReadingsPDFRenderer{pdf: []byte("%PDF"), err: test.renderErr}
+			objects := &fakeHumidityReadingsPDFObjects{
+				presignURL: "https://example.test/humidity-readings.pdf",
 				uploadErr:  test.uploadErr,
 				presignErr: test.presignErr,
 			}
-			service := NewMoisturePDFService(
-				validMoisturePDFStore(), renderer, objects, func() time.Time { return moistureTestNow },
+			service := NewHumidityReadingsPDFService(
+				validHumidityReadingsPDFStore(), renderer, objects, func() time.Time { return humidityReadingsTestNow },
 			)
 
 			result, err := service.Generate(
-				context.Background(), moistureTestJobID, moistureTestTenantID, "UTC",
+				context.Background(), humidityReadingsTestJobID, humidityReadingsTestTenantID, "UTC",
 			)
 
 			require.Nil(t, result)
@@ -366,28 +366,28 @@ func TestMoisturePDFServicePropagatesOutputFailures(t *testing.T) {
 	}
 }
 
-func validMoisturePDFStore() *fakeMoisturePDFStore {
-	return &fakeMoisturePDFStore{
+func validHumidityReadingsPDFStore() *fakeHumidityReadingsPDFStore {
+	return &fakeHumidityReadingsPDFStore{
 		getJob: func(context.Context, *store.GetJobParams) (*store.Job, error) {
-			return moisturePDFTestJob(), nil
+			return humidityReadingsPDFTestJob(), nil
 		},
 		listEntries: func(
 			context.Context,
-			*store.ListDailyMoistureEntriesByJobParams,
-		) ([]*store.DailyMoistureEntry, error) {
-			return []*store.DailyMoistureEntry{
-				storedMoistureEntry(
-					moisturePDFDate(2026, time.August, 14), emptyMoistureReadings(),
+			*store.ListDailyHumidityReadingsByJobParams,
+		) ([]*store.DailyHumidityReading, error) {
+			return []*store.DailyHumidityReading{
+				storedHumidityReading(
+					humidityReadingsPDFDate(2026, time.August, 14), emptyHumidityReadings(),
 				),
 			}, nil
 		},
 	}
 }
 
-func moisturePDFTestJob() *store.Job {
+func humidityReadingsPDFTestJob() *store.Job {
 	return &store.Job{
-		ID:               mustPGUUID(moistureTestJobID),
-		TenantID:         mustPGUUID(moistureTestTenantID),
+		ID:               mustPGUUID(humidityReadingsTestJobID),
+		TenantID:         mustPGUUID(humidityReadingsTestTenantID),
 		InsuredFirstName: pgtype.Text{String: "Ada", Valid: true},
 		InsuredLastName:  pgtype.Text{String: "Lovelace", Valid: true},
 		PropertyAddress:  pgtype.Text{String: "1 Main Street", Valid: true},
@@ -395,7 +395,7 @@ func moisturePDFTestJob() *store.Job {
 	}
 }
 
-func moisturePDFDate(year int, month time.Month, day int) pgtype.Date {
+func humidityReadingsPDFDate(year int, month time.Month, day int) pgtype.Date {
 	return pgtype.Date{Time: time.Date(year, month, day, 0, 0, 0, 0, time.UTC), Valid: true}
 }
 

@@ -1,0 +1,14 @@
+BEGIN;
+
+ALTER TABLE daily_moisture_entries RENAME TO daily_humidity_readings;
+
+ALTER TABLE daily_humidity_readings
+  RENAME CONSTRAINT daily_moisture_entries_pkey TO daily_humidity_readings_pkey;
+
+ALTER TABLE daily_humidity_readings
+  RENAME CONSTRAINT daily_moisture_entries_job_date_unique TO daily_humidity_readings_job_date_unique;
+
+ALTER TABLE daily_humidity_readings
+  RENAME CONSTRAINT daily_moisture_entries_readings_object_check TO daily_humidity_readings_readings_object_check;
+
+COMMIT;

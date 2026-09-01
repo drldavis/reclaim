@@ -1,0 +1,7 @@
+appId: construction.reclaim
+---
+# Starts on a new or edit reading screen and saves it.
+- tapOn: Save Reading
+- extendedWaitUntil:
+    visible: Daily Humidity Readings
+    timeout: 30000

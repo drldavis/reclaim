@@ -1,0 +1,7 @@
+appId: construction.reclaim
+---
+# Starts on the Daily Humidity Readings overview and opens a new reading.
+- tapOn: Add Reading
+- extendedWaitUntil:
+    visible: New Reading
+    timeout: 30000

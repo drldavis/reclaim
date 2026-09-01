@@ -1,0 +1,10 @@
+appId: construction.reclaim
+---
+# Starts on a job detail screen and opens its humidity readings overview.
+- scrollUntilVisible:
+    element: "Open Daily Humidity Readings.*"
+    direction: DOWN
+- tapOn: "Open Daily Humidity Readings.*"
+- extendedWaitUntil:
+    visible: Daily Humidity Readings
+    timeout: 30000

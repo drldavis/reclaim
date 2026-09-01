@@ -282,7 +282,7 @@ These matter because they are how capture-layer vendors lose accounts.
 
 **Pricing:** Listed at $325/mo (Basic, 5 users) on Capterra and Software Advice; **not published on Canam's own site** — the pricing URL 404s. Historically $1,500 mandatory onboarding.
 
-**Read:** PSA is the direct proof that *standards-structured documentation is a sellable wedge*. That is the same wedge Reclaim's daily moisture log work is building toward, and PSA validates the demand while being priced and shaped for a much bigger buyer.
+**Read:** PSA is the direct proof that *standards-structured documentation is a sellable wedge*. That is the same wedge Reclaim's daily humidity readings work is building toward, and PSA validates the demand while being priced and shaped for a much bigger buyer.
 
 ---
 
@@ -368,7 +368,7 @@ Reading every review source together, five complaints repeat across vendors rega
 2. **Reliability under bad connectivity.** Lost photos and sync stalls are the #1 complaint against both the leader and the incumbent. This is winnable with engineering rather than features, which suits a small team.
 3. **Self-serve at the bottom of the market.** Every restoration-native tool requires a demo or a $270+/month commitment. magicplan is the only self-serve option and it isn't mitigation-native. A shop with 2 trucks currently has no good answer.
 4. **Job-cap pricing is an exploitable seam.** Encircle's 200/400/600 job tiers punish volume rather than value. Flat or per-company pricing (Blade's instinct, though Blade never got distribution) reads as fairer to a shop with a lot of small jobs.
-5. **Standards-structured documentation as a *small-shop* product.** PSA proves S500/S520/S800-shaped workflows sell; nobody has built that for the 5-person shop. The daily moisture log work already in the codebase is on this line.
+5. **Standards-structured documentation as a *small-shop* product.** PSA proves S500/S520/S800-shaped workflows sell; nobody has built that for the 5-person shop. The daily humidity readings work already in the codebase is on this line.
 
 **The honest risks:**
 

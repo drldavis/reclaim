@@ -14,14 +14,13 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-type moistureLogResponse struct {
-	JobID            string                  `json:"job_id"`
-	WaterCategory    *string                 `json:"water_category"`
-	LatestLoggedDate *string                 `json:"latest_logged_date"`
-	Entries          []moistureEntryResponse `json:"entries"`
+type humidityReadingsResponse struct {
+	JobID            string                    `json:"job_id"`
+	LatestLoggedDate *string                   `json:"latest_logged_date"`
+	Entries          []humidityReadingResponse `json:"entries"`
 }
 
-type moistureEntryResponse struct {
+type humidityReadingResponse struct {
 	ID         string                        `json:"id"`
 	LoggedDate string                        `json:"logged_date"`
 	Readings   map[string]map[string]float64 `json:"readings"`
@@ -29,10 +28,10 @@ type moistureEntryResponse struct {
 	UpdatedAt  time.Time                     `json:"updated_at"`
 }
 
-func TestDailyMoistureLogAPI(t *testing.T) {
-	jobID := createJobAs(t, tenantID, userID, "Moisture", "Tester")
+func TestDailyHumidityReadingsAPI(t *testing.T) {
+	jobID := createJobAs(t, tenantID, userID, "Humidity", "Tester")
 	secondJobID := createJobAs(t, tenantID, userID, "Second", "Job")
-	otherTenantID, otherUserID := createMoistureTestTenant(t)
+	otherTenantID, otherUserID := createHumidityReadingsTestTenant(t)
 	foreignJobID := createJobAs(t, otherTenantID, otherUserID, "Foreign", "Owner")
 
 	today := time.Now().UTC().Format("2006-01-02")
@@ -40,22 +39,22 @@ func TestDailyMoistureLogAPI(t *testing.T) {
 	newerDate := time.Now().UTC().AddDate(0, 0, -1).Format("2006-01-02")
 
 	t.Run("new job has an empty logical log", func(t *testing.T) {
-		log := getMoistureLog(t, tenantID, userID, jobID, http.StatusOK)
+		log := getHumidityReadings(t, tenantID, userID, jobID, http.StatusOK)
 		assert.Equal(t, jobID, log.JobID)
-		assert.Nil(t, log.WaterCategory)
 		assert.Nil(t, log.LatestLoggedDate)
 		assert.NotNil(t, log.Entries)
 		assert.Empty(t, log.Entries)
 
-		resp := doRequest(t, http.MethodGet, "/api/v1/jobs/"+jobID+"/moisture-log", nil)
+		resp := doRequest(t, http.MethodGet, "/api/v1/jobs/"+jobID+"/humidity-readings", nil)
 		defer resp.Body.Close()
 		require.Equal(t, http.StatusOK, resp.StatusCode)
 		var responseFields map[string]interface{}
 		readJSON(t, resp, &responseFields)
 		assert.NotContains(t, responseFields, "entry_count")
+		assert.NotContains(t, responseFields, "water_category")
 	})
 
-	t.Run("category can be set and cleared without changing the job", func(t *testing.T) {
+	t.Run("job category can be set and cleared without changing other job fields", func(t *testing.T) {
 		jobBefore := getJobResponse(t, tenantID, userID, jobID)
 
 		resp := doRequest(t, http.MethodPut, "/api/v1/jobs/"+jobID+"/water-category", map[string]interface{}{
@@ -70,11 +69,8 @@ func TestDailyMoistureLogAPI(t *testing.T) {
 		require.NotNil(t, setResult.WaterCategory)
 		assert.Equal(t, "cat_2", *setResult.WaterCategory)
 
-		log := getMoistureLog(t, tenantID, userID, jobID, http.StatusOK)
-		require.NotNil(t, log.WaterCategory)
-		assert.Equal(t, "cat_2", *log.WaterCategory)
-
 		jobAfterSet := getJobResponse(t, tenantID, userID, jobID)
+		assert.Equal(t, "cat_2", jobAfterSet["water_category"])
 		assertJobOnlyCategoryChanged(t, jobBefore, jobAfterSet)
 
 		clearResp := doRequest(t, http.MethodPut, "/api/v1/jobs/"+jobID+"/water-category", map[string]interface{}{
@@ -89,6 +85,7 @@ func TestDailyMoistureLogAPI(t *testing.T) {
 		assert.Nil(t, clearResult.WaterCategory)
 
 		jobAfterClear := getJobResponse(t, tenantID, userID, jobID)
+		assert.Nil(t, jobAfterClear["water_category"])
 		assertJobOnlyCategoryChanged(t, jobBefore, jobAfterClear)
 	})
 
@@ -124,40 +121,40 @@ func TestDailyMoistureLogAPI(t *testing.T) {
 	})
 
 	t.Run("entry rejects server-local timezone and strict-body violations", func(t *testing.T) {
-		localBody := moistureEntryBody(olderDate, "Local", map[string]interface{}{})
-		resp := doRequest(t, http.MethodPost, "/api/v1/jobs/"+jobID+"/moisture-log/entries", localBody)
+		localBody := humidityReadingBody(olderDate, "Local", map[string]interface{}{})
+		resp := doRequest(t, http.MethodPost, "/api/v1/jobs/"+jobID+"/humidity-readings", localBody)
 		defer resp.Body.Close()
 		assert.Equal(t, http.StatusBadRequest, resp.StatusCode)
 
 		unknownBody := []byte(`{"logged_date":"` + olderDate + `","time_zone":"UTC","readings":` +
-			string(emptyMoistureReadingsBody()) + `,"other":true}`)
+			string(emptyHumidityReadingsBody()) + `,"other":true}`)
 		unknownResp := doRawRequestAs(
 			t, tenantID, userID, http.MethodPost,
-			"/api/v1/jobs/"+jobID+"/moisture-log/entries", unknownBody, "application/json",
+			"/api/v1/jobs/"+jobID+"/humidity-readings", unknownBody, "application/json",
 		)
 		defer unknownResp.Body.Close()
 		assert.Equal(t, http.StatusBadRequest, unknownResp.StatusCode)
 
 		trailingBody := []byte(`{"logged_date":"` + olderDate + `","time_zone":"UTC","readings":` +
-			string(emptyMoistureReadingsBody()) + `}{}`)
+			string(emptyHumidityReadingsBody()) + `}{}`)
 		trailingResp := doRawRequestAs(
 			t, tenantID, userID, http.MethodPost,
-			"/api/v1/jobs/"+jobID+"/moisture-log/entries", trailingBody, "application/json",
+			"/api/v1/jobs/"+jobID+"/humidity-readings", trailingBody, "application/json",
 		)
 		defer trailingResp.Body.Close()
 		assert.Equal(t, http.StatusBadRequest, trailingResp.StatusCode)
 	})
 
-	var dateOnlyEntry moistureEntryResponse
-	var populatedEntry moistureEntryResponse
+	var dateOnlyEntry humidityReadingResponse
+	var populatedEntry humidityReadingResponse
 	t.Run("create date-only and populated entries", func(t *testing.T) {
-		dateOnlyEntry = createMoistureEntry(
+		dateOnlyEntry = createHumidityReading(
 			t, tenantID, userID, jobID,
-			moistureEntryBody(olderDate, "UTC", map[string]interface{}{}),
+			humidityReadingBody(olderDate, "UTC", map[string]interface{}{}),
 		)
-		populatedEntry = createMoistureEntry(
+		populatedEntry = createHumidityReading(
 			t, tenantID, userID, jobID,
-			moistureEntryBody(newerDate, "UTC", map[string]interface{}{
+			humidityReadingBody(newerDate, "UTC", map[string]interface{}{
 				"relative_humidity": 42.25,
 				"temperature":       71.5,
 				"gpp":               48,
@@ -169,7 +166,7 @@ func TestDailyMoistureLogAPI(t *testing.T) {
 			assert.Empty(t, readings)
 		}
 
-		log := getMoistureLog(t, tenantID, userID, jobID, http.StatusOK)
+		log := getHumidityReadings(t, tenantID, userID, jobID, http.StatusOK)
 		require.Len(t, log.Entries, 2)
 		require.NotNil(t, log.LatestLoggedDate)
 		assert.Equal(t, newerDate, *log.LatestLoggedDate)
@@ -180,27 +177,27 @@ func TestDailyMoistureLogAPI(t *testing.T) {
 
 	t.Run("duplicate create conflicts and leaves one row for the date", func(t *testing.T) {
 		resp := doRequest(
-			t, http.MethodPost, "/api/v1/jobs/"+jobID+"/moisture-log/entries",
-			moistureEntryBody(olderDate, "UTC", map[string]interface{}{}),
+			t, http.MethodPost, "/api/v1/jobs/"+jobID+"/humidity-readings",
+			humidityReadingBody(olderDate, "UTC", map[string]interface{}{}),
 		)
 		defer resp.Body.Close()
 		assert.Equal(t, http.StatusConflict, resp.StatusCode)
 
-		log := getMoistureLog(t, tenantID, userID, jobID, http.StatusOK)
+		log := getHumidityReadings(t, tenantID, userID, jobID, http.StatusOK)
 		assert.Len(t, log.Entries, 2)
 	})
 
 	t.Run("replacement into an occupied date conflicts without changing the entry", func(t *testing.T) {
 		resp := doRequest(
 			t, http.MethodPut,
-			"/api/v1/jobs/"+jobID+"/moisture-log/entries/"+dateOnlyEntry.ID,
-			moistureEntryBody(newerDate, "UTC", map[string]interface{}{"temperature": 60}),
+			"/api/v1/jobs/"+jobID+"/humidity-readings/"+dateOnlyEntry.ID,
+			humidityReadingBody(newerDate, "UTC", map[string]interface{}{"temperature": 60}),
 		)
 		defer resp.Body.Close()
 		assert.Equal(t, http.StatusConflict, resp.StatusCode)
 
-		log := getMoistureLog(t, tenantID, userID, jobID, http.StatusOK)
-		entry := findMoistureEntry(t, log, dateOnlyEntry.ID)
+		log := getHumidityReadings(t, tenantID, userID, jobID, http.StatusOK)
+		entry := findHumidityReading(t, log, dateOnlyEntry.ID)
 		assert.Equal(t, olderDate, entry.LoggedDate)
 		assert.Empty(t, entry.Readings["affected_area"])
 	})
@@ -208,12 +205,12 @@ func TestDailyMoistureLogAPI(t *testing.T) {
 	t.Run("replacement preserves identity and replaces all readings", func(t *testing.T) {
 		resp := doRequest(
 			t, http.MethodPut,
-			"/api/v1/jobs/"+jobID+"/moisture-log/entries/"+populatedEntry.ID,
-			moistureEntryBody(today, "UTC", map[string]interface{}{"temperature": 69.25}),
+			"/api/v1/jobs/"+jobID+"/humidity-readings/"+populatedEntry.ID,
+			humidityReadingBody(today, "UTC", map[string]interface{}{"temperature": 69.25}),
 		)
 		defer resp.Body.Close()
 		require.Equal(t, http.StatusOK, resp.StatusCode)
-		var replaced moistureEntryResponse
+		var replaced humidityReadingResponse
 		readJSON(t, resp, &replaced)
 
 		assert.Equal(t, populatedEntry.ID, replaced.ID)
@@ -229,14 +226,14 @@ func TestDailyMoistureLogAPI(t *testing.T) {
 	t.Run("invalid replacement leaves the complete entry unchanged", func(t *testing.T) {
 		resp := doRequest(
 			t, http.MethodPut,
-			"/api/v1/jobs/"+jobID+"/moisture-log/entries/"+populatedEntry.ID,
-			moistureEntryBody(olderDate, "UTC", map[string]interface{}{"temperature": 69.251}),
+			"/api/v1/jobs/"+jobID+"/humidity-readings/"+populatedEntry.ID,
+			humidityReadingBody(olderDate, "UTC", map[string]interface{}{"temperature": 69.251}),
 		)
 		defer resp.Body.Close()
 		assert.Equal(t, http.StatusBadRequest, resp.StatusCode)
 
-		log := getMoistureLog(t, tenantID, userID, jobID, http.StatusOK)
-		entry := findMoistureEntry(t, log, populatedEntry.ID)
+		log := getHumidityReadings(t, tenantID, userID, jobID, http.StatusOK)
+		entry := findHumidityReading(t, log, populatedEntry.ID)
 		assert.Equal(t, populatedEntry.LoggedDate, entry.LoggedDate)
 		assert.Equal(t, populatedEntry.CreatedAt, entry.CreatedAt)
 		assert.Equal(t, populatedEntry.UpdatedAt, entry.UpdatedAt)
@@ -244,7 +241,7 @@ func TestDailyMoistureLogAPI(t *testing.T) {
 	})
 
 	t.Run("replace and delete hide wrong job tenant and identifiers", func(t *testing.T) {
-		validBody := moistureEntryBody(today, "UTC", map[string]interface{}{})
+		validBody := humidityReadingBody(today, "UTC", map[string]interface{}{})
 		cases := []struct {
 			name   string
 			tid    string
@@ -255,31 +252,31 @@ func TestDailyMoistureLogAPI(t *testing.T) {
 		}{
 			{
 				name: "replace under wrong job", tid: tenantID, uid: userID, method: http.MethodPut,
-				path: "/api/v1/jobs/" + secondJobID + "/moisture-log/entries/" + populatedEntry.ID, body: validBody,
+				path: "/api/v1/jobs/" + secondJobID + "/humidity-readings/" + populatedEntry.ID, body: validBody,
 			},
 			{
 				name: "delete under wrong job", tid: tenantID, uid: userID, method: http.MethodDelete,
-				path: "/api/v1/jobs/" + secondJobID + "/moisture-log/entries/" + populatedEntry.ID,
+				path: "/api/v1/jobs/" + secondJobID + "/humidity-readings/" + populatedEntry.ID,
 			},
 			{
 				name: "cross-tenant replace", tid: otherTenantID, uid: otherUserID, method: http.MethodPut,
-				path: "/api/v1/jobs/" + jobID + "/moisture-log/entries/" + populatedEntry.ID, body: validBody,
+				path: "/api/v1/jobs/" + jobID + "/humidity-readings/" + populatedEntry.ID, body: validBody,
 			},
 			{
 				name: "cross-tenant delete", tid: otherTenantID, uid: otherUserID, method: http.MethodDelete,
-				path: "/api/v1/jobs/" + jobID + "/moisture-log/entries/" + populatedEntry.ID,
+				path: "/api/v1/jobs/" + jobID + "/humidity-readings/" + populatedEntry.ID,
 			},
 			{
 				name: "missing entry", tid: tenantID, uid: userID, method: http.MethodDelete,
-				path: "/api/v1/jobs/" + jobID + "/moisture-log/entries/00000000-0000-0000-0000-000000000000",
+				path: "/api/v1/jobs/" + jobID + "/humidity-readings/00000000-0000-0000-0000-000000000000",
 			},
 			{
 				name: "malformed replace id", tid: tenantID, uid: userID, method: http.MethodPut,
-				path: "/api/v1/jobs/" + jobID + "/moisture-log/entries/not-a-uuid", body: validBody,
+				path: "/api/v1/jobs/" + jobID + "/humidity-readings/not-a-uuid", body: validBody,
 			},
 			{
 				name: "malformed delete id", tid: tenantID, uid: userID, method: http.MethodDelete,
-				path: "/api/v1/jobs/" + jobID + "/moisture-log/entries/not-a-uuid",
+				path: "/api/v1/jobs/" + jobID + "/humidity-readings/not-a-uuid",
 			},
 		}
 		for _, tc := range cases {
@@ -292,12 +289,12 @@ func TestDailyMoistureLogAPI(t *testing.T) {
 	})
 
 	t.Run("delete refreshes the logical log and repeated delete is not found", func(t *testing.T) {
-		path := "/api/v1/jobs/" + jobID + "/moisture-log/entries/" + dateOnlyEntry.ID
+		path := "/api/v1/jobs/" + jobID + "/humidity-readings/" + dateOnlyEntry.ID
 		resp := doRequest(t, http.MethodDelete, path, nil)
 		defer resp.Body.Close()
 		assert.Equal(t, http.StatusNoContent, resp.StatusCode)
 
-		log := getMoistureLog(t, tenantID, userID, jobID, http.StatusOK)
+		log := getHumidityReadings(t, tenantID, userID, jobID, http.StatusOK)
 		require.Len(t, log.Entries, 1)
 		assert.Equal(t, populatedEntry.ID, log.Entries[0].ID)
 
@@ -309,49 +306,49 @@ func TestDailyMoistureLogAPI(t *testing.T) {
 	t.Run("cross-tenant create cannot add to a foreign job", func(t *testing.T) {
 		resp := doRequestAs(
 			t, tenantID, userID, http.MethodPost,
-			"/api/v1/jobs/"+foreignJobID+"/moisture-log/entries",
-			moistureEntryBody(today, "UTC", map[string]interface{}{"temperature": 70}),
+			"/api/v1/jobs/"+foreignJobID+"/humidity-readings",
+			humidityReadingBody(today, "UTC", map[string]interface{}{"temperature": 70}),
 		)
 		defer resp.Body.Close()
 		assert.Equal(t, http.StatusNotFound, resp.StatusCode)
 
-		foreignLog := getMoistureLog(t, otherTenantID, otherUserID, foreignJobID, http.StatusOK)
+		foreignLog := getHumidityReadings(t, otherTenantID, otherUserID, foreignJobID, http.StatusOK)
 		assert.Empty(t, foreignLog.Entries)
 	})
 
-	t.Run("cross-tenant read cannot access a foreign moisture log", func(t *testing.T) {
-		getMoistureLog(t, tenantID, userID, foreignJobID, http.StatusNotFound)
+	t.Run("cross-tenant read cannot access a foreign humidity readings", func(t *testing.T) {
+		getHumidityReadings(t, tenantID, userID, foreignJobID, http.StatusNotFound)
 	})
 
-	t.Run("deleting a job makes its cascaded moisture log inaccessible", func(t *testing.T) {
+	t.Run("deleting a job makes its cascaded humidity readings inaccessible", func(t *testing.T) {
 		cascadeJobID := createJobAs(t, tenantID, userID, "Cascade", "Owner")
-		createMoistureEntry(
+		createHumidityReading(
 			t, tenantID, userID, cascadeJobID,
-			moistureEntryBody(today, "UTC", map[string]interface{}{}),
+			humidityReadingBody(today, "UTC", map[string]interface{}{}),
 		)
 
 		deleteResp := doRequest(t, http.MethodDelete, "/api/v1/jobs/"+cascadeJobID, nil)
 		defer deleteResp.Body.Close()
 		require.Equal(t, http.StatusNoContent, deleteResp.StatusCode)
 
-		getMoistureLog(t, tenantID, userID, cascadeJobID, http.StatusNotFound)
+		getHumidityReadings(t, tenantID, userID, cascadeJobID, http.StatusNotFound)
 	})
 }
 
-func createMoistureTestTenant(t *testing.T) (string, string) {
+func createHumidityReadingsTestTenant(t *testing.T) (string, string) {
 	t.Helper()
 	ctx := context.Background()
 	suffix := time.Now().UTC().Format("150405.000000000")
 	tenant, err := testQueries.UpsertTenant(ctx, &store.UpsertTenantParams{
-		ClerkOrgID: "org_moisture_" + suffix,
-		Name:       "Moisture Tenant",
+		ClerkOrgID: "org_humidity_" + suffix,
+		Name:       "Humidity Tenant",
 	})
 	require.NoError(t, err)
 	user, err := testQueries.UpsertUser(ctx, &store.UpsertUserParams{
 		TenantID:    tenant.ID,
-		ClerkUserID: "user_moisture_" + suffix,
-		Email:       "moisture-" + suffix + "@example.com",
-		Name:        "Moisture User",
+		ClerkUserID: "user_humidity_" + suffix,
+		Email:       "humidity-" + suffix + "@example.com",
+		Name:        "Humidity User",
 	})
 	require.NoError(t, err)
 	return pgUUIDToString(tenant.ID), pgUUIDToString(user.ID)
@@ -397,56 +394,56 @@ func assertJobOnlyCategoryChanged(
 	assert.Equal(t, comparableBefore, comparableAfter)
 }
 
-func createMoistureEntry(
+func createHumidityReading(
 	t *testing.T,
 	tid string,
 	uid string,
 	jobID string,
 	body map[string]interface{},
-) moistureEntryResponse {
+) humidityReadingResponse {
 	t.Helper()
 	resp := doRequestAs(
 		t, tid, uid, http.MethodPost,
-		"/api/v1/jobs/"+jobID+"/moisture-log/entries", body,
+		"/api/v1/jobs/"+jobID+"/humidity-readings", body,
 	)
 	defer resp.Body.Close()
 	require.Equal(t, http.StatusCreated, resp.StatusCode)
-	var entry moistureEntryResponse
+	var entry humidityReadingResponse
 	readJSON(t, resp, &entry)
 	return entry
 }
 
-func getMoistureLog(
+func getHumidityReadings(
 	t *testing.T,
 	tid string,
 	uid string,
 	jobID string,
 	wantStatus int,
-) moistureLogResponse {
+) humidityReadingsResponse {
 	t.Helper()
-	resp := doRequestAs(t, tid, uid, http.MethodGet, "/api/v1/jobs/"+jobID+"/moisture-log", nil)
+	resp := doRequestAs(t, tid, uid, http.MethodGet, "/api/v1/jobs/"+jobID+"/humidity-readings", nil)
 	defer resp.Body.Close()
 	require.Equal(t, wantStatus, resp.StatusCode)
 	if wantStatus != http.StatusOK {
-		return moistureLogResponse{}
+		return humidityReadingsResponse{}
 	}
-	var log moistureLogResponse
+	var log humidityReadingsResponse
 	readJSON(t, resp, &log)
 	return log
 }
 
-func findMoistureEntry(t *testing.T, log moistureLogResponse, entryID string) moistureEntryResponse {
+func findHumidityReading(t *testing.T, log humidityReadingsResponse, readingID string) humidityReadingResponse {
 	t.Helper()
 	for _, entry := range log.Entries {
-		if entry.ID == entryID {
+		if entry.ID == readingID {
 			return entry
 		}
 	}
-	require.FailNow(t, "moisture entry not found", entryID)
-	return moistureEntryResponse{}
+	require.FailNow(t, "humidity reading not found", readingID)
+	return humidityReadingResponse{}
 }
 
-func moistureEntryBody(
+func humidityReadingBody(
 	date string,
 	timeZone string,
 	affectedArea map[string]interface{},
@@ -465,7 +462,7 @@ func moistureEntryBody(
 	}
 }
 
-func emptyMoistureReadingsBody() []byte {
+func emptyHumidityReadingsBody() []byte {
 	return []byte(`{
 		"affected_area":{},
 		"unaffected_area":{},
