@@ -57,6 +57,15 @@ type Job struct {
 	WaterCategory    pgtype.Text        `json:"water_category"`
 }
 
+type JobReport struct {
+	JobID       pgtype.UUID        `json:"job_id"`
+	TenantID    pgtype.UUID        `json:"tenant_id"`
+	ObjectKey   string             `json:"object_key"`
+	GeneratedAt pgtype.Timestamptz `json:"generated_at"`
+	CreatedAt   pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt   pgtype.Timestamptz `json:"updated_at"`
+}
+
 type LineItem struct {
 	ID        pgtype.UUID        `json:"id"`
 	JobID     pgtype.UUID        `json:"job_id"`
