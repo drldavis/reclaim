@@ -19,7 +19,7 @@ SET
   updated_at = NOW()
 WHERE id = $1
   AND tenant_id = $2
-RETURNING id, tenant_id, created_by, status, insured_phone, insured_email, property_address, date_of_loss, date_started, insurance_company, policy_number, claim_number, adjuster_name, adjuster_phone, rooms, created_at, updated_at, insured_first_name, insured_last_name, pdf_object_key, pdf_generated_at, water_category
+RETURNING id, tenant_id, created_by, status, insured_phone, insured_email, property_address, date_of_loss, date_started, insurance_company, policy_number, claim_number, adjuster_name, adjuster_phone, rooms, created_at, updated_at, insured_first_name, insured_last_name, water_category
 `
 
 type AppendRoomParams struct {
@@ -51,17 +51,25 @@ func (q *Queries) AppendRoom(ctx context.Context, arg *AppendRoomParams) (*Job, 
 		&i.UpdatedAt,
 		&i.InsuredFirstName,
 		&i.InsuredLastName,
-		&i.PdfObjectKey,
-		&i.PdfGeneratedAt,
 		&i.WaterCategory,
 	)
 	return &i, err
 }
 
-const deleteJob = `-- name: DeleteJob :execrows
-DELETE FROM jobs
-WHERE id = $1
-  AND tenant_id = $2
+const deleteJob = `-- name: DeleteJob :one
+WITH current_report AS (
+  SELECT object_key FROM job_reports
+	WHERE job_reports.job_id = $1
+	  AND job_reports.tenant_id = $2
+), deleted_job AS (
+  DELETE FROM jobs
+	WHERE jobs.id = $1
+	  AND jobs.tenant_id = $2
+  RETURNING id
+)
+SELECT current_report.object_key
+FROM deleted_job
+LEFT JOIN current_report ON TRUE
 `
 
 type DeleteJobParams struct {
@@ -69,16 +77,15 @@ type DeleteJobParams struct {
 	TenantID pgtype.UUID `json:"tenant_id"`
 }
 
-func (q *Queries) DeleteJob(ctx context.Context, arg *DeleteJobParams) (int64, error) {
-	result, err := q.db.Exec(ctx, deleteJob, arg.ID, arg.TenantID)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
+func (q *Queries) DeleteJob(ctx context.Context, arg *DeleteJobParams) (pgtype.Text, error) {
+	row := q.db.QueryRow(ctx, deleteJob, arg.ID, arg.TenantID)
+	var object_key pgtype.Text
+	err := row.Scan(&object_key)
+	return object_key, err
 }
 
 const getJob = `-- name: GetJob :one
-SELECT id, tenant_id, created_by, status, insured_phone, insured_email, property_address, date_of_loss, date_started, insurance_company, policy_number, claim_number, adjuster_name, adjuster_phone, rooms, created_at, updated_at, insured_first_name, insured_last_name, pdf_object_key, pdf_generated_at, water_category FROM jobs
+SELECT id, tenant_id, created_by, status, insured_phone, insured_email, property_address, date_of_loss, date_started, insurance_company, policy_number, claim_number, adjuster_name, adjuster_phone, rooms, created_at, updated_at, insured_first_name, insured_last_name, water_category FROM jobs
 WHERE id = $1
   AND tenant_id = $2
 `
@@ -111,8 +118,6 @@ func (q *Queries) GetJob(ctx context.Context, arg *GetJobParams) (*Job, error) {
 		&i.UpdatedAt,
 		&i.InsuredFirstName,
 		&i.InsuredLastName,
-		&i.PdfObjectKey,
-		&i.PdfGeneratedAt,
 		&i.WaterCategory,
 	)
 	return &i, err
@@ -129,7 +134,7 @@ INSERT INTO jobs (
 VALUES (
   $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14
 )
-RETURNING id, tenant_id, created_by, status, insured_phone, insured_email, property_address, date_of_loss, date_started, insurance_company, policy_number, claim_number, adjuster_name, adjuster_phone, rooms, created_at, updated_at, insured_first_name, insured_last_name, pdf_object_key, pdf_generated_at, water_category
+RETURNING id, tenant_id, created_by, status, insured_phone, insured_email, property_address, date_of_loss, date_started, insurance_company, policy_number, claim_number, adjuster_name, adjuster_phone, rooms, created_at, updated_at, insured_first_name, insured_last_name, water_category
 `
 
 type InsertJobParams struct {
@@ -187,15 +192,13 @@ func (q *Queries) InsertJob(ctx context.Context, arg *InsertJobParams) (*Job, er
 		&i.UpdatedAt,
 		&i.InsuredFirstName,
 		&i.InsuredLastName,
-		&i.PdfObjectKey,
-		&i.PdfGeneratedAt,
 		&i.WaterCategory,
 	)
 	return &i, err
 }
 
 const listJobsByTenant = `-- name: ListJobsByTenant :many
-SELECT id, tenant_id, created_by, status, insured_phone, insured_email, property_address, date_of_loss, date_started, insurance_company, policy_number, claim_number, adjuster_name, adjuster_phone, rooms, created_at, updated_at, insured_first_name, insured_last_name, pdf_object_key, pdf_generated_at, water_category FROM jobs
+SELECT id, tenant_id, created_by, status, insured_phone, insured_email, property_address, date_of_loss, date_started, insurance_company, policy_number, claim_number, adjuster_name, adjuster_phone, rooms, created_at, updated_at, insured_first_name, insured_last_name, water_category FROM jobs
 WHERE tenant_id = $1
   AND (
     $4::text[] IS NULL
@@ -252,8 +255,6 @@ func (q *Queries) ListJobsByTenant(ctx context.Context, arg *ListJobsByTenantPar
 			&i.UpdatedAt,
 			&i.InsuredFirstName,
 			&i.InsuredLastName,
-			&i.PdfObjectKey,
-			&i.PdfGeneratedAt,
 			&i.WaterCategory,
 		); err != nil {
 			return nil, err
@@ -264,6 +265,25 @@ func (q *Queries) ListJobsByTenant(ctx context.Context, arg *ListJobsByTenantPar
 		return nil, err
 	}
 	return items, nil
+}
+
+const lockJobForReportPublication = `-- name: LockJobForReportPublication :one
+SELECT id FROM jobs
+WHERE id = $1
+  AND tenant_id = $2
+FOR UPDATE
+`
+
+type LockJobForReportPublicationParams struct {
+	ID       pgtype.UUID `json:"id"`
+	TenantID pgtype.UUID `json:"tenant_id"`
+}
+
+func (q *Queries) LockJobForReportPublication(ctx context.Context, arg *LockJobForReportPublicationParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, lockJobForReportPublication, arg.ID, arg.TenantID)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
 }
 
 const updateJobFields = `-- name: UpdateJobFields :one
@@ -284,7 +304,7 @@ SET
   updated_at         = NOW()
 WHERE id = $1
   AND tenant_id = $2
-RETURNING id, tenant_id, created_by, status, insured_phone, insured_email, property_address, date_of_loss, date_started, insurance_company, policy_number, claim_number, adjuster_name, adjuster_phone, rooms, created_at, updated_at, insured_first_name, insured_last_name, pdf_object_key, pdf_generated_at, water_category
+RETURNING id, tenant_id, created_by, status, insured_phone, insured_email, property_address, date_of_loss, date_started, insurance_company, policy_number, claim_number, adjuster_name, adjuster_phone, rooms, created_at, updated_at, insured_first_name, insured_last_name, water_category
 `
 
 type UpdateJobFieldsParams struct {
@@ -342,61 +362,6 @@ func (q *Queries) UpdateJobFields(ctx context.Context, arg *UpdateJobFieldsParam
 		&i.UpdatedAt,
 		&i.InsuredFirstName,
 		&i.InsuredLastName,
-		&i.PdfObjectKey,
-		&i.PdfGeneratedAt,
-		&i.WaterCategory,
-	)
-	return &i, err
-}
-
-const updateJobPDF = `-- name: UpdateJobPDF :one
-UPDATE jobs
-SET
-  pdf_object_key   = $3,
-  pdf_generated_at = $4,
-  updated_at       = NOW()
-WHERE id = $1
-  AND tenant_id = $2
-RETURNING id, tenant_id, created_by, status, insured_phone, insured_email, property_address, date_of_loss, date_started, insurance_company, policy_number, claim_number, adjuster_name, adjuster_phone, rooms, created_at, updated_at, insured_first_name, insured_last_name, pdf_object_key, pdf_generated_at, water_category
-`
-
-type UpdateJobPDFParams struct {
-	ID             pgtype.UUID        `json:"id"`
-	TenantID       pgtype.UUID        `json:"tenant_id"`
-	PdfObjectKey   pgtype.Text        `json:"pdf_object_key"`
-	PdfGeneratedAt pgtype.Timestamptz `json:"pdf_generated_at"`
-}
-
-func (q *Queries) UpdateJobPDF(ctx context.Context, arg *UpdateJobPDFParams) (*Job, error) {
-	row := q.db.QueryRow(ctx, updateJobPDF,
-		arg.ID,
-		arg.TenantID,
-		arg.PdfObjectKey,
-		arg.PdfGeneratedAt,
-	)
-	var i Job
-	err := row.Scan(
-		&i.ID,
-		&i.TenantID,
-		&i.CreatedBy,
-		&i.Status,
-		&i.InsuredPhone,
-		&i.InsuredEmail,
-		&i.PropertyAddress,
-		&i.DateOfLoss,
-		&i.DateStarted,
-		&i.InsuranceCompany,
-		&i.PolicyNumber,
-		&i.ClaimNumber,
-		&i.AdjusterName,
-		&i.AdjusterPhone,
-		&i.Rooms,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-		&i.InsuredFirstName,
-		&i.InsuredLastName,
-		&i.PdfObjectKey,
-		&i.PdfGeneratedAt,
 		&i.WaterCategory,
 	)
 	return &i, err
@@ -407,7 +372,7 @@ UPDATE jobs
 SET status = $3, updated_at = NOW()
 WHERE id = $1
   AND tenant_id = $2
-RETURNING id, tenant_id, created_by, status, insured_phone, insured_email, property_address, date_of_loss, date_started, insurance_company, policy_number, claim_number, adjuster_name, adjuster_phone, rooms, created_at, updated_at, insured_first_name, insured_last_name, pdf_object_key, pdf_generated_at, water_category
+RETURNING id, tenant_id, created_by, status, insured_phone, insured_email, property_address, date_of_loss, date_started, insurance_company, policy_number, claim_number, adjuster_name, adjuster_phone, rooms, created_at, updated_at, insured_first_name, insured_last_name, water_category
 `
 
 type UpdateJobStatusParams struct {
@@ -439,8 +404,6 @@ func (q *Queries) UpdateJobStatus(ctx context.Context, arg *UpdateJobStatusParam
 		&i.UpdatedAt,
 		&i.InsuredFirstName,
 		&i.InsuredLastName,
-		&i.PdfObjectKey,
-		&i.PdfGeneratedAt,
 		&i.WaterCategory,
 	)
 	return &i, err

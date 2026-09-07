@@ -12,7 +12,7 @@ import (
 )
 
 const getJobReport = `-- name: GetJobReport :one
-SELECT job_id, tenant_id, object_key, generated_at, created_at, updated_at FROM job_reports
+SELECT job_id, tenant_id, object_key, generated_at, created_at, updated_at, filename FROM job_reports
 WHERE job_id = $1
   AND tenant_id = $2
 `
@@ -32,28 +32,31 @@ func (q *Queries) GetJobReport(ctx context.Context, arg *GetJobReportParams) (*J
 		&i.GeneratedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Filename,
 	)
 	return &i, err
 }
 
 const upsertJobReport = `-- name: UpsertJobReport :one
-INSERT INTO job_reports (job_id, tenant_id, object_key, generated_at)
-SELECT $1, $2, $3, $4
+INSERT INTO job_reports (job_id, tenant_id, object_key, filename, generated_at)
+SELECT $1, $2, $3, $4, $5
 FROM jobs
 WHERE jobs.id = $1
   AND jobs.tenant_id = $2
 ON CONFLICT (job_id) DO UPDATE
   SET object_key   = EXCLUDED.object_key,
+      filename     = EXCLUDED.filename,
       generated_at = EXCLUDED.generated_at,
       updated_at   = NOW()
 WHERE job_reports.tenant_id = EXCLUDED.tenant_id
-RETURNING job_id, tenant_id, object_key, generated_at, created_at, updated_at
+RETURNING job_id, tenant_id, object_key, generated_at, created_at, updated_at, filename
 `
 
 type UpsertJobReportParams struct {
 	JobID       pgtype.UUID        `json:"job_id"`
 	TenantID    pgtype.UUID        `json:"tenant_id"`
 	ObjectKey   string             `json:"object_key"`
+	Filename    string             `json:"filename"`
 	GeneratedAt pgtype.Timestamptz `json:"generated_at"`
 }
 
@@ -62,6 +65,7 @@ func (q *Queries) UpsertJobReport(ctx context.Context, arg *UpsertJobReportParam
 		arg.JobID,
 		arg.TenantID,
 		arg.ObjectKey,
+		arg.Filename,
 		arg.GeneratedAt,
 	)
 	var i JobReport
@@ -72,6 +76,7 @@ func (q *Queries) UpsertJobReport(ctx context.Context, arg *UpsertJobReportParam
 		&i.GeneratedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Filename,
 	)
 	return &i, err
 }

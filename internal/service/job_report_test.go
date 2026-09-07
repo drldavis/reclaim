@@ -31,6 +31,7 @@ type jobReportFakeStore struct {
 	images    []*store.Image
 	readings  []*store.DailyHumidityReading
 	tenant    *store.Tenant
+	pending   int64
 	getJob    func(context.Context, *store.GetJobParams) (*store.Job, error)
 }
 
@@ -51,11 +52,21 @@ func (f *jobReportFakeStore) ListLineItemsByJob(_ context.Context, arg *store.Li
 	return f.lineItems, nil
 }
 
-func (f *jobReportFakeStore) ListImagesByJob(_ context.Context, arg *store.ListImagesByJobParams) ([]*store.Image, error) {
+func (f *jobReportFakeStore) ListImagesForJobReport(_ context.Context, arg *store.ListImagesForJobReportParams) ([]*store.Image, error) {
 	if f.job == nil || arg.JobID != f.job.ID || arg.TenantID != f.job.TenantID {
 		return nil, pgx.ErrNoRows
 	}
 	return f.images, nil
+}
+
+func (f *jobReportFakeStore) CountRecentPendingImagesByJob(
+	_ context.Context,
+	arg *store.CountRecentPendingImagesByJobParams,
+) (int64, error) {
+	if f.job == nil || arg.JobID != f.job.ID || arg.TenantID != f.job.TenantID {
+		return 0, pgx.ErrNoRows
+	}
+	return f.pending, nil
 }
 
 func (f *jobReportFakeStore) ListDailyHumidityReadingsByJob(_ context.Context, arg *store.ListDailyHumidityReadingsByJobParams) ([]*store.DailyHumidityReading, error) {
@@ -95,10 +106,25 @@ func TestJobReportCompositionEmptyJob(t *testing.T) {
 	assert.Nil(t, composition.HumidityReadings)
 }
 
+func TestJobReportCompositionBlocksRecentPendingPhotos(t *testing.T) {
+	svc, fakeStore := newJobReportTestService(`[]`, nil, nil, nil)
+	fakeStore.pending = 2
+
+	composition, err := svc.Compose(
+		context.Background(), jobReportTestJobID, jobReportTestTenantID, "UTC",
+	)
+
+	require.ErrorIs(t, err, ErrConflict)
+	assert.ErrorContains(t, err, "waiting for 2 photo uploads")
+	assert.Nil(t, composition)
+}
+
 func TestJobReportCompositionJobDetails(t *testing.T) {
 	svc, fakeStore := newJobReportTestService(`[]`, nil, nil, nil)
 	fakeStore.job.InsuredFirstName = pgtype.Text{String: "First", Valid: true}
 	fakeStore.job.InsuredLastName = pgtype.Text{String: "Last", Valid: true}
+	fakeStore.job.InsuredPhone = pgtype.Text{String: "555-0100", Valid: true}
+	fakeStore.job.InsuredEmail = pgtype.Text{String: "first@example.com", Valid: true}
 	fakeStore.job.PropertyAddress = pgtype.Text{String: "123 Main St", Valid: true}
 	fakeStore.job.InsuranceCompany = pgtype.Text{String: "InsureCo", Valid: true}
 	fakeStore.job.PolicyNumber = pgtype.Text{String: "POL-123", Valid: true}
@@ -114,6 +140,8 @@ func TestJobReportCompositionJobDetails(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.Equal(t, "First Last", composition.JobDetails.InsuredName)
+	assert.Equal(t, "555-0100", composition.JobDetails.InsuredPhone)
+	assert.Equal(t, "first@example.com", composition.JobDetails.InsuredEmail)
 	assert.Equal(t, "123 Main St", composition.JobDetails.PropertyAddress)
 	assert.Equal(t, "InsureCo", composition.JobDetails.InsuranceCompany)
 	assert.Equal(t, "POL-123", composition.JobDetails.PolicyNumber)
@@ -134,6 +162,8 @@ func TestJobReportCompositionMissingJobDetailsUseEmDash(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.Equal(t, jobReportMissingValue, composition.JobDetails.InsuredName)
+	assert.Equal(t, jobReportMissingValue, composition.JobDetails.InsuredPhone)
+	assert.Equal(t, jobReportMissingValue, composition.JobDetails.InsuredEmail)
 	assert.Equal(t, jobReportMissingValue, composition.JobDetails.PropertyAddress)
 	assert.Equal(t, jobReportMissingValue, composition.JobDetails.InsuranceCompany)
 	assert.Equal(t, jobReportMissingValue, composition.JobDetails.PolicyNumber)

@@ -8,6 +8,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"mime"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -77,10 +79,46 @@ func (c *Client) Delete(ctx context.Context, key string) error {
 	return nil
 }
 
+// Copy creates a server-side copy at destinationKey. It is used to finalize
+// direct uploads into a key that was never exposed by a writable signed URL.
+func (c *Client) Copy(ctx context.Context, sourceKey, destinationKey string) error {
+	copySource := url.PathEscape(c.bucket + "/" + sourceKey)
+	_, err := c.s3.CopyObject(ctx, &s3.CopyObjectInput{
+		Bucket:     aws.String(c.bucket),
+		CopySource: aws.String(copySource),
+		Key:        aws.String(destinationKey),
+	})
+	if err != nil {
+		return fmt.Errorf("copy object %s to %s: %w", sourceKey, destinationKey, err)
+	}
+	return nil
+}
+
 func (c *Client) PresignGet(ctx context.Context, key string, ttl time.Duration) (string, error) {
 	req, err := c.presign.PresignGetObject(ctx, &s3.GetObjectInput{
 		Bucket: aws.String(c.bucket),
 		Key:    aws.String(key),
+	}, s3.WithPresignExpires(ttl))
+	if err != nil {
+		return "", fmt.Errorf("presign object %s: %w", key, err)
+	}
+	return req.URL, nil
+}
+
+// PresignDownload mints a download URL whose response advertises the
+// user-facing filename while remaining displayable inline in system PDF
+// previews.
+func (c *Client) PresignDownload(
+	ctx context.Context,
+	key string,
+	filename string,
+	ttl time.Duration,
+) (string, error) {
+	disposition := mime.FormatMediaType("inline", map[string]string{"filename": filename})
+	req, err := c.presign.PresignGetObject(ctx, &s3.GetObjectInput{
+		Bucket:                     aws.String(c.bucket),
+		Key:                        aws.String(key),
+		ResponseContentDisposition: aws.String(disposition),
 	}, s3.WithPresignExpires(ttl))
 	if err != nil {
 		return "", fmt.Errorf("presign object %s: %w", key, err)

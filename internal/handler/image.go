@@ -1,12 +1,7 @@
 package handler
 
 import (
-	"errors"
-	"fmt"
-	"log/slog"
 	"net/http"
-	"net/url"
-	"time"
 
 	"github.com/drldavis/reclaim/internal/middleware"
 	"github.com/drldavis/reclaim/internal/service"
@@ -68,57 +63,15 @@ func (h *ImageHandler) List(c echo.Context) error {
 	return c.JSON(http.StatusOK, images)
 }
 
-func (h *ImageHandler) ExportStatus(c echo.Context) error {
+func (h *ImageHandler) JobReportStatus(c echo.Context) error {
 	tenantID, _ := middleware.TenantIDFromCtx(c)
 	jobID := c.Param("jobId")
 
-	status, err := h.svc.ExportStatus(c.Request().Context(), tenantID, jobID)
+	status, err := h.svc.JobReportStatus(c.Request().Context(), tenantID, jobID)
 	if err != nil {
 		return mapServiceError(c, err)
 	}
 	return c.JSON(http.StatusOK, status)
-}
-
-func (h *ImageHandler) ExportZip(c echo.Context) error {
-	tenantID, _ := middleware.TenantIDFromCtx(c)
-	jobID := c.Param("jobId")
-	acknowledge := c.QueryParam("acknowledge_pending") == "true"
-	loc := time.UTC
-	if name := c.QueryParam("tz"); name != "" {
-		if parsed, err := time.LoadLocation(name); err == nil {
-			loc = parsed
-		}
-	}
-
-	plan, err := h.svc.PrepareExport(
-		c.Request().Context(), tenantID, jobID, acknowledge, loc,
-	)
-	if err != nil {
-		return mapServiceError(c, err)
-	}
-
-	c.Response().Header().Set(echo.HeaderContentType, "application/zip")
-	c.Response().Header().Set(
-		echo.HeaderContentDisposition,
-		fmt.Sprintf(
-			"attachment; filename=%q; filename*=UTF-8''%s",
-			plan.Filename,
-			url.PathEscape(plan.Filename),
-		),
-	)
-	c.Response().WriteHeader(http.StatusOK)
-	if err := h.svc.WriteExportZip(c.Request().Context(), plan, c.Response()); err != nil {
-		logArgs := []any{"job_id", jobID, "tenant_id", tenantID, "error", err}
-		var objectErr *service.ExportObjectError
-		if errors.As(err, &objectErr) {
-			logArgs = append(logArgs, "key", objectErr.ObjectKey)
-		}
-		slog.ErrorContext(
-			c.Request().Context(), "failed to stream image export", logArgs...,
-		)
-		panic(http.ErrAbortHandler)
-	}
-	return nil
 }
 
 func (h *ImageHandler) Delete(c echo.Context) error {
@@ -126,6 +79,17 @@ func (h *ImageHandler) Delete(c echo.Context) error {
 	imageID := c.Param("imageId")
 
 	if err := h.svc.Delete(c.Request().Context(), tenantID, imageID); err != nil {
+		return mapServiceError(c, err)
+	}
+	return c.NoContent(http.StatusNoContent)
+}
+
+func (h *ImageHandler) DiscardPending(c echo.Context) error {
+	tenantID, _ := middleware.TenantIDFromCtx(c)
+	jobID := c.Param("jobId")
+	imageID := c.Param("imageId")
+
+	if err := h.svc.DiscardPending(c.Request().Context(), tenantID, jobID, imageID); err != nil {
 		return mapServiceError(c, err)
 	}
 	return c.NoContent(http.StatusNoContent)

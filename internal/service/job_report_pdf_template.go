@@ -53,6 +53,8 @@ type jobReportPDFPhoto struct {
 	Src      template.URL
 	Sequence int
 	Caption  string
+	RoomName string
+	Date     string
 }
 
 type jobReportPDFHumidity struct {
@@ -97,12 +99,15 @@ var jobReportPDFTemplateTmpl = template.Must(template.New("job-report").Parse(`<
   .room { margin-bottom: 18px; }
   .room h3 { border-bottom: 1px solid #ccc; padding-bottom: 3px; }
 
+  /* The heading and four photo cells must fit within the 9.5in printable page height. */
+  .photo-heading { break-after: avoid-page; page-break-after: avoid; }
   .photo-page { break-inside: avoid-page; page-break-inside: avoid; }
-  .photo-grid { display: grid; grid-template-columns: repeat(2, 1fr); grid-template-rows: repeat(2, 1fr); gap: 14px; height: 9in; }
+  .photo-grid { display: grid; grid-template-columns: repeat(2, 1fr); grid-template-rows: repeat(2, 1fr); gap: 14px; height: 8.75in; }
   .photo-cell { display: flex; flex-direction: column; height: 100%; border: 1px solid #ddd; border-radius: 4px; padding: 6px; }
   .photo-cell img { flex: 1; min-height: 0; width: 100%; object-fit: contain; }
   .photo-caption { height: 18px; line-height: 18px; font-size: 10px; color: #666; text-align: center;
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 4px; }
+  .photo-group { font-size: 9px; color: #666; margin-bottom: 4px; }
 
   .humidity-entry { break-inside: avoid-page; page-break-inside: avoid; margin-bottom: 18px; }
   .humidity-table { width: 100%; border-collapse: collapse; }
@@ -122,11 +127,14 @@ var jobReportPDFTemplateTmpl = template.Must(template.New("job-report").Parse(`<
 
     <div class="job-details-grid">
       <div class="field"><div class="label">Insured</div><div class="value">{{or .Data.JobDetails.InsuredName "—"}}</div></div>
+      <div class="field"><div class="label">Insured Phone</div><div class="value">{{or .Data.JobDetails.InsuredPhone "—"}}</div></div>
+      <div class="field"><div class="label">Insured Email</div><div class="value">{{or .Data.JobDetails.InsuredEmail "—"}}</div></div>
       <div class="field"><div class="label">Property Address</div><div class="value">{{or .Data.JobDetails.PropertyAddress "—"}}</div></div>
       <div class="field"><div class="label">Insurance Company</div><div class="value">{{or .Data.JobDetails.InsuranceCompany "—"}}</div></div>
       <div class="field"><div class="label">Claim #</div><div class="value">{{or .Data.JobDetails.ClaimNumber "—"}}</div></div>
       <div class="field"><div class="label">Policy #</div><div class="value">{{or .Data.JobDetails.PolicyNumber "—"}}</div></div>
-      <div class="field"><div class="label">Adjuster</div><div class="value">{{or .Data.JobDetails.AdjusterName "—"}}{{if .Data.JobDetails.AdjusterPhone}} · {{.Data.JobDetails.AdjusterPhone}}{{end}}</div></div>
+      <div class="field"><div class="label">Adjuster Name</div><div class="value">{{or .Data.JobDetails.AdjusterName "—"}}</div></div>
+      <div class="field"><div class="label">Adjuster Phone</div><div class="value">{{or .Data.JobDetails.AdjusterPhone "—"}}</div></div>
       <div class="field"><div class="label">Date of Loss</div><div class="value">{{or .Data.JobDetails.DateOfLoss "—"}}</div></div>
       <div class="field"><div class="label">Date Started</div><div class="value">{{or .Data.JobDetails.DateStarted "—"}}</div></div>
       <div class="field"><div class="label">Status</div><div class="value">{{or .Data.JobDetails.Status "—"}}</div></div>
@@ -135,7 +143,7 @@ var jobReportPDFTemplateTmpl = template.Must(template.New("job-report").Parse(`<
     </div>
   </div>
 
-  <div class="section page-break">
+  <div class="section">
     <h2>Demo Sheet</h2>
     <p class="subtitle">Demolition scope &amp; quantities</p>
 
@@ -168,12 +176,13 @@ var jobReportPDFTemplateTmpl = template.Must(template.New("job-report").Parse(`<
 
   {{if .Data.Photos}}
   <div class="section page-break">
-    <h2>Photos ({{.Data.Photos.Count}})</h2>
+    <h2 class="photo-heading">Photos ({{.Data.Photos.Count}})</h2>
     {{range .Data.Photos.Pages}}
     <div class="photo-page{{if .PageBreakBefore}} page-break{{end}}">
       <div class="photo-grid">
         {{range .Photos}}
         <div class="photo-cell">
+          <div class="photo-group">{{.RoomName}} · {{.Date}}</div>
           <img src="{{.Src}}" alt="{{.Caption}}">
           <div class="photo-caption">{{.Caption}}</div>
         </div>

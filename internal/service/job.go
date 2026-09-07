@@ -14,8 +14,8 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-// JobImageObjectStore deletes stored objects for images removed with a room.
-type JobImageObjectStore interface {
+// JobObjectStore deletes stored image and report objects removed with a job.
+type JobObjectStore interface {
 	Delete(ctx context.Context, key string) error
 }
 
@@ -28,13 +28,13 @@ type jobStore interface {
 	UpdateJobWaterCategory(context.Context, *store.UpdateJobWaterCategoryParams) (pgtype.Text, error)
 	AppendRoom(context.Context, *store.AppendRoomParams) (*store.Job, error)
 	RemoveRoom(context.Context, *store.RemoveRoomParams) (*store.Job, error)
-	DeleteJob(context.Context, *store.DeleteJobParams) (int64, error)
+	DeleteJob(context.Context, *store.DeleteJobParams) (pgtype.Text, error)
 	DeleteImagesByRoom(context.Context, *store.DeleteImagesByRoomParams) ([]string, error)
 }
 
 type JobService struct {
 	q       jobStore
-	objects JobImageObjectStore
+	objects JobObjectStore
 }
 
 const (
@@ -42,7 +42,7 @@ const (
 	maxSearchTokens = 10
 )
 
-func NewJobService(q jobStore, objects JobImageObjectStore) *JobService {
+func NewJobService(q jobStore, objects JobObjectStore) *JobService {
 	return &JobService{q: q, objects: objects}
 }
 
@@ -352,12 +352,18 @@ func (s *JobService) DeleteJob(ctx context.Context, jobID, tenantID string) erro
 	if err != nil {
 		return fmt.Errorf("%w: invalid tenantID", ErrNotFound)
 	}
-	rows, err := s.q.DeleteJob(ctx, &store.DeleteJobParams{ID: jid, TenantID: tid})
+	reportObjectKey, err := s.q.DeleteJob(ctx, &store.DeleteJobParams{ID: jid, TenantID: tid})
 	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return fmt.Errorf("job %s: %w", jobID, ErrNotFound)
+		}
 		return fmt.Errorf("delete job %s: %w", jobID, err)
 	}
-	if rows == 0 {
-		return fmt.Errorf("job %s: %w", jobID, ErrNotFound)
+	if reportObjectKey.Valid {
+		if err := s.objects.Delete(ctx, reportObjectKey.String); err != nil {
+			slog.ErrorContext(ctx, "failed to delete job report object",
+				"job_id", jobID, "key", reportObjectKey.String, "error", err)
+		}
 	}
 	return nil
 }

@@ -179,21 +179,21 @@ func main() {
 	api.DELETE("/line-items/:id", lineItemHandler.Delete)
 
 	gotenbergClient := gotenberg.NewClient(os.Getenv("GOTENBERG_URL"))
-	humidityReadingsPDFHandler := handler.NewHumidityReadingsPDFHandler(
-		service.NewHumidityReadingsPDFService(queries, gotenbergClient, r2Client, time.Now),
-	)
-	api.POST("/jobs/:jobId/humidity-readings/pdf", humidityReadingsPDFHandler.Generate)
-
-	pdfHandler := handler.NewPDFHandler(service.NewPDFService(queries, gotenbergClient, r2Client))
-	api.POST("/jobs/:id/pdf", pdfHandler.Generate)
-	api.GET("/jobs/:id/pdf", pdfHandler.GetURL)
+	jobReportHandler := handler.NewJobReportHandler(service.NewJobReportPublicationService(
+		service.NewJobReportSnapshotComposer(pool, r2Client, time.Now),
+		service.NewJobReportPDFService(r2Client, gotenbergClient),
+		r2Client,
+		store.NewJobReportPublicationStore(pool),
+	))
+	api.POST("/jobs/:jobId/job-report", jobReportHandler.Generate)
+	api.GET("/jobs/:jobId/job-report", jobReportHandler.GetCurrent)
 
 	imageHandler := handler.NewImageHandler(service.NewImageService(queries, r2Client))
 	api.POST("/jobs/:jobId/images/presign", imageHandler.Presign)
 	api.POST("/jobs/:jobId/images/:imageId/confirm", imageHandler.Confirm)
+	api.DELETE("/jobs/:jobId/images/:imageId/pending", imageHandler.DiscardPending)
 	api.GET("/jobs/:jobId/images", imageHandler.List)
-	api.GET("/jobs/:jobId/images/export-status", imageHandler.ExportStatus)
-	api.GET("/jobs/:jobId/images.zip", imageHandler.ExportZip)
+	api.GET("/jobs/:jobId/job-report/status", imageHandler.JobReportStatus)
 	api.DELETE("/images/:imageId", imageHandler.Delete)
 
 	reconcileCtx, cancelReconciler := context.WithCancel(context.Background())

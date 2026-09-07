@@ -17,10 +17,19 @@ import (
 )
 
 const (
-	jobReportMissingValue      = "—"
-	jobReportFilenameMaxRunes  = 80
-	jobReportLargePhotoCount   = 10
+	jobReportMissingValue     = "—"
+	jobReportFilenameMaxRunes = 80
+	jobReportLargePhotoCount  = 10
+	jobLevelKey               = "job"
 )
+
+// lineItemValue mirrors the mobile value stored under each room key in a line
+// item's JSON data.
+type lineItemValue struct {
+	Count      string            `json:"count"`
+	Booleans   map[string]bool   `json:"booleans"`
+	Selections map[string]string `json:"selections"`
+}
 
 // jobReportStore provides the tenant-scoped reads needed to compose a Job
 // Report snapshot. A caller that needs strict snapshot isolation can supply a
@@ -28,7 +37,8 @@ const (
 type jobReportStore interface {
 	GetJob(context.Context, *store.GetJobParams) (*store.Job, error)
 	ListLineItemsByJob(context.Context, *store.ListLineItemsByJobParams) ([]*store.LineItem, error)
-	ListImagesByJob(context.Context, *store.ListImagesByJobParams) ([]*store.Image, error)
+	ListImagesForJobReport(context.Context, *store.ListImagesForJobReportParams) ([]*store.Image, error)
+	CountRecentPendingImagesByJob(context.Context, *store.CountRecentPendingImagesByJobParams) (int64, error)
 	ListDailyHumidityReadingsByJob(context.Context, *store.ListDailyHumidityReadingsByJobParams) ([]*store.DailyHumidityReading, error)
 	GetTenant(context.Context, pgtype.UUID) (*store.Tenant, error)
 }
@@ -72,6 +82,8 @@ type JobReportComposition struct {
 // header.
 type JobReportJobDetails struct {
 	InsuredName      string
+	InsuredPhone     string
+	InsuredEmail     string
 	PropertyAddress  string
 	InsuranceCompany string
 	PolicyNumber     string
@@ -122,9 +134,10 @@ type JobReportPhotoGroup struct {
 
 // JobReportPhoto identifies one completed photo to embed in the report.
 type JobReportPhoto struct {
-	ObjectKey   string
-	ContentType string
-	Sequence    int
+	ObjectKey     string
+	ContentType   string
+	Sequence      int
+	SnapshotBytes []byte
 }
 
 // JobReportHumidityReadings is the optional Daily Humidity Readings section.
@@ -166,6 +179,7 @@ func (s *JobReportService) Compose(ctx context.Context, jobID, tenantID, timeZon
 		return nil, err
 	}
 
+	generatedAt := s.clock().UTC()
 	job, err := s.store.GetJob(ctx, &store.GetJobParams{ID: jid, TenantID: tid})
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -174,12 +188,24 @@ func (s *JobReportService) Compose(ctx context.Context, jobID, tenantID, timeZon
 		return nil, fmt.Errorf("get job %s: %w", jobID, err)
 	}
 
+	pendingCount, err := s.store.CountRecentPendingImagesByJob(ctx, &store.CountRecentPendingImagesByJobParams{
+		JobID:     jid,
+		TenantID:  tid,
+		CreatedAt: pgtype.Timestamptz{Time: generatedAt.Add(-imageUploadPresignTTL), Valid: true},
+	})
+	if err != nil {
+		return nil, fmt.Errorf("count pending images for job %s: %w", jobID, err)
+	}
+	if pendingCount > 0 {
+		return nil, fmt.Errorf("waiting for %d photo uploads: %w", pendingCount, ErrConflict)
+	}
+
 	lineItems, err := s.store.ListLineItemsByJob(ctx, &store.ListLineItemsByJobParams{JobID: jid, TenantID: tid})
 	if err != nil {
 		return nil, fmt.Errorf("list line items for job %s: %w", jobID, err)
 	}
 
-	images, err := s.store.ListImagesByJob(ctx, &store.ListImagesByJobParams{JobID: jid, TenantID: tid})
+	images, err := s.store.ListImagesForJobReport(ctx, &store.ListImagesForJobReportParams{JobID: jid, TenantID: tid})
 	if err != nil {
 		return nil, fmt.Errorf("list images for job %s: %w", jobID, err)
 	}
@@ -194,7 +220,6 @@ func (s *JobReportService) Compose(ctx context.Context, jobID, tenantID, timeZon
 		return nil, fmt.Errorf("get tenant %s: %w", tenantID, err)
 	}
 
-	generatedAt := s.clock().UTC()
 	composition, err := buildJobReportComposition(job, lineItems, images, readings, tenant, generatedAt, loc, jobID)
 	if err != nil {
 		return nil, fmt.Errorf("build job report composition for job %s: %w", jobID, err)
@@ -276,6 +301,8 @@ func buildJobReportJobDetails(job *store.Job) (JobReportJobDetails, error) {
 
 	return JobReportJobDetails{
 		InsuredName:      jobReportInsuredName(job),
+		InsuredPhone:     jobReportJobField(job.InsuredPhone),
+		InsuredEmail:     jobReportJobField(job.InsuredEmail),
 		PropertyAddress:  jobReportJobField(job.PropertyAddress),
 		InsuranceCompany: jobReportJobField(job.InsuranceCompany),
 		PolicyNumber:     jobReportJobField(job.PolicyNumber),
@@ -336,6 +363,36 @@ func buildJobReportDemoSheet(job *store.Job, items []*store.LineItem) (JobReport
 
 	demoSheet.IsEmpty = len(demoSheet.JobLevelItems) == 0 && jobReportAllRoomsEmpty(demoSheet.Rooms)
 	return demoSheet, nil
+}
+
+func formatItemValue(value lineItemValue) string {
+	var parts []string
+	if value.Count != "" {
+		parts = append(parts, value.Count)
+	}
+	for _, group := range sortedKeys(value.Selections) {
+		if choice := value.Selections[group]; choice != "" {
+			parts = append(parts, choice)
+		}
+	}
+	for _, name := range sortedKeys(value.Booleans) {
+		if value.Booleans[name] {
+			parts = append(parts, name)
+		}
+	}
+	if len(parts) == 0 {
+		return jobReportMissingValue
+	}
+	return strings.Join(parts, " · ")
+}
+
+func sortedKeys[Value any](values map[string]Value) []string {
+	keys := make([]string, 0, len(values))
+	for key := range values {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	return keys
 }
 
 func jobReportAllRoomsEmpty(rooms []JobReportRoom) bool {
@@ -644,5 +701,3 @@ func jobReportWaterCategory(job *store.Job) string {
 		return strings.TrimSpace(job.WaterCategory.String)
 	}
 }
-
-

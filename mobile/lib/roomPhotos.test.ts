@@ -3,6 +3,7 @@ import {
   flattenPhotoGroups,
   groupRoomPhotosByDate,
   selectViewerImageRecords,
+  sessionRoomPhotosReducer,
   type RoomPhoto,
 } from './roomPhotos';
 
@@ -174,5 +175,16 @@ describe('groupRoomPhotosByDate', () => {
 
     expect(groupedRecords).toContain(firstRecord);
     expect(groupedRecords).toContain(secondRecord);
+  });
+});
+
+describe('sessionRoomPhotosReducer', () => {
+  it('removes a failed upload when the user discards it', () => {
+    expect(
+      sessionRoomPhotosReducer(
+        [failedPhoto('discarded'), readyPhoto('kept', '2026-08-06T16:00:00Z')],
+        { type: 'upload-discarded', localPhotoId: 'discarded' },
+      ).map((photo) => photo.key),
+    ).toEqual(['kept']);
   });
 });

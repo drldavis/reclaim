@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, StyleSheet, View } from 'react-native';
 import { cn } from '../lib/cn';
 import { useTheme } from '../lib/theme-context';
 import type { RoomPhoto, RoomPhotoDateGroup } from '../lib/roomPhotos';
@@ -12,6 +12,7 @@ type PhotoGridProps = {
   onAdd: () => void;
   onOpenPhoto: (imageRecordId: string) => void;
   onRetryUpload: (localPhotoId: string) => void;
+  onDiscardUpload: (localPhotoId: string) => void;
   className?: string;
 };
 
@@ -27,9 +28,10 @@ type PhotoTileProps = {
   photo: RoomPhoto;
   onOpenPhoto: (imageRecordId: string) => void;
   onRetryUpload: (localPhotoId: string) => void;
+  onDiscardUpload: (localPhotoId: string) => void;
 };
 
-function PhotoTile({ photo, onOpenPhoto, onRetryUpload }: PhotoTileProps) {
+function PhotoTile({ photo, onOpenPhoto, onRetryUpload, onDiscardUpload }: PhotoTileProps) {
   const colors = useTheme();
   const [showLocalPreview, setShowLocalPreview] = useState(!!photo.localUri);
 
@@ -37,7 +39,11 @@ function PhotoTile({ photo, onOpenPhoto, onRetryUpload }: PhotoTileProps) {
     if (photo.status === 'ready') {
       onOpenPhoto(photo.imageRecord.id);
     } else if (photo.status === 'failed') {
-      onRetryUpload(photo.key);
+      Alert.alert('Photo Upload Failed', 'Retry this upload or discard the photo?', [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Discard', style: 'destructive', onPress: () => onDiscardUpload(photo.key) },
+        { text: 'Retry', onPress: () => onRetryUpload(photo.key) },
+      ]);
     }
   }
 
@@ -45,7 +51,7 @@ function PhotoTile({ photo, onOpenPhoto, onRetryUpload }: PhotoTileProps) {
     <Tile>
       <Pressable
         onPress={photo.status === 'uploading' ? undefined : handlePress}
-        accessibilityLabel={photo.status === 'failed' ? 'Retry Upload' : undefined}
+        accessibilityLabel={photo.status === 'failed' ? 'Manage Failed Upload' : undefined}
         className="flex-1"
       >
         {photo.status === 'ready' ? (
@@ -88,6 +94,7 @@ export function PhotoGrid({
   onAdd,
   onOpenPhoto,
   onRetryUpload,
+  onDiscardUpload,
   className,
 }: PhotoGridProps) {
   const colors = useTheme();
@@ -118,6 +125,7 @@ export function PhotoGrid({
                 photo={photo}
                 onOpenPhoto={onOpenPhoto}
                 onRetryUpload={onRetryUpload}
+                onDiscardUpload={onDiscardUpload}
               />
             ))}
           </View>

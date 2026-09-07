@@ -82,8 +82,12 @@ func (confirmRaceObjects) Get(context.Context, string) (io.ReadCloser, error) {
 	panic("unexpected Get")
 }
 
+func (confirmRaceObjects) Copy(context.Context, string, string) error {
+	return nil
+}
+
 func (confirmRaceObjects) Delete(context.Context, string) error {
-	panic("unexpected Delete")
+	return nil
 }
 
 func TestImageConfirmCompletionOutcomes(t *testing.T) {

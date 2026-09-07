@@ -1,8 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useCallback, useReducer, useRef, useState } from 'react';
-import { useApiClient } from '../api';
+import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
+import { ApiError, useApiClient } from '../api';
 import {
   deleteStoredImage,
+  discardPendingImage,
   fetchJobImageRecords,
   submitImageUpload,
   type ImageRecord,
@@ -40,6 +41,8 @@ type PendingUpload = {
 
 export function useRoomPhotos(jobId: string, roomId: string) {
   const api = useApiClient();
+  const apiRef = useRef(api);
+  apiRef.current = api;
   const queryClient = useQueryClient();
 
   const [sessionRoomPhotos, dispatchSessionRoomPhoto] = useReducer(sessionRoomPhotosReducer, []);
@@ -69,6 +72,19 @@ export function useRoomPhotos(jobId: string, roomId: string) {
   // perceived gain — every thumbnail is already on screen by this point, and
   // only the upload is still outstanding.
   const transcodeQueue = useRef<Promise<unknown>>(Promise.resolve());
+  const isMounted = useRef(true);
+
+  useEffect(() => {
+    isMounted.current = true;
+    return () => {
+      isMounted.current = false;
+      for (const [localPhotoId, pendingUpload] of pendingUploadsByLocalPhotoId.current) {
+        if (localPhotoIdsBeingUploaded.current.has(localPhotoId)) continue;
+        const imageId = pendingUpload.attempt?.presignedImageId;
+        if (imageId) void discardPendingImage(apiRef.current, jobId, imageId);
+      }
+    };
+  }, [jobId]);
 
   const queueTranscode = useCallback((prepareUploadAsset: PrepareUploadAsset) => {
     // Chain onto both outcomes: one photo failing to transcode must not stall
@@ -101,7 +117,7 @@ export function useRoomPhotos(jobId: string, roomId: string) {
       queryClient.setQueryData<ImageRecord[]>(['jobs', jobId, 'images'], (current) =>
         current?.filter((imageRecord) => imageRecord.id !== imageRecordId),
       );
-      queryClient.invalidateQueries({ queryKey: ['jobs', jobId, 'export-status'] });
+      queryClient.invalidateQueries({ queryKey: ['jobs', jobId, 'job-report-status'] });
       // The photo is now gone from both sources, so it no longer needs hiding.
       unmarkImageDeleted(imageRecordId);
     },
@@ -119,7 +135,17 @@ export function useRoomPhotos(jobId: string, roomId: string) {
           const uploadAsset = await queueTranscode(pendingUpload.prepareUploadAsset);
           pendingUpload.attempt = { asset: uploadAsset };
         }
-        const imageRecord = await submitImageUpload(api, jobId, roomId, pendingUpload.attempt);
+        const imageRecord = await submitImageUpload(
+          api,
+          jobId,
+          roomId,
+          pendingUpload.attempt,
+          () => {
+            void queryClient.invalidateQueries({
+              queryKey: ['jobs', jobId, 'job-report-status'],
+            });
+          },
+        );
         dispatchSessionRoomPhoto({
           type: 'upload-succeeded',
           localPhotoId,
@@ -136,9 +162,21 @@ export function useRoomPhotos(jobId: string, roomId: string) {
           if (imageRecords.some((record) => record.id === imageRecord.id)) return imageRecords;
           return [...imageRecords, imageRecord];
         });
-        queryClient.invalidateQueries({ queryKey: ['jobs', jobId, 'export-status'] });
+        queryClient.invalidateQueries({ queryKey: ['jobs', jobId, 'job-report-status'] });
       } catch {
+        if (!isMounted.current) {
+          if (pendingUpload.attempt?.presignedImageId) {
+            try {
+              await discardPendingImage(apiRef.current, jobId, pendingUpload.attempt.presignedImageId);
+              pendingUploadsByLocalPhotoId.current.delete(localPhotoId);
+            } catch {
+              // The server reconciler remains the fallback for an offline cleanup.
+            }
+          }
+          return;
+        }
         dispatchSessionRoomPhoto({ type: 'upload-failed', localPhotoId });
+        queryClient.invalidateQueries({ queryKey: ['jobs', jobId, 'job-report-status'] });
       } finally {
         localPhotoIdsBeingUploaded.current.delete(localPhotoId);
       }
@@ -166,6 +204,29 @@ export function useRoomPhotos(jobId: string, roomId: string) {
     [submitPhoto],
   );
 
+  const discardUploadMutation = useMutation({
+    mutationFn: async (localPhotoId: string) => {
+      const pendingUpload = pendingUploadsByLocalPhotoId.current.get(localPhotoId);
+      const pendingImageId = pendingUpload?.attempt?.presignedImageId;
+      if (pendingImageId) {
+        try {
+          await discardPendingImage(api, jobId, pendingImageId);
+        } catch (error) {
+          if (!(error instanceof ApiError) || (error.status !== 404 && error.status !== 409)) {
+            throw error;
+          }
+        }
+      }
+      return localPhotoId;
+    },
+    onSuccess: (localPhotoId) => {
+      pendingUploadsByLocalPhotoId.current.delete(localPhotoId);
+      dispatchSessionRoomPhoto({ type: 'upload-discarded', localPhotoId });
+      queryClient.invalidateQueries({ queryKey: ['jobs', jobId, 'job-report-status'] });
+      queryClient.invalidateQueries({ queryKey: ['jobs', jobId, 'images'] });
+    },
+  });
+
   const roomImageRecords = (jobImageRecordsQuery.data ?? []).filter(
     (imageRecord) => imageRecord.roomId === roomId,
   );
@@ -180,6 +241,7 @@ export function useRoomPhotos(jobId: string, roomId: string) {
     photoCount: groupedRoomPhotos.length,
     addPhoto,
     retryPhotoUpload,
+    discardFailedUpload: discardUploadMutation.mutateAsync,
     deletePhoto: deleteMutation.mutateAsync,
   };
 }

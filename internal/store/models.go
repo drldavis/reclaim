@@ -52,8 +52,6 @@ type Job struct {
 	UpdatedAt        pgtype.Timestamptz `json:"updated_at"`
 	InsuredFirstName pgtype.Text        `json:"insured_first_name"`
 	InsuredLastName  pgtype.Text        `json:"insured_last_name"`
-	PdfObjectKey     pgtype.Text        `json:"pdf_object_key"`
-	PdfGeneratedAt   pgtype.Timestamptz `json:"pdf_generated_at"`
 	WaterCategory    pgtype.Text        `json:"water_category"`
 }
 
@@ -64,6 +62,7 @@ type JobReport struct {
 	GeneratedAt pgtype.Timestamptz `json:"generated_at"`
 	CreatedAt   pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt   pgtype.Timestamptz `json:"updated_at"`
+	Filename    string             `json:"filename"`
 }
 
 type LineItem struct {

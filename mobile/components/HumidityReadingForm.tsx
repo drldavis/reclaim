@@ -1,7 +1,7 @@
 import { useNavigation, usePreventRemove } from '@react-navigation/native';
 import { Stack } from 'expo-router';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react';
-import { Alert, Pressable, ScrollView, View } from 'react-native';
+import { Alert, ScrollView, View } from 'react-native';
 import { Controller, type FieldPath, useForm, useFormState, useWatch } from 'react-hook-form';
 import { ApiError } from '../lib/api';
 import { resolveCalendarDay, resolveDeviceTimeZone } from '../lib/dates';
@@ -17,7 +17,14 @@ import { useCreateHumidityReading } from '../lib/hooks/useCreateHumidityReading'
 import { useDeleteHumidityReading } from '../lib/hooks/useDeleteHumidityReading';
 import { useHumidityReadings } from '../lib/hooks/useHumidityReadings';
 import { useUpdateHumidityReading } from '../lib/hooks/useUpdateHumidityReading';
-import { BackButton, Button, DateInput, Text, formatDisplayDate } from './ui';
+import {
+  BackButton,
+  Button,
+  DateInput,
+  Text,
+  formatDisplayDate,
+  useHeaderTextActionOptions,
+} from './ui';
 import { HumidityReadingGroup } from './HumidityReadingGroup';
 
 type HumidityReadingFormProps = {
@@ -119,38 +126,26 @@ export function HumidityReadingForm({ jobId, reading, onSaved }: HumidityReading
     [clearErrors, createReading, isEdit, occupiedDates, onSaved, reading?.id, reset, setError, updateReading],
   );
 
+  const submitForm = useCallback(() => {
+    void handleSubmit(onSubmit)();
+  }, [handleSubmit, onSubmit]);
+
+  const saveActionOptions = useHeaderTextActionOptions({
+    label: isSubmitting ? 'Saving…' : 'Save',
+    accessibilityLabel: 'Save Reading',
+    onPress: submitForm,
+    disabled: isBusy,
+  });
+
   useLayoutEffect(() => {
     navigation.setOptions({
       title: isEdit ? 'Edit Reading' : 'New Reading',
       headerLeft: () => (
         <BackButton fallbackHref={`/jobs/${jobId}/humidity-readings`} label="Back" />
       ),
-      headerRight: () => (
-        <Pressable
-          accessible={false}
-          onPress={() => void handleSubmit(onSubmit)()}
-          disabled={isSubmitting || isDeleting}
-          style={{
-            alignItems: 'center',
-            justifyContent: 'center',
-            minWidth: 80,
-            minHeight: 44,
-            paddingHorizontal: 8,
-          }}
-        >
-          <Text
-            accessibilityRole="button"
-            accessibilityLabel="Save Reading"
-            className={`text-body font-semibold text-center ${
-              isSubmitting || isDeleting ? 'text-hint' : 'text-primary'
-            }`}
-          >
-            {isSubmitting ? 'Saving…' : 'Save'}
-          </Text>
-        </Pressable>
-      ),
+      ...saveActionOptions,
     });
-  }, [handleSubmit, isDeleting, isEdit, isSubmitting, jobId, navigation, onSubmit, reading?.logged_date]);
+  }, [isEdit, jobId, navigation, saveActionOptions]);
 
   usePreventRemove(isDirty, ({ data }) => {
     Alert.alert('Discard changes?', undefined, [

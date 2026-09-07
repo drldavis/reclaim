@@ -61,7 +61,7 @@ func (f *removeRoomFakeStore) RemoveRoom(context.Context, *store.RemoveRoomParam
 	return f.job, nil
 }
 
-func (*removeRoomFakeStore) DeleteJob(context.Context, *store.DeleteJobParams) (int64, error) {
+func (*removeRoomFakeStore) DeleteJob(context.Context, *store.DeleteJobParams) (pgtype.Text, error) {
 	panic("unexpected DeleteJob")
 }
 

@@ -68,11 +68,20 @@ export async function deleteStoredImage(api: ApiClient, imageId: string): Promis
   await api.del(`/images/${imageId}`);
 }
 
+export async function discardPendingImage(
+  api: ApiClient,
+  jobId: string,
+  imageId: string,
+): Promise<void> {
+  await api.del(`/jobs/${jobId}/images/${imageId}/pending`);
+}
+
 export async function submitImageUpload(
   api: ApiClient,
   jobId: string,
   roomId: string,
   attempt: ImageUploadAttempt,
+  onPendingCreated?: () => void,
 ): Promise<ImageRecord> {
   const confirmImage = async (imageId: string) => {
     const image = await api.post<ApiImage>(`/jobs/${jobId}/images/${imageId}/confirm`, {});
@@ -82,10 +91,23 @@ export async function submitImageUpload(
   // A retry first checks whether an earlier PUT reached storage. Only a
   // definitive 404/409 allows this attempt to create a replacement row.
   if (attempt.presignedImageId) {
+    const previousImageId = attempt.presignedImageId;
     try {
-      return await confirmImage(attempt.presignedImageId);
+      return await confirmImage(previousImageId);
     } catch (error) {
       if (!isReplaceableUploadError(error)) throw error;
+      if (error.status === 409) {
+        try {
+          await discardPendingImage(api, jobId, previousImageId);
+        } catch (deleteError) {
+          if (deleteError instanceof ApiError && deleteError.status === 409) {
+            return await confirmImage(previousImageId);
+          }
+          if (!(deleteError instanceof ApiError) || deleteError.status !== 404) {
+            throw deleteError;
+          }
+        }
+      }
       attempt.presignedImageId = undefined;
     }
   }
@@ -101,11 +123,13 @@ export async function submitImageUpload(
   // Keep the ID before the unauthenticated PUT so a retry can resolve an
   // uncertain network outcome through the idempotent confirm endpoint.
   attempt.presignedImageId = presigned.image_id;
+  onPendingCreated?.();
 
+  let uploadResponse: Response | undefined;
   try {
     // Expo fetch streams expo-file-system File bodies. Do not use the
     // authenticated API client: R2 must receive only the signed headers.
-    await expoFetch(presigned.upload_url, {
+    uploadResponse = await expoFetch(presigned.upload_url, {
       method: 'PUT',
       headers: presigned.upload_headers,
       body: file,
@@ -113,11 +137,9 @@ export async function submitImageUpload(
   } catch {
     // A network exception does not prove whether R2 committed the body.
   }
-
-  try {
-    return await confirmImage(presigned.image_id);
-  } catch (error) {
-    if (isReplaceableUploadError(error)) attempt.presignedImageId = undefined;
-    throw error;
+  if (uploadResponse && !uploadResponse.ok) {
+    throw new Error(`Image upload failed with status ${uploadResponse.status}`);
   }
+
+  return confirmImage(presigned.image_id);
 }

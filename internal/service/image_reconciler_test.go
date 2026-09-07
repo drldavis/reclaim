@@ -58,6 +58,13 @@ type fakeImageReconcilerObjects struct {
 	headCalls   int
 	deleteErr   error
 	deleteCalls int
+	copyErr     error
+	copyCalls   int
+}
+
+func (f *fakeImageReconcilerObjects) Copy(context.Context, string, string) error {
+	f.copyCalls++
+	return f.copyErr
 }
 
 func (f *fakeImageReconcilerObjects) Head(context.Context, string) (*objectstore.ObjectMetadata, error) {
@@ -95,6 +102,7 @@ func TestImageReconcilerRun(t *testing.T) {
 			heads:             []fakeHeadResult{{metadata: matching}},
 			want:              ImageReconcileStats{Examined: 1, Recovered: 1},
 			wantCompleteCalls: 1,
+			wantDeleteObjects: 1,
 		},
 		{
 			name:           "removes row when object is missing",

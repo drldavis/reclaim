@@ -20,7 +20,6 @@ export type Job = {
   adjuster_phone: string | null;
   status: 'active' | 'completed' | 'archived';
   rooms: Room[];
-  pdf_generated_at: string | null;
   water_category: WaterCategory | null;
 };
 

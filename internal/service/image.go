@@ -31,12 +31,14 @@ var allowedImageContentTypes = map[string]string{
 }
 
 // ImageObjectStore mints direct-upload and download URLs, verifies uploaded
-// objects, and deletes objects (implemented by objectstore.Client).
+// objects, copies staged uploads, and deletes objects (implemented by
+// objectstore.Client).
 type ImageObjectStore interface {
 	PresignPut(ctx context.Context, key, contentType string, contentLength int64, ttl time.Duration) (string, map[string]string, error)
 	PresignGet(ctx context.Context, key string, ttl time.Duration) (string, error)
 	Head(ctx context.Context, key string) (*objectstore.ObjectMetadata, error)
 	Get(ctx context.Context, key string) (io.ReadCloser, error)
+	Copy(ctx context.Context, sourceKey, destinationKey string) error
 	Delete(ctx context.Context, key string) error
 }
 
@@ -58,6 +60,29 @@ type ImageService struct {
 	objects ImageObjectStore
 }
 
+type imageJobScope struct {
+	tenantID pgtype.UUID
+	jobID    pgtype.UUID
+}
+
+func (s *ImageService) loadImageJob(ctx context.Context, tenantID, jobID string) (*imageJobScope, error) {
+	tid, err := parseUUID(tenantID)
+	if err != nil {
+		return nil, fmt.Errorf("%w: invalid tenantID", ErrNotFound)
+	}
+	jid, err := parseUUID(jobID)
+	if err != nil {
+		return nil, fmt.Errorf("%w: invalid jobID", ErrNotFound)
+	}
+	if _, err := s.store.GetJob(ctx, &store.GetJobParams{ID: jid, TenantID: tid}); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, fmt.Errorf("job %s: %w", jobID, ErrNotFound)
+		}
+		return nil, fmt.Errorf("verify job %s: %w", jobID, err)
+	}
+	return &imageJobScope{tenantID: tid, jobID: jid}, nil
+}
+
 func NewImageService(store imageStore, objects ImageObjectStore) *ImageService {
 	return &ImageService{store: store, objects: objects}
 }
@@ -77,7 +102,7 @@ type ImagePresignResult struct {
 }
 
 // Presign creates the tenant-, job-, and user-bound pending row before minting
-// a direct PUT URL for its permanent object key.
+// a direct PUT URL for its staging object key.
 // roomID is the client-generated room id from the job's rooms JSONB, or the
 // sentinel "job" for job-level images — it is intentionally not validated
 // against the job's rooms.
@@ -115,7 +140,7 @@ func (s *ImageService) Presign(ctx context.Context, tenantID, userID, jobID, roo
 	}
 
 	imageID := uuid.New()
-	key := imageObjectKey(
+	key := pendingImageObjectKey(
 		uuid.UUID(tid.Bytes).String(),
 		uuid.UUID(jid.Bytes).String(),
 		imageID.String(),
@@ -198,14 +223,24 @@ func (s *ImageService) Confirm(ctx context.Context, tenantID, jobID, imageID str
 		return nil, fmt.Errorf("image upload metadata does not match: %w", ErrConflict)
 	}
 
+	stagingObjectKey := img.ObjectKey
+	completedObjectKey, err := finalizePendingImage(ctx, s.objects, img)
+	if err != nil {
+		return nil, fmt.Errorf("finalize image upload %s: %w", imageID, err)
+	}
+
 	img, err = s.store.CompleteImage(ctx, &store.CompleteImageParams{
-		ID: iid, TenantID: tid,
+		ID: iid, TenantID: tid, ObjectKey: completedObjectKey,
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, fmt.Errorf("image %s for job %s: %w", imageID, jobID, ErrNotFound)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("complete image %s: %w", imageID, err)
+	}
+	if err := s.objects.Delete(ctx, stagingObjectKey); err != nil {
+		slog.ErrorContext(ctx, "failed to delete finalized image staging object",
+			"image_id", imageID, "key", stagingObjectKey, "error", err)
 	}
 	return s.toResult(ctx, img)
 }
@@ -276,6 +311,47 @@ func (s *ImageService) Delete(ctx context.Context, tenantID, imageID string) err
 	return nil
 }
 
+// DiscardPending removes an abandoned upload attempt without risking deletion
+// of an image that completed while the client was losing connectivity.
+func (s *ImageService) DiscardPending(ctx context.Context, tenantID, jobID, imageID string) error {
+	tid, err := parseUUID(tenantID)
+	if err != nil {
+		return fmt.Errorf("%w: invalid tenantID", ErrNotFound)
+	}
+	jid, err := parseUUID(jobID)
+	if err != nil {
+		return fmt.Errorf("%w: invalid jobID", ErrNotFound)
+	}
+	iid, err := parseUUID(imageID)
+	if err != nil {
+		return fmt.Errorf("%w: invalid imageID", ErrNotFound)
+	}
+
+	img, err := s.store.GetImageForJob(ctx, &store.GetImageForJobParams{ID: iid, JobID: jid, TenantID: tid})
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return fmt.Errorf("image %s for job %s: %w", imageID, jobID, ErrNotFound)
+		}
+		return fmt.Errorf("get pending image %s for job %s: %w", imageID, jobID, err)
+	}
+	if img.UploadStatus != "PENDING" {
+		return fmt.Errorf("image %s is already complete: %w", imageID, ErrConflict)
+	}
+
+	deleted, err := s.store.DeletePendingImage(ctx, &store.DeletePendingImageParams{ID: iid, TenantID: tid})
+	if err != nil {
+		return fmt.Errorf("discard pending image %s: %w", imageID, err)
+	}
+	if deleted == 0 {
+		return fmt.Errorf("image %s is no longer pending: %w", imageID, ErrConflict)
+	}
+	if err := s.objects.Delete(ctx, img.ObjectKey); err != nil {
+		slog.ErrorContext(ctx, "failed to delete discarded image staging object",
+			"image_id", imageID, "key", img.ObjectKey, "error", err)
+	}
+	return nil
+}
+
 func (s *ImageService) toResult(ctx context.Context, img *store.Image) (*ImageResult, error) {
 	url, err := s.objects.PresignGet(ctx, img.ObjectKey, imageDownloadPresignTTL)
 	if err != nil {
@@ -292,4 +368,29 @@ func (s *ImageService) toResult(ctx context.Context, img *store.Image) (*ImageRe
 
 func imageObjectKey(tenantID, jobID, imageID, ext string) string {
 	return fmt.Sprintf("images/%s/%s/%s%s", tenantID, jobID, imageID, ext)
+}
+
+func pendingImageObjectKey(tenantID, jobID, imageID, ext string) string {
+	return fmt.Sprintf("image-uploads/%s/%s/%s%s", tenantID, jobID, imageID, ext)
+}
+
+type pendingImageFinalizer interface {
+	Copy(ctx context.Context, sourceKey, destinationKey string) error
+}
+
+func finalizePendingImage(ctx context.Context, objects pendingImageFinalizer, img *store.Image) (string, error) {
+	ext, ok := allowedImageContentTypes[img.ContentType]
+	if !ok {
+		return "", fmt.Errorf("unsupported content type %q", img.ContentType)
+	}
+	destinationKey := imageObjectKey(
+		uuid.UUID(img.TenantID.Bytes).String(),
+		uuid.UUID(img.JobID.Bytes).String(),
+		uuid.UUID(img.ID.Bytes).String(),
+		ext,
+	)
+	if err := objects.Copy(ctx, img.ObjectKey, destinationKey); err != nil {
+		return "", err
+	}
+	return destinationKey, nil
 }

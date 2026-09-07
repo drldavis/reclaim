@@ -16,6 +16,12 @@ SELECT * FROM jobs
 WHERE id = $1
   AND tenant_id = $2;
 
+-- name: LockJobForReportPublication :one
+SELECT id FROM jobs
+WHERE id = $1
+  AND tenant_id = $2
+FOR UPDATE;
+
 -- name: ListJobsByTenant :many
 SELECT * FROM jobs
 WHERE tenant_id = $1
@@ -77,17 +83,17 @@ WHERE id = $1
   AND tenant_id = $2
 RETURNING *;
 
--- name: UpdateJobPDF :one
-UPDATE jobs
-SET
-  pdf_object_key   = $3,
-  pdf_generated_at = $4,
-  updated_at       = NOW()
-WHERE id = $1
-  AND tenant_id = $2
-RETURNING *;
-
--- name: DeleteJob :execrows
-DELETE FROM jobs
-WHERE id = $1
-  AND tenant_id = $2;
+-- name: DeleteJob :one
+WITH current_report AS (
+  SELECT object_key FROM job_reports
+	WHERE job_reports.job_id = sqlc.arg('id')
+	  AND job_reports.tenant_id = sqlc.arg('tenant_id')
+), deleted_job AS (
+  DELETE FROM jobs
+	WHERE jobs.id = sqlc.arg('id')
+	  AND jobs.tenant_id = sqlc.arg('tenant_id')
+  RETURNING id
+)
+SELECT current_report.object_key
+FROM deleted_job
+LEFT JOIN current_report ON TRUE;

@@ -13,6 +13,14 @@ WHERE job_id = $1
   AND upload_status = 'COMPLETE'
 ORDER BY created_at ASC;
 
+-- name: ListImagesForJobReport :many
+SELECT * FROM images
+WHERE job_id = $1
+  AND tenant_id = $2
+  AND upload_status = 'COMPLETE'
+ORDER BY created_at ASC
+FOR SHARE;
+
 -- name: CountCompleteImagesByJob :one
 SELECT COUNT(*) FROM images
 WHERE job_id = $1 AND tenant_id = $2 AND upload_status = 'COMPLETE';
@@ -36,7 +44,8 @@ WHERE id = $1
 
 -- name: CompleteImage :one
 UPDATE images
-SET upload_status = 'COMPLETE'
+SET upload_status = 'COMPLETE',
+    object_key = $3
 WHERE id = $1
   AND tenant_id = $2
 RETURNING *;

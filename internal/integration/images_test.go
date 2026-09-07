@@ -3,7 +3,6 @@
 package integration
 
 import (
-	"archive/zip"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -351,6 +350,16 @@ func TestImages(t *testing.T) {
 		readJSON(t, confirmAgain, &confirmedAgain)
 		assert.Equal(t, presign.ImageID, confirmedAgain["id"])
 
+		// A still-valid direct-upload URL can only rewrite its staging key.
+		// The confirmed image points at a server-copied immutable key.
+		replayedBytes := []byte("XXXXXXXXXX")
+		require.Len(t, replayedBytes, len(jpegBytes))
+		replayedPut := putPresigned(t, presign, replayedBytes, nil)
+		defer replayedPut.Body.Close()
+		require.Equal(t, http.StatusOK, replayedPut.StatusCode)
+		storedAfterReplay := getImageRow(t, tenantID, presign.ImageID)
+		assert.NotEqual(t, img.ObjectKey, storedAfterReplay.ObjectKey)
+
 		listed := doRequest(t, http.MethodGet, "/api/v1/jobs/"+jobID+"/images", nil)
 		defer listed.Body.Close()
 		require.Equal(t, http.StatusOK, listed.StatusCode)
@@ -379,7 +388,7 @@ func TestImages(t *testing.T) {
 		require.Equal(t, http.StatusNoContent, deleted.StatusCode)
 
 		_, err = testS3.HeadObject(context.Background(), &s3.HeadObjectInput{
-			Bucket: aws.String(testObjectBucket), Key: aws.String(img.ObjectKey),
+			Bucket: aws.String(testObjectBucket), Key: aws.String(storedAfterReplay.ObjectKey),
 		})
 		assert.Error(t, err, "deleting a COMPLETE image must delete its object")
 
@@ -395,7 +404,7 @@ func TestImages(t *testing.T) {
 		assert.Equal(t, http.StatusNotFound, deletedAgain.StatusCode)
 	})
 
-	t.Run("exports complete photos, reports pending uploads, and deletes room photos", func(t *testing.T) {
+	t.Run("reports photo counts and deletes room photos", func(t *testing.T) {
 		exportJobID := mustCreate(t, http.MethodPost, "/api/v1/jobs", map[string]interface{}{
 			"insured_first_name": "Export",
 			"insured_last_name":  "Owner",
@@ -404,65 +413,19 @@ func TestImages(t *testing.T) {
 		bathID := appendImageTestRoom(t, exportJobID, "Bath")
 
 		kitchenBytes := []byte("kitchen jpeg bytes")
-		bathBytes := []byte("bath png bytes")
 		kitchenImage := uploadAndConfirmImage(
 			t, exportJobID, kitchenID, "image/jpeg", kitchenBytes,
 		)
-		bathImage := uploadAndConfirmImage(
-			t, exportJobID, bathID, "image/png", bathBytes,
-		)
-		kitchenDate := kitchenImage.createdAt.UTC().Format("2006-01-02")
-		bathDate := bathImage.createdAt.UTC().Format("2006-01-02")
-
-		export := doRequest(t, http.MethodGet, "/api/v1/jobs/"+exportJobID+"/images.zip", nil)
-		defer export.Body.Close()
-		require.Equal(t, http.StatusOK, export.StatusCode)
-		assert.Equal(t, "application/zip", export.Header.Get("Content-Type"))
-		disposition := export.Header.Get("Content-Disposition")
-		assert.Contains(t, disposition, `filename="Export Owner-images.zip"`)
-		assert.Contains(t, disposition, `filename*=UTF-8''Export%20Owner-images.zip`)
-
-		archiveBytes, err := io.ReadAll(export.Body)
-		require.NoError(t, err)
-		archive, err := zip.NewReader(bytes.NewReader(archiveBytes), int64(len(archiveBytes)))
-		require.NoError(t, err)
-		require.Len(t, archive.File, 2)
-		for i, want := range []struct {
-			path string
-			data []byte
-		}{
-			{path: "Kitchen/" + kitchenDate + "/Kitchen-01.jpg", data: kitchenBytes},
-			{path: "Bath/" + bathDate + "/Bath-01.png", data: bathBytes},
-		} {
-			assert.Equal(t, want.path, archive.File[i].Name)
-			body, err := archive.File[i].Open()
-			require.NoError(t, err)
-			got, err := io.ReadAll(body)
-			require.NoError(t, err)
-			require.NoError(t, body.Close())
-			assert.Equal(t, want.data, got)
-		}
+		uploadAndConfirmImage(t, exportJobID, bathID, "image/png", []byte("bath png bytes"))
 
 		pending := mustPresign(
 			t, exportJobID, bathID, "image/jpeg", int64(len(jpegBytes)),
 		)
-		t.Cleanup(func() {
-			cleanupPendingImage(t, pending.ImageID)
-		})
-
-		blockedExport := doRequest(
-			t,
-			http.MethodGet,
-			"/api/v1/jobs/"+exportJobID+"/images.zip",
-			nil,
-		)
-		defer blockedExport.Body.Close()
-		require.Equal(t, http.StatusConflict, blockedExport.StatusCode)
 
 		status := doRequest(
 			t,
 			http.MethodGet,
-			"/api/v1/jobs/"+exportJobID+"/images/export-status",
+			"/api/v1/jobs/"+exportJobID+"/job-report/status",
 			nil,
 		)
 		defer status.Body.Close()
@@ -475,12 +438,48 @@ func TestImages(t *testing.T) {
 		assert.Equal(t, int64(2), counts.PhotoCount)
 		assert.Equal(t, int64(1), counts.PendingCount)
 
+		blockedGeneration := doRequest(
+			t,
+			http.MethodPost,
+			"/api/v1/jobs/"+exportJobID+"/job-report",
+			map[string]interface{}{"time_zone": "UTC"},
+		)
+		defer blockedGeneration.Body.Close()
+		assert.Equal(t, http.StatusConflict, blockedGeneration.StatusCode)
+
+		discardPending := doRequest(
+			t, http.MethodDelete,
+			"/api/v1/jobs/"+exportJobID+"/images/"+pending.ImageID+"/pending", nil,
+		)
+		defer discardPending.Body.Close()
+		require.Equal(t, http.StatusNoContent, discardPending.StatusCode)
+
+		unblockedStatus := doRequest(
+			t,
+			http.MethodGet,
+			"/api/v1/jobs/"+exportJobID+"/job-report/status",
+			nil,
+		)
+		defer unblockedStatus.Body.Close()
+		require.Equal(t, http.StatusOK, unblockedStatus.StatusCode)
+		readJSON(t, unblockedStatus, &counts)
+		assert.Zero(t, counts.PendingCount)
+
+		unblockedGeneration := doRequest(
+			t,
+			http.MethodPost,
+			"/api/v1/jobs/"+exportJobID+"/job-report",
+			map[string]interface{}{"time_zone": "UTC"},
+		)
+		defer unblockedGeneration.Body.Close()
+		assert.Equal(t, http.StatusOK, unblockedGeneration.StatusCode)
+
 		crossTenantStatus := doRequestAs(
 			t,
 			otherTenantID,
 			otherUserID,
 			http.MethodGet,
-			"/api/v1/jobs/"+exportJobID+"/images/export-status",
+			"/api/v1/jobs/"+exportJobID+"/job-report/status",
 			nil,
 		)
 		defer crossTenantStatus.Body.Close()
@@ -492,7 +491,7 @@ func TestImages(t *testing.T) {
 		defer deleteRoom.Body.Close()
 		require.Equal(t, http.StatusOK, deleteRoom.StatusCode)
 
-		_, err = testS3.HeadObject(context.Background(), &s3.HeadObjectInput{
+		_, err := testS3.HeadObject(context.Background(), &s3.HeadObjectInput{
 			Bucket: aws.String(testObjectBucket),
 			Key:    aws.String(kitchenImage.storedImage.ObjectKey),
 		})
@@ -501,18 +500,12 @@ func TestImages(t *testing.T) {
 		afterDelete := doRequest(
 			t,
 			http.MethodGet,
-			"/api/v1/jobs/"+exportJobID+"/images.zip?acknowledge_pending=true",
+			"/api/v1/jobs/"+exportJobID+"/job-report/status",
 			nil,
 		)
 		defer afterDelete.Body.Close()
 		require.Equal(t, http.StatusOK, afterDelete.StatusCode)
-		afterDeleteBytes, err := io.ReadAll(afterDelete.Body)
-		require.NoError(t, err)
-		afterDeleteArchive, err := zip.NewReader(
-			bytes.NewReader(afterDeleteBytes), int64(len(afterDeleteBytes)),
-		)
-		require.NoError(t, err)
-		require.Len(t, afterDeleteArchive.File, 1)
-		assert.Equal(t, "Bath/"+bathDate+"/Bath-01.png", afterDeleteArchive.File[0].Name)
+		readJSON(t, afterDelete, &counts)
+		assert.Equal(t, int64(1), counts.PhotoCount)
 	})
 }

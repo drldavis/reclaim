@@ -60,6 +60,8 @@ func TestJobReportPDFRenderPopulatedSections(t *testing.T) {
 	html := renderer.html
 	assert.Contains(t, html, "Acme Restoration")
 	assert.Contains(t, html, "First Last")
+	assert.Contains(t, html, "555-0100")
+	assert.Contains(t, html, "first@example.com")
 	assert.Contains(t, html, "123 Main St")
 	assert.Contains(t, html, "InsureCo")
 	assert.Contains(t, html, "POL-123")
@@ -81,7 +83,7 @@ func TestJobReportPDFRenderPopulatedSections(t *testing.T) {
 	assert.NotContains(t, html, "No scope items recorded.")
 	assert.NotContains(t, html, "No items recorded.")
 
-	assert.Contains(t, html, "Photos (2)</h2>")
+	assert.Contains(t, html, `<h2 class="photo-heading">Photos (2)</h2>`)
 	assert.Contains(t, html, "data:image/jpeg;base64,")
 	assert.Contains(t, html, "Photo 1")
 	assert.Contains(t, html, "Photo 2")
@@ -137,10 +139,10 @@ func TestJobReportPDFRenderPhotosLabelOnlySequence(t *testing.T) {
 	assert.Contains(t, photosSection, `<div class="photo-caption">Photo 1</div>`)
 	assert.Contains(t, photosSection, `<div class="photo-caption">Photo 2</div>`)
 
-	// Room and date grouping orders the photos but must not leak into labels.
-	assert.NotContains(t, photosSection, "Kitchen")
-	assert.NotContains(t, photosSection, "Bath")
-	assert.NotContains(t, photosSection, "August 4, 2026")
+	// Room/date context is separate from the sequence-only image labels.
+	assert.Contains(t, photosSection, `<div class="photo-group">Kitchen · August 4, 2026</div>`)
+	assert.Contains(t, photosSection, `<div class="photo-group">Bath · August 4, 2026</div>`)
+	assert.NotContains(t, photosSection, "Photo 1 — Kitchen")
 }
 
 func TestJobReportPDFRenderHumidityHeadingIncludesRenderedCount(t *testing.T) {
@@ -221,6 +223,9 @@ func TestJobReportPDFRenderLayoutInputs(t *testing.T) {
 	assert.Contains(t, html, "grid-template-columns: repeat(2, 1fr)")
 	assert.Contains(t, html, "grid-template-rows: repeat(2, 1fr)")
 	assert.Contains(t, html, "object-fit: contain")
+	assert.Contains(t, html, "<div class=\"section\">\n    <h2>Demo Sheet</h2>",
+		"the compact report header and Demo Sheet must share the first page")
+	assert.NotContains(t, html, "<div class=\"section page-break\">\n    <h2>Demo Sheet</h2>")
 }
 
 func TestJobReportPDFRenderBranding(t *testing.T) {
@@ -272,7 +277,7 @@ func TestJobReportPDFRenderOmitsOptionalSections(t *testing.T) {
 	_, err := svc.Render(context.Background(), composition)
 	require.NoError(t, err)
 
-	assert.NotContains(t, renderer.html, "<h2>Photos")
+	assert.NotContains(t, renderer.html, `class="photo-heading">Photos`)
 	assert.NotContains(t, renderer.html, "<h2>Daily Humidity Readings")
 }
 
@@ -395,6 +400,8 @@ func baseJobReportComposition() *JobReportComposition {
 		GeneratedAtLocal: "Sep 1, 2026 6:30 PM UTC",
 		JobDetails: JobReportJobDetails{
 			InsuredName:      "First Last",
+			InsuredPhone:     "555-0100",
+			InsuredEmail:     "first@example.com",
 			PropertyAddress:  "123 Main St",
 			InsuranceCompany: "InsureCo",
 			PolicyNumber:     "POL-123",
