@@ -78,7 +78,7 @@ func decodeDailyHumidityReadingParams(c echo.Context) (service.DailyHumidityRead
 		TimeZone   string          `json:"time_zone"`
 		Readings   json.RawMessage `json:"readings"`
 	}
-	if err := c.Bind(&body); err != nil {
+	if err := decodeStrictJSON(c.Request().Body, &body); err != nil {
 		return service.DailyHumidityReadingParams{}, echo.NewHTTPError(
 			http.StatusBadRequest, "invalid humidity reading",
 		)

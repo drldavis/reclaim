@@ -103,7 +103,7 @@ func (s *JobReportPDFService) buildJobReportPDFPhotos(ctx context.Context, photo
 	embedded := make([]jobReportPDFPhoto, 0, photos.Count)
 	for _, group := range photos.Groups {
 		for _, photo := range group.Photos {
-			src, err := s.embedPhoto(ctx, photo.ObjectKey, photo.ContentType)
+			src, err := s.embedPhoto(ctx, photo)
 			if err != nil {
 				return nil, fmt.Errorf("embed photo %s: %w", photo.ObjectKey, err)
 			}
@@ -111,6 +111,8 @@ func (s *JobReportPDFService) buildJobReportPDFPhotos(ctx context.Context, photo
 				Src:      template.URL(src),
 				Sequence: photo.Sequence,
 				Caption:  fmt.Sprintf("Photo %d", photo.Sequence),
+				RoomName: group.RoomName,
+				Date:     group.Date,
 			})
 		}
 	}
@@ -121,23 +123,32 @@ func (s *JobReportPDFService) buildJobReportPDFPhotos(ctx context.Context, photo
 	}, nil
 }
 
-func (s *JobReportPDFService) embedPhoto(ctx context.Context, objectKey, contentType string) (string, error) {
-	body, err := s.imageSource.Get(ctx, objectKey)
+func (s *JobReportPDFService) embedPhoto(ctx context.Context, photo JobReportPhoto) (string, error) {
+	// Production compositions carry bytes captured while their image rows were
+	// locked. The object lookup keeps the renderer usable with direct, already-
+	// consistent compositions in focused tests and other callers.
+	photoBytes := photo.SnapshotBytes
+	if photoBytes != nil {
+		encoded := base64.StdEncoding.EncodeToString(photoBytes)
+		return fmt.Sprintf("data:%s;base64,%s", photo.ContentType, encoded), nil
+	}
+
+	body, err := s.imageSource.Get(ctx, photo.ObjectKey)
 	if err != nil {
 		if errors.Is(err, objectstore.ErrObjectNotFound) {
-			return "", fmt.Errorf("photo %s not found: %w", objectKey, ErrNotFound)
+			return "", fmt.Errorf("photo %s not found: %w", photo.ObjectKey, ErrNotFound)
 		}
-		return "", fmt.Errorf("get photo %s: %w", objectKey, err)
+		return "", fmt.Errorf("get photo %s: %w", photo.ObjectKey, err)
 	}
-	defer body.Close()
+	defer func() { _ = body.Close() }()
 
-	photoBytes, err := io.ReadAll(body)
+	photoBytes, err = io.ReadAll(body)
 	if err != nil {
-		return "", fmt.Errorf("read photo %s: %w", objectKey, err)
+		return "", fmt.Errorf("read photo %s: %w", photo.ObjectKey, err)
 	}
 
 	encoded := base64.StdEncoding.EncodeToString(photoBytes)
-	return fmt.Sprintf("data:%s;base64,%s", contentType, encoded), nil
+	return fmt.Sprintf("data:%s;base64,%s", photo.ContentType, encoded), nil
 }
 
 func chunkJobReportPhotos(photos []jobReportPDFPhoto, size int) []jobReportPDFPhotoPage {

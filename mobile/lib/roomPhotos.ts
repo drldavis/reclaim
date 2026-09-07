@@ -85,6 +85,7 @@ type SessionRoomPhotoAction =
       imageRecord: ImageRecord;
     }
   | { type: 'upload-failed'; localPhotoId: string }
+  | { type: 'upload-discarded'; localPhotoId: string }
   | { type: 'photo-deleted'; imageRecordId: string };
 
 export function sessionRoomPhotosReducer(
@@ -120,6 +121,8 @@ export function sessionRoomPhotosReducer(
           ? { ...roomPhoto, status: 'failed' }
           : roomPhoto,
       );
+    case 'upload-discarded':
+      return sessionRoomPhotos.filter((roomPhoto) => roomPhoto.key !== action.localPhotoId);
     case 'photo-deleted':
       return sessionRoomPhotos.filter(
         (roomPhoto) =>

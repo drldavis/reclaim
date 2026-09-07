@@ -26,6 +26,7 @@ type imageReconcilerStore interface {
 
 type imageReconcilerObjectStore interface {
 	Head(context.Context, string) (*objectstore.ObjectMetadata, error)
+	Copy(context.Context, string, string) error
 	Delete(context.Context, string) error
 }
 
@@ -107,11 +108,23 @@ func (r *ImageReconciler) Run(ctx context.Context) ImageReconcileStats {
 		}
 
 		if imageMetadataMatches(img, metadata) {
+			stagingObjectKey := img.ObjectKey
+			completedObjectKey, finalizeErr := finalizePendingImage(ctx, r.objects, img)
+			if finalizeErr != nil {
+				stats.Failed++
+				slog.ErrorContext(ctx, "failed to finalize pending image upload",
+					append(attrs, "error", finalizeErr)...)
+				continue
+			}
 			_, completeErr := r.store.CompleteImage(ctx, &store.CompleteImageParams{
-				ID: img.ID, TenantID: img.TenantID,
+				ID: img.ID, TenantID: img.TenantID, ObjectKey: completedObjectKey,
 			})
 			if completeErr == nil {
 				stats.Recovered++
+				if deleteErr := r.objects.Delete(ctx, stagingObjectKey); deleteErr != nil {
+					slog.ErrorContext(ctx, "failed to delete recovered image staging object",
+						append(attrs, "error", deleteErr)...)
+				}
 			} else if errors.Is(completeErr, pgx.ErrNoRows) {
 				stats.Deferred++
 			} else {

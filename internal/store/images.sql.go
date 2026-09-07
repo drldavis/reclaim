@@ -13,19 +13,21 @@ import (
 
 const completeImage = `-- name: CompleteImage :one
 UPDATE images
-SET upload_status = 'COMPLETE'
+SET upload_status = 'COMPLETE',
+    object_key = $3
 WHERE id = $1
   AND tenant_id = $2
 RETURNING id, tenant_id, job_id, room_id, object_key, content_type, created_by, created_at, upload_status, expected_size
 `
 
 type CompleteImageParams struct {
-	ID       pgtype.UUID `json:"id"`
-	TenantID pgtype.UUID `json:"tenant_id"`
+	ID        pgtype.UUID `json:"id"`
+	TenantID  pgtype.UUID `json:"tenant_id"`
+	ObjectKey string      `json:"object_key"`
 }
 
 func (q *Queries) CompleteImage(ctx context.Context, arg *CompleteImageParams) (*Image, error) {
-	row := q.db.QueryRow(ctx, completeImage, arg.ID, arg.TenantID)
+	row := q.db.QueryRow(ctx, completeImage, arg.ID, arg.TenantID, arg.ObjectKey)
 	var i Image
 	err := row.Scan(
 		&i.ID,
@@ -269,6 +271,51 @@ type ListImagesByJobParams struct {
 
 func (q *Queries) ListImagesByJob(ctx context.Context, arg *ListImagesByJobParams) ([]*Image, error) {
 	rows, err := q.db.Query(ctx, listImagesByJob, arg.JobID, arg.TenantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []*Image
+	for rows.Next() {
+		var i Image
+		if err := rows.Scan(
+			&i.ID,
+			&i.TenantID,
+			&i.JobID,
+			&i.RoomID,
+			&i.ObjectKey,
+			&i.ContentType,
+			&i.CreatedBy,
+			&i.CreatedAt,
+			&i.UploadStatus,
+			&i.ExpectedSize,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, &i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listImagesForJobReport = `-- name: ListImagesForJobReport :many
+SELECT id, tenant_id, job_id, room_id, object_key, content_type, created_by, created_at, upload_status, expected_size FROM images
+WHERE job_id = $1
+  AND tenant_id = $2
+  AND upload_status = 'COMPLETE'
+ORDER BY created_at ASC
+FOR SHARE
+`
+
+type ListImagesForJobReportParams struct {
+	JobID    pgtype.UUID `json:"job_id"`
+	TenantID pgtype.UUID `json:"tenant_id"`
+}
+
+func (q *Queries) ListImagesForJobReport(ctx context.Context, arg *ListImagesForJobReportParams) ([]*Image, error) {
+	rows, err := q.db.Query(ctx, listImagesForJobReport, arg.JobID, arg.TenantID)
 	if err != nil {
 		return nil, err
 	}

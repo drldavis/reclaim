@@ -16,6 +16,7 @@ import {
   StatusPill,
   Text,
   formatDisplayDate,
+  useHeaderTextActionOptions,
 } from "../../../../components/ui";
 import {
   STATUS_CONFIG,
@@ -23,16 +24,15 @@ import {
 } from "../../../../components/ui/status-pill";
 import { SelectItemSheet } from "../../../../components/SelectItemSheet";
 import { LineItemSheet } from "../../../../components/LineItemSheet";
-import { ExportActionCard } from "../../../../components/ExportActionCard";
+import { JobReportCard } from "../../../../components/JobReportCard";
 import { WaterCategorySelector } from "../../../../components/WaterCategorySelector";
 import {
   JOB_ITEMS,
   findCatalogItem,
   unitForValue,
 } from "../../../../lib/catalogItems";
-import { useDemoSheetExport } from "../../../../lib/hooks/useDemoSheetExport";
 import { useJobDetail } from "../../../../lib/hooks/useJobDetail";
-import { usePhotoExport } from "../../../../lib/hooks/usePhotoExport";
+import { useJobReport } from "../../../../lib/hooks/useJobReport";
 import { useJobLineItemSummary } from "../../../../lib/hooks/useJobLineItemSummary";
 import { useHumidityReadings } from "../../../../lib/hooks/useHumidityReadings";
 import { formatShortDate } from "../../../../lib/dates";
@@ -42,14 +42,6 @@ import {
 } from "../../../../lib/hooks/useRoomView";
 import { useUpdateJob } from "../../../../lib/hooks/useUpdateJob";
 import { useUpdateJobWaterCategory } from "../../../../lib/hooks/useUpdateJobWaterCategory";
-
-const headerActionStyle = {
-  alignItems: "center" as const,
-  justifyContent: "center" as const,
-  minWidth: 80,
-  minHeight: 44,
-  paddingHorizontal: 8,
-};
 
 export default function JobDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -68,9 +60,13 @@ export default function JobDetailScreen() {
   } = useRoomView(id, "job");
   const updateJob = useUpdateJob(id);
   const updateWaterCategory = useUpdateJobWaterCategory(id);
-  const demoSheetExport = useDemoSheetExport(id);
-  const photoExport = usePhotoExport(id);
+  const jobReport = useJobReport(id);
   const humidityReadings = useHumidityReadings(id);
+  const editActionOptions = useHeaderTextActionOptions({
+    label: "Edit",
+    accessibilityLabel: "Edit Job",
+    onPress: () => router.push(`/jobs/${id}/edit`),
+  });
 
   const [statusOpen, setStatusOpen] = useState(false);
   const [jobItemsSheetVisible, setJobItemsSheetVisible] = useState(false);
@@ -86,16 +82,6 @@ export default function JobDetailScreen() {
 
   const displayStatus = pendingStatus ?? job?.status ?? "active";
   const roomCount = job?.rooms.length ?? 0;
-
-  // The two exports are independent, but iOS cannot present a second share
-  // sheet over the first, so the cards go inert while either is running.
-  const isExporting = demoSheetExport.isSharing || photoExport.isSharing;
-
-  const photoTally = `${photoExport.photoCount} photo${photoExport.photoCount === 1 ? "" : "s"}`;
-  // Only surfaced when it changes whether the user starts the export now.
-  const photosSubtitle = photoExport.isSlowExport
-    ? "Large export — may take a few minutes"
-    : undefined;
 
   const insuranceLine = [
     job?.insurance_company,
@@ -137,14 +123,7 @@ export default function JobDetailScreen() {
       <Stack.Screen
         options={{
           headerLeft: () => <BackButton fallbackHref="/" label="Jobs" />,
-          headerRight: () => (
-            <Pressable
-              onPress={() => router.push(`/jobs/${id}/edit`)}
-              style={headerActionStyle}
-            >
-              <Text className="text-body text-primary text-center">Edit</Text>
-            </Pressable>
-          ),
+          ...editActionOptions,
         }}
       />
 
@@ -384,29 +363,23 @@ export default function JobDetailScreen() {
                 </View>
               )}
 
-              {/* EXPORTS */}
+              {/* JOB REPORT */}
               <View className="px-4 pt-4">
                 <Text className="text-micro font-semibold text-hint uppercase tracking-widest mb-2">
-                  Exports
+                  Job Report
                 </Text>
-                <View className="gap-3">
-                  <ExportActionCard
-                    title="Share Demo Sheet"
-                    variant="primary"
-                    isRunning={demoSheetExport.isSharing}
-                    isDisabled={isExporting}
-                    onPress={demoSheetExport.share}
-                  />
-                  {photoExport.photoCount > 0 && (
-                    <ExportActionCard
-                      title={`Share ${photoTally}`}
-                      subtitle={photosSubtitle}
-                      isRunning={photoExport.isSharing}
-                      isDisabled={isExporting}
-                      onPress={photoExport.share}
-                    />
-                  )}
-                </View>
+                <JobReportCard
+                  report={jobReport.report}
+                  isLoading={jobReport.isLoading}
+                  hasLoadError={jobReport.hasLoadError}
+                  photoCount={jobReport.photoCount}
+                  pendingCount={jobReport.pendingCount}
+                  isGenerating={jobReport.isGenerating}
+                  isViewing={jobReport.isViewing}
+                  onGenerate={jobReport.generate}
+                  onView={jobReport.view}
+                  onRetryLoad={jobReport.retryLoad}
+                />
               </View>
             </Pressable>
           </ScrollView>

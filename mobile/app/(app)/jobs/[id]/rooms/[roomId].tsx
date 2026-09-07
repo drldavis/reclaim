@@ -82,6 +82,7 @@ export default function RoomViewScreen() {
     photoCount,
     addPhoto,
     retryPhotoUpload,
+    discardFailedUpload,
     deletePhoto,
   } = useRoomPhotos(jobId ?? "", roomId ?? "");
 
@@ -287,6 +288,7 @@ export default function RoomViewScreen() {
             onAdd={handleAddPhoto}
             onOpenPhoto={handleOpenPhoto}
             onRetryUpload={retryPhotoUpload}
+            onDiscardUpload={(localPhotoId) => void discardFailedUpload(localPhotoId)}
           />
         </View>
       </ScrollView>

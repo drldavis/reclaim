@@ -98,7 +98,7 @@ export function useRoomView(jobId: string, roomId: string) {
       api.patch(`/jobs/${jobId}`, { remove_room: { id: roomId } }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['jobs', jobId] });
-      queryClient.invalidateQueries({ queryKey: ['jobs', jobId, 'export-status'] });
+      queryClient.invalidateQueries({ queryKey: ['jobs', jobId, 'job-report-status'] });
     },
   });
 

@@ -39,6 +39,7 @@ func TestJobReportUpsertTenantScoped(t *testing.T) {
 		JobID:       jobUUID,
 		TenantID:    tenantUUID,
 		ObjectKey:   "reports/initial.pdf",
+		Filename:    "initial-job-report.pdf",
 		GeneratedAt: pgtype.Timestamptz{Time: time.Date(2026, 8, 1, 0, 0, 0, 0, time.UTC), Valid: true},
 	})
 	require.NoError(t, err)
@@ -55,6 +56,7 @@ func TestJobReportUpsertTenantScoped(t *testing.T) {
 		JobID:       jobUUID,
 		TenantID:    otherTenant.ID,
 		ObjectKey:   "reports/hijacked.pdf",
+		Filename:    "hijacked-job-report.pdf",
 		GeneratedAt: pgtype.Timestamptz{Time: time.Date(2026, 8, 2, 0, 0, 0, 0, time.UTC), Valid: true},
 	})
 	require.Error(t, err)
@@ -74,6 +76,7 @@ func TestJobReportUpsertTenantScoped(t *testing.T) {
 		JobID:       jobUUID,
 		TenantID:    tenantUUID,
 		ObjectKey:   "reports/updated.pdf",
+		Filename:    "updated-job-report.pdf",
 		GeneratedAt: pgtype.Timestamptz{Time: time.Date(2026, 8, 3, 0, 0, 0, 0, time.UTC), Valid: true},
 	})
 	require.NoError(t, err)
@@ -108,6 +111,7 @@ func TestJobReportInitialInsertTenantScoped(t *testing.T) {
 		JobID:       jobUUID,
 		TenantID:    otherTenant.ID,
 		ObjectKey:   "reports/wrong.pdf",
+		Filename:    "wrong-job-report.pdf",
 		GeneratedAt: pgtype.Timestamptz{Time: time.Date(2026, 8, 4, 0, 0, 0, 0, time.UTC), Valid: true},
 	})
 	require.Error(t, err)
@@ -121,6 +125,7 @@ func TestJobReportInitialInsertTenantScoped(t *testing.T) {
 		JobID:       jobUUID,
 		TenantID:    tenantUUID,
 		ObjectKey:   "reports/owner.pdf",
+		Filename:    "owner-job-report.pdf",
 		GeneratedAt: pgtype.Timestamptz{Time: time.Date(2026, 8, 5, 0, 0, 0, 0, time.UTC), Valid: true},
 	})
 	require.NoError(t, err)

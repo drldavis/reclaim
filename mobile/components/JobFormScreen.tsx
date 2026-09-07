@@ -1,20 +1,12 @@
 import { Stack } from 'expo-router';
 import { Control } from 'react-hook-form';
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView } from 'react-native';
+import { KeyboardAvoidingView, Platform, ScrollView } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useHeaderHeight } from '@react-navigation/elements';
-import { BackButton, Text } from './ui';
+import { BackButton, useHeaderTextActionOptions } from './ui';
 import { JobForm } from './JobForm';
 import { JobFormValues } from '../lib/jobFormSchema';
 import type { ReactNode } from 'react';
-
-const headerActionStyle = {
-  alignItems: 'center' as const,
-  justifyContent: 'center' as const,
-  minWidth: 80,
-  minHeight: 44,
-  paddingHorizontal: 8,
-};
 
 type JobFormScreenProps = {
   title: string;
@@ -49,6 +41,12 @@ export function JobFormScreen({
 }: JobFormScreenProps) {
   const { bottom } = useSafeAreaInsets();
   const headerHeight = useHeaderHeight();
+  const submitActionOptions = useHeaderTextActionOptions({
+    label: isSubmitting ? submittingLabel : submitLabel,
+    accessibilityLabel: submitLabel,
+    onPress: onSubmit,
+    disabled: isSubmitting || isSubmitDisabled,
+  });
 
   return (
     <>
@@ -58,19 +56,7 @@ export function JobFormScreen({
           headerLeft: () => (
             <BackButton fallbackHref={backFallbackHref} label={backLabel} />
           ),
-          headerRight: () => (
-            <Pressable
-              onPress={onSubmit}
-              disabled={isSubmitting || isSubmitDisabled}
-              style={headerActionStyle}
-            >
-              <Text
-                className={`${isSubmitDisabled ? 'text-hint' : 'text-primary'} font-semibold text-body text-center`}
-              >
-                {isSubmitting ? submittingLabel : submitLabel}
-              </Text>
-            </Pressable>
-          ),
+          ...submitActionOptions,
         }}
       />
       <KeyboardAvoidingView

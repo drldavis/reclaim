@@ -192,7 +192,7 @@ func TestMain(m *testing.M) {
 	})
 
 	// Build Echo app and start test server
-	app := buildApp(queries, renderer, objects)
+	app := buildApp(pool, queries, renderer, objects)
 	ts := httptest.NewServer(app)
 	defer ts.Close()
 	baseURL = ts.URL
@@ -205,12 +205,7 @@ func migrationsDir() string {
 	return filepath.Join(filepath.Dir(filename), "..", "..", "db", "migrations")
 }
 
-type integrationPDFRenderer interface {
-	service.PDFRenderer
-	service.HumidityReadingsPDFRenderer
-}
-
-func buildApp(queries *store.Queries, renderer integrationPDFRenderer, objects *objectstore.Client) *echo.Echo {
+func buildApp(pool *pgxpool.Pool, queries *store.Queries, renderer service.JobReportPDFRenderer, objects *objectstore.Client) *echo.Echo {
 	e := echo.New()
 	e.HideBanner = true
 
@@ -243,21 +238,21 @@ func buildApp(queries *store.Queries, renderer integrationPDFRenderer, objects *
 	api.PUT("/line-items/:id/values/:roomId", liH.UpdateValue)
 	api.DELETE("/line-items/:id", liH.Delete)
 
-	pdfH := handler.NewPDFHandler(service.NewPDFService(queries, renderer, objects))
-	api.POST("/jobs/:id/pdf", pdfH.Generate)
-	api.GET("/jobs/:id/pdf", pdfH.GetURL)
-
-	humidityReadingsPDFH := handler.NewHumidityReadingsPDFHandler(
-		service.NewHumidityReadingsPDFService(queries, renderer, objects, time.Now),
-	)
-	api.POST("/jobs/:jobId/humidity-readings/pdf", humidityReadingsPDFH.Generate)
+	jobReportH := handler.NewJobReportHandler(service.NewJobReportPublicationService(
+		service.NewJobReportSnapshotComposer(pool, objects, time.Now),
+		service.NewJobReportPDFService(objects, renderer),
+		objects,
+		store.NewJobReportPublicationStore(pool),
+	))
+	api.POST("/jobs/:jobId/job-report", jobReportH.Generate)
+	api.GET("/jobs/:jobId/job-report", jobReportH.GetCurrent)
 
 	imageH := handler.NewImageHandler(service.NewImageService(queries, objects))
 	api.POST("/jobs/:jobId/images/presign", imageH.Presign)
 	api.POST("/jobs/:jobId/images/:imageId/confirm", imageH.Confirm)
+	api.DELETE("/jobs/:jobId/images/:imageId/pending", imageH.DiscardPending)
 	api.GET("/jobs/:jobId/images", imageH.List)
-	api.GET("/jobs/:jobId/images/export-status", imageH.ExportStatus)
-	api.GET("/jobs/:jobId/images.zip", imageH.ExportZip)
+	api.GET("/jobs/:jobId/job-report/status", imageH.JobReportStatus)
 	api.DELETE("/images/:imageId", imageH.Delete)
 
 	return e
@@ -831,72 +826,6 @@ func TestAPI(t *testing.T) {
 		require.True(t, ok, "item_data should be a JSON object")
 		assert.Equal(t, roomA, itemData["roomA"])
 		assert.NotContains(t, itemData, "job", "the rejected POST must not have merged its data")
-	})
-
-	// ---- PDF ----
-
-	t.Run("GET /jobs/:id/pdf returns 404 when none generated", func(t *testing.T) {
-		require.NotEmpty(t, jobID)
-
-		resp := doRequest(t, http.MethodGet, "/api/v1/jobs/"+jobID+"/pdf", nil)
-		defer resp.Body.Close()
-		assert.Equal(t, http.StatusNotFound, resp.StatusCode)
-	})
-
-	t.Run("POST /jobs/:id/pdf generates and stores a PDF", func(t *testing.T) {
-		require.NotEmpty(t, jobID)
-
-		resp := doRequest(t, http.MethodPost, "/api/v1/jobs/"+jobID+"/pdf", nil)
-		defer resp.Body.Close()
-		require.Equal(t, http.StatusOK, resp.StatusCode)
-
-		var result map[string]interface{}
-		readJSON(t, resp, &result)
-		url, ok := result["url"].(string)
-		require.True(t, ok, "url should be a string")
-		require.NotEmpty(t, url)
-		assert.NotEmpty(t, result["generated_at"])
-
-		// Download from the presigned URL and check the PDF magic bytes
-		dl, err := http.Get(url)
-		require.NoError(t, err)
-		defer dl.Body.Close()
-		require.Equal(t, http.StatusOK, dl.StatusCode)
-		pdf, err := io.ReadAll(dl.Body)
-		require.NoError(t, err)
-		require.Greater(t, len(pdf), 4)
-		assert.Equal(t, "%PDF", string(pdf[:4]))
-	})
-
-	t.Run("GET /jobs/:id/pdf returns a URL after generation", func(t *testing.T) {
-		require.NotEmpty(t, jobID)
-
-		resp := doRequest(t, http.MethodGet, "/api/v1/jobs/"+jobID+"/pdf", nil)
-		defer resp.Body.Close()
-		assert.Equal(t, http.StatusOK, resp.StatusCode)
-
-		var result map[string]interface{}
-		readJSON(t, resp, &result)
-		assert.NotEmpty(t, result["url"])
-		assert.NotEmpty(t, result["generated_at"])
-	})
-
-	t.Run("GET /jobs/:id reflects pdf_generated_at", func(t *testing.T) {
-		require.NotEmpty(t, jobID)
-
-		resp := doRequest(t, http.MethodGet, "/api/v1/jobs/"+jobID, nil)
-		defer resp.Body.Close()
-		assert.Equal(t, http.StatusOK, resp.StatusCode)
-
-		var job map[string]interface{}
-		readJSON(t, resp, &job)
-		assert.NotEmpty(t, job["pdf_generated_at"])
-	})
-
-	t.Run("POST /jobs/:id/pdf returns 404 for non-existent job", func(t *testing.T) {
-		resp := doRequest(t, http.MethodPost, "/api/v1/jobs/00000000-0000-0000-0000-000000000000/pdf", nil)
-		defer resp.Body.Close()
-		assert.Equal(t, http.StatusNotFound, resp.StatusCode)
 	})
 
 	// ---- Delete Job ----

@@ -32,3 +32,28 @@ func TestPresignPutSignsAndReturnsExactUploadHeaders(t *testing.T) {
 	assert.Contains(t, signedHeaders, "content-length")
 	assert.Contains(t, signedHeaders, "content-type")
 }
+
+func TestPresignDownloadIncludesAuthoritativeFilename(t *testing.T) {
+	client := NewClient(Config{
+		Endpoint:        "https://example.r2.cloudflarestorage.com",
+		AccessKeyID:     "test-access-key",
+		SecretAccessKey: "test-secret-key",
+		Bucket:          "test-bucket",
+	})
+
+	downloadURL, err := client.PresignDownload(
+		context.Background(),
+		"job-reports/tenant/job/report.pdf",
+		"Ada-Lovelace-job-report.pdf",
+		15*time.Minute,
+	)
+	require.NoError(t, err)
+
+	parsed, err := url.Parse(downloadURL)
+	require.NoError(t, err)
+	assert.Equal(
+		t,
+		`inline; filename=Ada-Lovelace-job-report.pdf`,
+		parsed.Query().Get("response-content-disposition"),
+	)
+}
