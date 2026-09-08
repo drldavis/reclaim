@@ -8,6 +8,7 @@ import (
 
 	"github.com/drldavis/reclaim/internal/store"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 type LineItemService struct {
@@ -72,6 +73,9 @@ func (s *LineItemService) CreateLineItem(ctx context.Context, jobID, tenantID, i
 	if values == nil {
 		values = json.RawMessage("{}")
 	}
+	if err := s.validateRoomKeys(ctx, jid, tid, values); err != nil {
+		return nil, err
+	}
 
 	item, err := s.q.InsertLineItem(ctx, &store.InsertLineItemParams{
 		JobID:    jid,
@@ -101,27 +105,62 @@ func (s *LineItemService) UpdateLineItemValue(ctx context.Context, lineItemID, t
 		return nil, fmt.Errorf("%w: invalid tenantID", ErrNotFound)
 	}
 
-	if _, err := s.q.GetLineItem(ctx, &store.GetLineItemParams{ID: lid, TenantID: tid}); err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return nil, fmt.Errorf("line item %s: %w", lineItemID, ErrNotFound)
-		}
-		return nil, fmt.Errorf("verify line item %s: %w", lineItemID, err)
-	}
-
 	encodedValue, err := json.Marshal(value)
 	if err != nil {
 		return nil, fmt.Errorf("encode line item %s value: %w", lineItemID, err)
 	}
 
-	item, err := s.q.UpdateLineItemValue(ctx, &store.UpdateLineItemValueParams{
-		ID:     lid,
-		RoomID: roomID,
-		Value:  encodedValue,
-	})
+	var item *store.LineItem
+	if roomID == jobLevelKey {
+		if _, err := s.q.GetLineItem(ctx, &store.GetLineItemParams{ID: lid, TenantID: tid}); err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				return nil, fmt.Errorf("line item %s: %w", lineItemID, ErrNotFound)
+			}
+			return nil, fmt.Errorf("verify line item %s: %w", lineItemID, err)
+		}
+		item, err = s.q.UpdateLineItemValue(ctx, &store.UpdateLineItemValueParams{
+			ID: lid, RoomID: roomID, Value: encodedValue,
+		})
+	} else {
+		rid, parseErr := parseUUID(roomID)
+		if parseErr != nil {
+			return nil, fmt.Errorf("%w: invalid roomID", ErrNotFound)
+		}
+		item, err = s.q.UpdateLineItemRoomValue(ctx, &store.UpdateLineItemRoomValueParams{
+			RoomID: rid.String(), Value: encodedValue, ID: lid, TenantID: tid,
+		})
+	}
 	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, fmt.Errorf("line item %s for room %s: %w", lineItemID, roomID, ErrNotFound)
+		}
 		return nil, fmt.Errorf("update line item %s values: %w", lineItemID, err)
 	}
 	return item, nil
+}
+
+func (s *LineItemService) validateRoomKeys(ctx context.Context, jobID, tenantID pgtype.UUID, values json.RawMessage) error {
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(values, &raw); err != nil {
+		return fmt.Errorf("%w: item_data must be an object", ErrValidation)
+	}
+	rooms, err := s.q.ListRoomsByJob(ctx, &store.ListRoomsByJobParams{JobID: jobID, TenantID: tenantID})
+	if err != nil {
+		return fmt.Errorf("validate line item rooms: %w", err)
+	}
+	known := make(map[string]struct{}, len(rooms))
+	for _, room := range rooms {
+		known[room.ID.String()] = struct{}{}
+	}
+	for key := range raw {
+		if key == jobLevelKey {
+			continue
+		}
+		if _, ok := known[key]; !ok {
+			return fmt.Errorf("room %s: %w", key, ErrNotFound)
+		}
+	}
+	return nil
 }
 
 func (s *LineItemService) DeleteLineItem(ctx context.Context, lineItemID, tenantID string) error {

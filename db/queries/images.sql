@@ -3,7 +3,15 @@ INSERT INTO images (
   id, tenant_id, job_id, room_id, object_key, content_type, created_by,
   upload_status, expected_size
 )
-VALUES ($1, $2, $3, $4, $5, $6, $7, 'PENDING', $8)
+SELECT $1, $2, $3, $4, $5, $6, $7, 'PENDING', $8
+WHERE EXISTS (
+  SELECT 1
+  FROM rooms r
+  JOIN jobs j ON j.id = r.job_id
+  WHERE r.id = $4::uuid
+    AND r.job_id = $3
+    AND j.tenant_id = $2
+)
 RETURNING *;
 
 -- name: ListImagesByJob :many
@@ -68,7 +76,8 @@ DELETE FROM images
 WHERE id = $1
   AND tenant_id = $2;
 
--- name: DeleteImagesByRoom :many
-DELETE FROM images
+-- name: ListImageObjectKeysByRoom :many
+SELECT object_key
+FROM images
 WHERE job_id = $1 AND tenant_id = $2 AND room_id = $3
-RETURNING object_key;
+FOR UPDATE;

@@ -12,6 +12,17 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const deleteEmptyLineItemsByJob = `-- name: DeleteEmptyLineItemsByJob :exec
+DELETE FROM line_items
+WHERE job_id = $1
+  AND item_data = '{}'::jsonb
+`
+
+func (q *Queries) DeleteEmptyLineItemsByJob(ctx context.Context, jobID pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, deleteEmptyLineItemsByJob, jobID)
+	return err
+}
+
 const deleteLineItem = `-- name: DeleteLineItem :exec
 DELETE FROM line_items WHERE id = $1
 `
@@ -113,6 +124,72 @@ func (q *Queries) ListLineItemsByJob(ctx context.Context, arg *ListLineItemsByJo
 		return nil, err
 	}
 	return items, nil
+}
+
+const removeLineItemRoomValue = `-- name: RemoveLineItemRoomValue :exec
+UPDATE line_items
+SET item_data = item_data - $1::text,
+    updated_at = NOW()
+WHERE job_id = $2
+  AND item_data ? $1::text
+`
+
+type RemoveLineItemRoomValueParams struct {
+	RoomID string      `json:"room_id"`
+	JobID  pgtype.UUID `json:"job_id"`
+}
+
+func (q *Queries) RemoveLineItemRoomValue(ctx context.Context, arg *RemoveLineItemRoomValueParams) error {
+	_, err := q.db.Exec(ctx, removeLineItemRoomValue, arg.RoomID, arg.JobID)
+	return err
+}
+
+const updateLineItemRoomValue = `-- name: UpdateLineItemRoomValue :one
+UPDATE line_items li
+SET
+  item_data = jsonb_set(
+    li.item_data,
+    ARRAY[$1::text],
+    $2::jsonb,
+    true
+  ),
+  updated_at = NOW()
+WHERE li.id = $3
+  AND EXISTS (
+    SELECT 1 FROM jobs j
+    WHERE j.id = li.job_id AND j.tenant_id = $4
+  )
+  AND EXISTS (
+    SELECT 1 FROM rooms r
+    WHERE r.id = $1::uuid AND r.job_id = li.job_id
+  )
+RETURNING li.id, li.job_id, li.item_name, li.created_at, li.updated_at, li.item_data
+`
+
+type UpdateLineItemRoomValueParams struct {
+	RoomID   string          `json:"room_id"`
+	Value    json.RawMessage `json:"value"`
+	ID       pgtype.UUID     `json:"id"`
+	TenantID pgtype.UUID     `json:"tenant_id"`
+}
+
+func (q *Queries) UpdateLineItemRoomValue(ctx context.Context, arg *UpdateLineItemRoomValueParams) (*LineItem, error) {
+	row := q.db.QueryRow(ctx, updateLineItemRoomValue,
+		arg.RoomID,
+		arg.Value,
+		arg.ID,
+		arg.TenantID,
+	)
+	var i LineItem
+	err := row.Scan(
+		&i.ID,
+		&i.JobID,
+		&i.ItemName,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.ItemData,
+	)
+	return &i, err
 }
 
 const updateLineItemValue = `-- name: UpdateLineItemValue :one

@@ -27,6 +27,7 @@ var jobReportTestNow = time.Date(2026, 9, 1, 18, 30, 0, 0, time.UTC)
 
 type jobReportFakeStore struct {
 	job       *store.Job
+	rooms     []*store.Room
 	lineItems []*store.LineItem
 	images    []*store.Image
 	readings  []*store.DailyHumidityReading
@@ -50,6 +51,13 @@ func (f *jobReportFakeStore) ListLineItemsByJob(_ context.Context, arg *store.Li
 		return nil, pgx.ErrNoRows
 	}
 	return f.lineItems, nil
+}
+
+func (f *jobReportFakeStore) ListRoomsByJob(_ context.Context, arg *store.ListRoomsByJobParams) ([]*store.Room, error) {
+	if f.job == nil || arg.JobID != f.job.ID || arg.TenantID != f.job.TenantID {
+		return nil, pgx.ErrNoRows
+	}
+	return f.rooms, nil
 }
 
 func (f *jobReportFakeStore) ListImagesForJobReport(_ context.Context, arg *store.ListImagesForJobReportParams) ([]*store.Image, error) {
@@ -85,7 +93,7 @@ func (f *jobReportFakeStore) GetTenant(_ context.Context, id pgtype.UUID) (*stor
 
 func TestJobReportCompositionEmptyJob(t *testing.T) {
 	svc, _ := newJobReportTestService(
-		`[{"id":"room1","name":"Living Room"},{"id":"room2","name":"Kitchen"}]`,
+		`[{"id":"33333333-3333-3333-3333-333333333331","name":"Living Room"},{"id":"33333333-3333-3333-3333-333333333332","name":"Kitchen"}]`,
 		nil, nil, nil,
 	)
 
@@ -179,10 +187,10 @@ func TestJobReportCompositionMissingJobDetailsUseEmDash(t *testing.T) {
 
 func TestJobReportDemoSheetOrdering(t *testing.T) {
 	svc, _ := newJobReportTestService(
-		`[{"id":"living","name":"Living Room"},{"id":"kitchen","name":"Kitchen"}]`,
+		`[{"id":"33333333-3333-3333-3333-333333333331","name":"Living Room"},{"id":"33333333-3333-3333-3333-333333333332","name":"Kitchen"}]`,
 		[]*store.LineItem{
-			jobReportLineItem("Carpet", `{"living":{"count":"24"},"job":{"count":"1"}}`),
-			jobReportLineItem("Drywall", `{"kitchen":{"count":"12"}}`),
+			jobReportLineItem("Carpet", `{"33333333-3333-3333-3333-333333333331":{"count":"24"},"job":{"count":"1"}}`),
+			jobReportLineItem("Drywall", `{"33333333-3333-3333-3333-333333333332":{"count":"12"}}`),
 			jobReportLineItem("After Hours", `{"job":{"booleans":{"After Hours":true}}}`),
 		},
 		nil, nil,
@@ -211,9 +219,9 @@ func TestJobReportDemoSheetOrdering(t *testing.T) {
 
 func TestJobReportDemoSheetEmptyRoomRemainsVisible(t *testing.T) {
 	svc, _ := newJobReportTestService(
-		`[{"id":"empty","name":"Empty Room"},{"id":"used","name":"Used Room"}]`,
+		`[{"id":"33333333-3333-3333-3333-333333333331","name":"Empty Room"},{"id":"33333333-3333-3333-3333-333333333332","name":"Used Room"}]`,
 		[]*store.LineItem{
-			jobReportLineItem("Item", `{"used":{"count":"1"}}`),
+			jobReportLineItem("Item", `{"33333333-3333-3333-3333-333333333332":{"count":"1"}}`),
 		},
 		nil, nil,
 	)
@@ -235,13 +243,13 @@ func TestJobReportPhotoGroupingAndOrdering(t *testing.T) {
 	augustFifth := time.Date(2026, 8, 5, 12, 0, 0, 0, time.UTC)
 
 	svc, _ := newJobReportTestService(
-		`[{"id":"kitchen","name":"Kitchen"},{"id":"bath","name":"Bath"}]`,
+		`[{"id":"33333333-3333-3333-3333-333333333331","name":"Kitchen"},{"id":"33333333-3333-3333-3333-333333333332","name":"Bath"}]`,
 		nil,
 		[]*store.Image{
-			jobReportImage("kitchen", "kitchen-later.jpg", "image/jpeg", augustFifth),
-			jobReportImage("kitchen", "kitchen-early.jpg", "image/jpeg", augustFourthMorning),
-			jobReportImage("bath", "bath.jpg", "image/jpeg", augustFourthAfternoon),
-			jobReportImage("job", "orphan.jpg", "image/jpeg", augustThird),
+			jobReportImage("33333333-3333-3333-3333-333333333331", "kitchen-later.jpg", "image/jpeg", augustFifth),
+			jobReportImage("33333333-3333-3333-3333-333333333331", "kitchen-early.jpg", "image/jpeg", augustFourthMorning),
+			jobReportImage("33333333-3333-3333-3333-333333333332", "bath.jpg", "image/jpeg", augustFourthAfternoon),
+			jobReportImage("33333333-3333-3333-3333-333333333339", "orphan.jpg", "image/jpeg", augustThird),
 		},
 		nil,
 	)
@@ -463,9 +471,9 @@ func TestJobReportCompositionAllSectionsPopulated(t *testing.T) {
 	}`)
 
 	svc, fakeStore := newJobReportTestService(
-		`[{"id":"room","name":"Room"}]`,
-		[]*store.LineItem{jobReportLineItem("Carpet", `{"room":{"count":"24"}}`)},
-		[]*store.Image{jobReportImage("room", "photo.jpg", "image/jpeg", time.Now())},
+		`[{"id":"33333333-3333-3333-3333-333333333331","name":"Room"}]`,
+		[]*store.LineItem{jobReportLineItem("Carpet", `{"33333333-3333-3333-3333-333333333331":{"count":"24"}}`)},
+		[]*store.Image{jobReportImage("33333333-3333-3333-3333-333333333331", "photo.jpg", "image/jpeg", time.Now())},
 		[]*store.DailyHumidityReading{jobReportReading("2026-08-14", numericReadings)},
 	)
 	fakeStore.job.InsuredFirstName = pgtype.Text{String: "First", Valid: true}
@@ -581,13 +589,28 @@ func newJobReportTestService(rooms string, lineItems []*store.LineItem, images [
 func newJobReportTestStore(rooms string, lineItems []*store.LineItem, images []*store.Image, readings []*store.DailyHumidityReading) *jobReportFakeStore {
 	jobID := uuid.MustParse(jobReportTestJobID)
 	tenantID := uuid.MustParse(jobReportTestTenantID)
+	var roomInputs []struct {
+		ID   string `json:"id"`
+		Name string `json:"name"`
+	}
+	if err := json.Unmarshal([]byte(rooms), &roomInputs); err != nil {
+		panic(err)
+	}
+	roomRows := make([]*store.Room, 0, len(roomInputs))
+	for index, room := range roomInputs {
+		roomID := testRoomUUID(room.ID)
+		roomRows = append(roomRows, &store.Room{
+			ID: pgtype.UUID{Bytes: roomID, Valid: true}, JobID: pgtype.UUID{Bytes: jobID, Valid: true},
+			Name: room.Name, SortOrder: int32(index),
+		})
+	}
 	return &jobReportFakeStore{
 		job: &store.Job{
 			ID:       pgtype.UUID{Bytes: jobID, Valid: true},
 			TenantID: pgtype.UUID{Bytes: tenantID, Valid: true},
 			Status:   "active",
-			Rooms:    []byte(rooms),
 		},
+		rooms:     roomRows,
 		lineItems: lineItems,
 		images:    images,
 		readings:  readings,
@@ -612,12 +635,19 @@ func jobReportImage(roomID, objectKey, contentType string, createdAt time.Time) 
 		ID:          pgtype.UUID{Bytes: uuid.MustParse(jobReportTestJobID), Valid: true},
 		TenantID:    pgtype.UUID{Bytes: uuid.MustParse(jobReportTestTenantID), Valid: true},
 		JobID:       pgtype.UUID{Bytes: uuid.MustParse(jobReportTestJobID), Valid: true},
-		RoomID:      roomID,
+		RoomID:      pgtype.UUID{Bytes: testRoomUUID(roomID), Valid: true},
 		ObjectKey:   objectKey,
 		ContentType: contentType,
 		CreatedBy:   pgtype.UUID{Bytes: uuid.MustParse(jobReportTestJobID), Valid: true},
 		CreatedAt:   pgtype.Timestamptz{Time: createdAt, Valid: true},
 	}
+}
+
+func testRoomUUID(value string) uuid.UUID {
+	if parsed, err := uuid.Parse(value); err == nil {
+		return parsed
+	}
+	return uuid.NewSHA1(uuid.NameSpaceOID, []byte(value))
 }
 
 func jobReportReading(loggedDate string, readings json.RawMessage) *store.DailyHumidityReading {

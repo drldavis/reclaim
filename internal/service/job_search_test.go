@@ -43,20 +43,16 @@ func (*searchFakeStore) UpdateJobWaterCategory(context.Context, *store.UpdateJob
 	panic("unexpected UpdateJobWaterCategory")
 }
 
-func (*searchFakeStore) AppendRoom(context.Context, *store.AppendRoomParams) (*store.Job, error) {
-	panic("unexpected AppendRoom")
-}
-
-func (*searchFakeStore) RemoveRoom(context.Context, *store.RemoveRoomParams) (*store.Job, error) {
-	panic("unexpected RemoveRoom")
-}
-
 func (*searchFakeStore) DeleteJob(context.Context, *store.DeleteJobParams) (pgtype.Text, error) {
 	panic("unexpected DeleteJob")
 }
 
-func (*searchFakeStore) DeleteImagesByRoom(context.Context, *store.DeleteImagesByRoomParams) ([]string, error) {
-	panic("unexpected DeleteImagesByRoom")
+func (*searchFakeStore) ListRoomsByJob(context.Context, *store.ListRoomsByJobParams) ([]*store.Room, error) {
+	panic("unexpected ListRoomsByJob")
+}
+
+func (*searchFakeStore) ListRoomsByJobs(context.Context, *store.ListRoomsByJobsParams) ([]*store.Room, error) {
+	panic("unexpected ListRoomsByJobs")
 }
 
 func listSearchPatterns(t *testing.T, raw string) []string {

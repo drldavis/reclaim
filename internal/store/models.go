@@ -23,7 +23,7 @@ type Image struct {
 	ID           pgtype.UUID        `json:"id"`
 	TenantID     pgtype.UUID        `json:"tenant_id"`
 	JobID        pgtype.UUID        `json:"job_id"`
-	RoomID       string             `json:"room_id"`
+	RoomID       pgtype.UUID        `json:"room_id"`
 	ObjectKey    string             `json:"object_key"`
 	ContentType  string             `json:"content_type"`
 	CreatedBy    pgtype.UUID        `json:"created_by"`
@@ -47,7 +47,6 @@ type Job struct {
 	ClaimNumber      pgtype.Text        `json:"claim_number"`
 	AdjusterName     pgtype.Text        `json:"adjuster_name"`
 	AdjusterPhone    pgtype.Text        `json:"adjuster_phone"`
-	Rooms            json.RawMessage    `json:"rooms"`
 	CreatedAt        pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt        pgtype.Timestamptz `json:"updated_at"`
 	InsuredFirstName pgtype.Text        `json:"insured_first_name"`
@@ -72,6 +71,14 @@ type LineItem struct {
 	CreatedAt pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt pgtype.Timestamptz `json:"updated_at"`
 	ItemData  json.RawMessage    `json:"item_data"`
+}
+
+type Room struct {
+	ID        pgtype.UUID        `json:"id"`
+	JobID     pgtype.UUID        `json:"job_id"`
+	Name      string             `json:"name"`
+	SortOrder int32              `json:"sort_order"`
+	CreatedAt pgtype.Timestamptz `json:"created_at"`
 }
 
 type Tenant struct {

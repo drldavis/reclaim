@@ -7,54 +7,9 @@ package store
 
 import (
 	"context"
-	"encoding/json"
 
 	"github.com/jackc/pgx/v5/pgtype"
 )
-
-const appendRoom = `-- name: AppendRoom :one
-UPDATE jobs
-SET
-  rooms      = rooms || $3::jsonb,
-  updated_at = NOW()
-WHERE id = $1
-  AND tenant_id = $2
-RETURNING id, tenant_id, created_by, status, insured_phone, insured_email, property_address, date_of_loss, date_started, insurance_company, policy_number, claim_number, adjuster_name, adjuster_phone, rooms, created_at, updated_at, insured_first_name, insured_last_name, water_category
-`
-
-type AppendRoomParams struct {
-	ID       pgtype.UUID     `json:"id"`
-	TenantID pgtype.UUID     `json:"tenant_id"`
-	Column3  json.RawMessage `json:"column_3"`
-}
-
-func (q *Queries) AppendRoom(ctx context.Context, arg *AppendRoomParams) (*Job, error) {
-	row := q.db.QueryRow(ctx, appendRoom, arg.ID, arg.TenantID, arg.Column3)
-	var i Job
-	err := row.Scan(
-		&i.ID,
-		&i.TenantID,
-		&i.CreatedBy,
-		&i.Status,
-		&i.InsuredPhone,
-		&i.InsuredEmail,
-		&i.PropertyAddress,
-		&i.DateOfLoss,
-		&i.DateStarted,
-		&i.InsuranceCompany,
-		&i.PolicyNumber,
-		&i.ClaimNumber,
-		&i.AdjusterName,
-		&i.AdjusterPhone,
-		&i.Rooms,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-		&i.InsuredFirstName,
-		&i.InsuredLastName,
-		&i.WaterCategory,
-	)
-	return &i, err
-}
 
 const deleteJob = `-- name: DeleteJob :one
 WITH current_report AS (
@@ -85,7 +40,7 @@ func (q *Queries) DeleteJob(ctx context.Context, arg *DeleteJobParams) (pgtype.T
 }
 
 const getJob = `-- name: GetJob :one
-SELECT id, tenant_id, created_by, status, insured_phone, insured_email, property_address, date_of_loss, date_started, insurance_company, policy_number, claim_number, adjuster_name, adjuster_phone, rooms, created_at, updated_at, insured_first_name, insured_last_name, water_category FROM jobs
+SELECT id, tenant_id, created_by, status, insured_phone, insured_email, property_address, date_of_loss, date_started, insurance_company, policy_number, claim_number, adjuster_name, adjuster_phone, created_at, updated_at, insured_first_name, insured_last_name, water_category FROM jobs
 WHERE id = $1
   AND tenant_id = $2
 `
@@ -113,7 +68,6 @@ func (q *Queries) GetJob(ctx context.Context, arg *GetJobParams) (*Job, error) {
 		&i.ClaimNumber,
 		&i.AdjusterName,
 		&i.AdjusterPhone,
-		&i.Rooms,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.InsuredFirstName,
@@ -134,7 +88,7 @@ INSERT INTO jobs (
 VALUES (
   $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14
 )
-RETURNING id, tenant_id, created_by, status, insured_phone, insured_email, property_address, date_of_loss, date_started, insurance_company, policy_number, claim_number, adjuster_name, adjuster_phone, rooms, created_at, updated_at, insured_first_name, insured_last_name, water_category
+RETURNING id, tenant_id, created_by, status, insured_phone, insured_email, property_address, date_of_loss, date_started, insurance_company, policy_number, claim_number, adjuster_name, adjuster_phone, created_at, updated_at, insured_first_name, insured_last_name, water_category
 `
 
 type InsertJobParams struct {
@@ -187,7 +141,6 @@ func (q *Queries) InsertJob(ctx context.Context, arg *InsertJobParams) (*Job, er
 		&i.ClaimNumber,
 		&i.AdjusterName,
 		&i.AdjusterPhone,
-		&i.Rooms,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.InsuredFirstName,
@@ -198,7 +151,7 @@ func (q *Queries) InsertJob(ctx context.Context, arg *InsertJobParams) (*Job, er
 }
 
 const listJobsByTenant = `-- name: ListJobsByTenant :many
-SELECT id, tenant_id, created_by, status, insured_phone, insured_email, property_address, date_of_loss, date_started, insurance_company, policy_number, claim_number, adjuster_name, adjuster_phone, rooms, created_at, updated_at, insured_first_name, insured_last_name, water_category FROM jobs
+SELECT id, tenant_id, created_by, status, insured_phone, insured_email, property_address, date_of_loss, date_started, insurance_company, policy_number, claim_number, adjuster_name, adjuster_phone, created_at, updated_at, insured_first_name, insured_last_name, water_category FROM jobs
 WHERE tenant_id = $1
   AND (
     $4::text[] IS NULL
@@ -250,7 +203,6 @@ func (q *Queries) ListJobsByTenant(ctx context.Context, arg *ListJobsByTenantPar
 			&i.ClaimNumber,
 			&i.AdjusterName,
 			&i.AdjusterPhone,
-			&i.Rooms,
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.InsuredFirstName,
@@ -304,7 +256,7 @@ SET
   updated_at         = NOW()
 WHERE id = $1
   AND tenant_id = $2
-RETURNING id, tenant_id, created_by, status, insured_phone, insured_email, property_address, date_of_loss, date_started, insurance_company, policy_number, claim_number, adjuster_name, adjuster_phone, rooms, created_at, updated_at, insured_first_name, insured_last_name, water_category
+RETURNING id, tenant_id, created_by, status, insured_phone, insured_email, property_address, date_of_loss, date_started, insurance_company, policy_number, claim_number, adjuster_name, adjuster_phone, created_at, updated_at, insured_first_name, insured_last_name, water_category
 `
 
 type UpdateJobFieldsParams struct {
@@ -357,7 +309,6 @@ func (q *Queries) UpdateJobFields(ctx context.Context, arg *UpdateJobFieldsParam
 		&i.ClaimNumber,
 		&i.AdjusterName,
 		&i.AdjusterPhone,
-		&i.Rooms,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.InsuredFirstName,
@@ -372,7 +323,7 @@ UPDATE jobs
 SET status = $3, updated_at = NOW()
 WHERE id = $1
   AND tenant_id = $2
-RETURNING id, tenant_id, created_by, status, insured_phone, insured_email, property_address, date_of_loss, date_started, insurance_company, policy_number, claim_number, adjuster_name, adjuster_phone, rooms, created_at, updated_at, insured_first_name, insured_last_name, water_category
+RETURNING id, tenant_id, created_by, status, insured_phone, insured_email, property_address, date_of_loss, date_started, insurance_company, policy_number, claim_number, adjuster_name, adjuster_phone, created_at, updated_at, insured_first_name, insured_last_name, water_category
 `
 
 type UpdateJobStatusParams struct {
@@ -399,7 +350,6 @@ func (q *Queries) UpdateJobStatus(ctx context.Context, arg *UpdateJobStatusParam
 		&i.ClaimNumber,
 		&i.AdjusterName,
 		&i.AdjusterPhone,
-		&i.Rooms,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.InsuredFirstName,

@@ -116,9 +116,6 @@ CREATE TABLE jobs (
   adjuster_name      TEXT,
   adjuster_phone     TEXT,
 
-  -- rooms stored as a JSONB array of {id, name} objects
-  rooms              JSONB NOT NULL DEFAULT '[]',
-
   -- most recently generated PDF submission packet (nullable until first generated)
   pdf_object_key     TEXT,
   pdf_generated_at   TIMESTAMPTZ,
@@ -130,6 +127,20 @@ CREATE TABLE jobs (
 CREATE INDEX ON jobs(tenant_id);
 CREATE INDEX ON jobs(status);
 ```
+
+### rooms
+```sql
+CREATE TABLE rooms (
+  id         UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  job_id     UUID NOT NULL REFERENCES jobs(id) ON DELETE CASCADE,
+  name       TEXT NOT NULL,
+  sort_order INTEGER NOT NULL,
+  UNIQUE (job_id, sort_order),
+  UNIQUE (id, job_id)
+);
+```
+
+The API still returns each job's ordered `rooms` array as `{id, name}` objects. Room IDs are stable UUIDs and are scoped through their owning job and tenant.
 
 ### line_items
 ```sql
@@ -146,7 +157,7 @@ CREATE INDEX ON line_items(job_id);
 CREATE UNIQUE INDEX ON line_items(job_id, item_name);
 ```
 
-`quantities` is a JSONB map of `{room_id: quantity_string}` where room IDs reference the `rooms` JSONB array on the job. For job-level items (PPE, haul debris, etc.) that are not room-specific, the sentinel key `"job"` is used. Example: `{"room-uuid-1": "24 SF", "room-uuid-2": "12 LF"}`. Job-level example: `{"job": "3"}`.
+`quantities` is a JSONB map of `{room_id: quantity_string}` where room IDs reference relational `rooms` rows for the job. For job-level items (PPE, haul debris, etc.) that are not room-specific, the sentinel key `"job"` is used. Example: `{"room-uuid-1": "24 SF", "room-uuid-2": "12 LF"}`. Job-level example: `{"job": "3"}`.
 
 ---
 
@@ -223,7 +234,7 @@ The `quantities` JSONB field stores a map of room ID to quantity string:
 { "room-uuid-1": "24 SF", "room-uuid-2": "12 LF" }
 ```
 
-Room IDs reference the `rooms` JSONB array on the job. Quantity strings are free-form text (e.g., "24 SF", "12 LF", "AH"). For job-level items not tied to a specific room, the sentinel key `"job"` is used: `{"job": "3"}`.
+Room IDs reference relational `rooms` rows on the job. Quantity strings are free-form text (e.g., "24 SF", "12 LF", "AH"). For job-level items not tied to a specific room, the sentinel key `"job"` is used: `{"job": "3"}`.
 
 ### Pre-defined Item List
 
