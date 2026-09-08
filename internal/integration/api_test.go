@@ -218,8 +218,7 @@ func buildApp(pool *pgxpool.Pool, queries *store.Queries, renderer service.JobRe
 	api.GET("/me", userH.GetMe)
 	api.PATCH("/me", userH.UpdateMe)
 
-	jobService := service.NewJobService(queries, objects)
-	jobService.SetRoomMutator(store.NewRoomMutationStore(pool))
+	jobService := service.NewJobService(queries, store.NewRoomMutationStore(pool), objects)
 	jobH := handler.NewJobHandler(jobService)
 	api.GET("/jobs", jobH.List)
 	api.POST("/jobs", jobH.Create)

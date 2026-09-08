@@ -56,13 +56,16 @@ RETURNING li.*;
 DELETE FROM line_items WHERE id = $1;
 
 -- name: RemoveLineItemRoomValue :exec
+WITH deleted_items AS (
+  DELETE FROM line_items
+  WHERE job_id = sqlc.arg('job_id')
+    AND item_data ? sqlc.arg('room_id')::text
+    AND (item_data - sqlc.arg('room_id')::text) = '{}'::jsonb
+  RETURNING id
+)
 UPDATE line_items
 SET item_data = item_data - sqlc.arg('room_id')::text,
     updated_at = NOW()
 WHERE job_id = sqlc.arg('job_id')
-  AND item_data ? sqlc.arg('room_id')::text;
-
--- name: DeleteEmptyLineItemsByJob :exec
-DELETE FROM line_items
-WHERE job_id = $1
-  AND item_data = '{}'::jsonb;
+  AND item_data ? sqlc.arg('room_id')::text
+  AND id NOT IN (SELECT id FROM deleted_items);

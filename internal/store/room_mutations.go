@@ -68,9 +68,6 @@ func (s *RoomMutationStore) DeleteRoom(ctx context.Context, jobID, tenantID, roo
 	if err := q.RemoveLineItemRoomValue(ctx, &RemoveLineItemRoomValueParams{JobID: jobID, RoomID: roomKey}); err != nil {
 		return nil, fmt.Errorf("remove room line-item values: %w", err)
 	}
-	if err := q.DeleteEmptyLineItemsByJob(ctx, jobID); err != nil {
-		return nil, fmt.Errorf("delete empty line items: %w", err)
-	}
 	if err := q.DeleteRoom(ctx, &DeleteRoomParams{ID: roomID, JobID: jobID}); err != nil {
 		return nil, fmt.Errorf("delete room: %w", err)
 	}

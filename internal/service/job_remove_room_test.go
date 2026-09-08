@@ -89,9 +89,7 @@ func newRemoveRoomFakeStore() *removeRoomFakeStore {
 }
 
 func newRemoveRoomService(mutator *removeRoomFakeMutator, objects JobObjectStore) *JobService {
-	svc := NewJobService(newRemoveRoomFakeStore(), objects)
-	svc.SetRoomMutator(mutator)
-	return svc
+	return NewJobService(newRemoveRoomFakeStore(), mutator, objects)
 }
 
 func TestRemoveRoomDeletesRelationalRowsThenObjects(t *testing.T) {
@@ -106,6 +104,7 @@ func TestRemoveRoomDeletesRelationalRowsThenObjects(t *testing.T) {
 	assert.Equal(t, removeRoomID, uuid.UUID(mutator.roomID.Bytes).String())
 	assert.Equal(t, mutator.objectKeys, objectDeleter.deletedKeys)
 	assert.NotNil(t, job)
+	assert.Empty(t, job.Rooms)
 }
 
 func TestRemoveRoomReturnsNotFoundWhenMutationFails(t *testing.T) {
@@ -129,5 +128,6 @@ func TestRemoveRoomContinuesAfterObjectDeleteFailure(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.NotNil(t, job)
+	assert.Empty(t, job.Rooms)
 	assert.Equal(t, mutator.objectKeys, objectDeleter.deletedKeys)
 }

@@ -160,7 +160,7 @@ func (s *ImageService) Presign(ctx context.Context, tenantID, userID, jobID, roo
 		ExpectedSize: pgtype.Int8{Int64: contentLength, Valid: true},
 	})
 	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
+		if errors.Is(err, pgx.ErrNoRows) || isForeignKeyViolation(err) {
 			return nil, fmt.Errorf("room %s for job %s: %w", roomID, jobID, ErrNotFound)
 		}
 		return nil, fmt.Errorf("insert pending image for job %s: %w", jobID, err)
