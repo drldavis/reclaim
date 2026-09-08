@@ -237,7 +237,6 @@ func TestJobReportDemoSheetEmptyRoomRemainsVisible(t *testing.T) {
 }
 
 func TestJobReportPhotoGroupingAndOrdering(t *testing.T) {
-	augustThird := time.Date(2026, 8, 3, 12, 0, 0, 0, time.UTC)
 	augustFourthMorning := time.Date(2026, 8, 4, 10, 0, 0, 0, time.UTC)
 	augustFourthAfternoon := time.Date(2026, 8, 4, 14, 0, 0, 0, time.UTC)
 	augustFifth := time.Date(2026, 8, 5, 12, 0, 0, 0, time.UTC)
@@ -249,7 +248,6 @@ func TestJobReportPhotoGroupingAndOrdering(t *testing.T) {
 			jobReportImage("33333333-3333-3333-3333-333333333331", "kitchen-later.jpg", "image/jpeg", augustFifth),
 			jobReportImage("33333333-3333-3333-3333-333333333331", "kitchen-early.jpg", "image/jpeg", augustFourthMorning),
 			jobReportImage("33333333-3333-3333-3333-333333333332", "bath.jpg", "image/jpeg", augustFourthAfternoon),
-			jobReportImage("33333333-3333-3333-3333-333333333339", "orphan.jpg", "image/jpeg", augustThird),
 		},
 		nil,
 	)
@@ -258,9 +256,9 @@ func TestJobReportPhotoGroupingAndOrdering(t *testing.T) {
 
 	require.NoError(t, err)
 	require.NotNil(t, composition.Photos)
-	assert.Equal(t, 4, composition.Photos.Count)
+	assert.Equal(t, 3, composition.Photos.Count)
 	assert.False(t, composition.Photos.LargeReport)
-	require.Len(t, composition.Photos.Groups, 4)
+	require.Len(t, composition.Photos.Groups, 3)
 
 	assert.Equal(t, "Kitchen", composition.Photos.Groups[0].RoomName)
 	assert.Equal(t, "August 4, 2026", composition.Photos.Groups[0].Date)
@@ -277,19 +275,30 @@ func TestJobReportPhotoGroupingAndOrdering(t *testing.T) {
 	require.Len(t, composition.Photos.Groups[2].Photos, 1)
 	assert.Equal(t, "bath.jpg", composition.Photos.Groups[2].Photos[0].ObjectKey)
 
-	assert.Equal(t, "Unassigned", composition.Photos.Groups[3].RoomName)
-	assert.Equal(t, "August 3, 2026", composition.Photos.Groups[3].Date)
-	require.Len(t, composition.Photos.Groups[3].Photos, 1)
-	assert.Equal(t, "orphan.jpg", composition.Photos.Groups[3].Photos[0].ObjectKey)
-
 	// Global photo sequence across the whole section.
-	sequences := make([]int, 0, 4)
+	sequences := make([]int, 0, 3)
 	for _, group := range composition.Photos.Groups {
 		for _, photo := range group.Photos {
 			sequences = append(sequences, photo.Sequence)
 		}
 	}
-	assert.Equal(t, []int{1, 2, 3, 4}, sequences)
+	assert.Equal(t, []int{1, 2, 3}, sequences)
+}
+
+func TestJobReportPhotoGroupingRejectsUnknownRoom(t *testing.T) {
+	svc, _ := newJobReportTestService(
+		`[{"id":"33333333-3333-3333-3333-333333333331","name":"Kitchen"}]`,
+		nil,
+		[]*store.Image{
+			jobReportImage("33333333-3333-3333-3333-333333333339", "orphan.jpg", "image/jpeg", time.Now()),
+		},
+		nil,
+	)
+
+	_, err := svc.Compose(context.Background(), jobReportTestJobID, jobReportTestTenantID, "UTC")
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "references unknown room")
 }
 
 func TestJobReportPhotoGroupingUsesDeviceTimeZone(t *testing.T) {

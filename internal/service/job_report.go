@@ -404,20 +404,20 @@ func buildJobReportPhotos(images []*store.Image, rooms []jobReportRoom, loc *tim
 		return nil, nil
 	}
 
+	// Images are constrained to current rooms by the relational foreign key;
+	// an unknown room indicates inconsistent data rather than an unassigned photo.
 	knownRoomIDs := make(map[string]struct{}, len(rooms))
 	for _, room := range rooms {
 		knownRoomIDs[room.ID] = struct{}{}
 	}
 
 	imagesByRoomID := make(map[string][]*store.Image)
-	var orphanImages []*store.Image
 	for _, image := range images {
 		roomID := image.RoomID.String()
-		if _, known := knownRoomIDs[roomID]; known {
-			imagesByRoomID[roomID] = append(imagesByRoomID[roomID], image)
-		} else {
-			orphanImages = append(orphanImages, image)
+		if _, known := knownRoomIDs[roomID]; !known {
+			return nil, fmt.Errorf("image %s references unknown room %s", image.ID.String(), roomID)
 		}
+		imagesByRoomID[roomID] = append(imagesByRoomID[roomID], image)
 	}
 
 	groups := make([]JobReportPhotoGroup, 0)
@@ -428,10 +428,6 @@ func buildJobReportPhotos(images []*store.Image, rooms []jobReportRoom, loc *tim
 			continue
 		}
 		groups = append(groups, jobReportPhotoGroupsForRoom(room.Name, roomImages, loc)...)
-	}
-
-	if len(orphanImages) > 0 {
-		groups = append(groups, jobReportPhotoGroupsForRoom("Unassigned", orphanImages, loc)...)
 	}
 
 	sequence := 1
