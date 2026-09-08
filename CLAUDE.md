@@ -170,7 +170,7 @@ DELETE /api/v1/line-items/:id
 
 - `tenants` — Clerk `org_id`-backed; upserted on each authenticated request
 - `users` — Clerk `user_id`-backed; upserted on each authenticated request; scoped to a tenant
-- `jobs` — `insured_first_name`, `insured_last_name`, address, loss date, status (`active` / `completed` / `archived`); rooms stored as JSONB array `[{id, name}, ...]`
+- `jobs` — `insured_first_name`, `insured_last_name`, address, loss date, status (`active` / `completed` / `archived`); rooms are first-class rows in `rooms(job_id, id, name, sort_order)` and are returned in `sort_order`
 - `line_items` — item name; `item_data` as JSONB map `{"<room-id>": {"count": "<qty>", "booleans": {"<name>": bool}, "selections": {"<group>": "<choice>"}}}`. Job-level items use the sentinel key `"job"`. The mobile client defines the value shape (see `mobile/lib/hooks/useRoomView.ts`); the value PUT endpoint validates that complete shape before replacing one room key.
 
 To add a new query: write SQL in `db/queries/`, run `sqlc generate`, use the generated function in `internal/store/`.

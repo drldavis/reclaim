@@ -192,6 +192,7 @@ func TestImages(t *testing.T) {
 		"insured_first_name": "Photo",
 		"insured_last_name":  "Owner",
 	})
+	jobRoomID := appendImageTestRoom(t, jobID, "Photo Room")
 	otherJobID := mustCreate(t, http.MethodPost, "/api/v1/jobs", map[string]interface{}{
 		"insured_first_name": "Other",
 		"insured_last_name":  "Job",
@@ -236,21 +237,28 @@ func TestImages(t *testing.T) {
 	})
 
 	t.Run("presign rejects a job from another tenant", func(t *testing.T) {
-		resp := doPresignAs(t, otherTenantID, otherUserID, jobID, "room-1", "image/jpeg", int64(len(jpegBytes)))
+		resp := doPresignAs(t, otherTenantID, otherUserID, jobID, jobRoomID, "image/jpeg", int64(len(jpegBytes)))
 		defer resp.Body.Close()
 		assert.Equal(t, http.StatusNotFound, resp.StatusCode)
 	})
 
 	t.Run("presign rejects a nonexistent job", func(t *testing.T) {
 		resp := doPresignAs(t, tenantID, userID, "00000000-0000-0000-0000-000000000001",
-			"room-1", "image/jpeg", int64(len(jpegBytes)))
+			jobRoomID, "image/jpeg", int64(len(jpegBytes)))
+		defer resp.Body.Close()
+		assert.Equal(t, http.StatusNotFound, resp.StatusCode)
+	})
+
+	t.Run("presign rejects a room not owned by the job", func(t *testing.T) {
+		resp := doPresignAs(t, tenantID, userID, jobID,
+			"job", "image/jpeg", int64(len(jpegBytes)))
 		defer resp.Body.Close()
 		assert.Equal(t, http.StatusNotFound, resp.StatusCode)
 	})
 
 	t.Run("incorrect signed PUT headers are rejected", func(t *testing.T) {
 		t.Run("content type", func(t *testing.T) {
-			presign := mustPresign(t, jobID, "room-bad-type", "image/jpeg", int64(len(jpegBytes)))
+			presign := mustPresign(t, jobID, jobRoomID, "image/jpeg", int64(len(jpegBytes)))
 			resp := putPresigned(t, presign, jpegBytes, map[string]string{"Content-Type": "image/png"})
 			defer resp.Body.Close()
 			assert.Equal(t, http.StatusForbidden, resp.StatusCode)
@@ -262,7 +270,7 @@ func TestImages(t *testing.T) {
 		})
 
 		t.Run("content length", func(t *testing.T) {
-			presign := mustPresign(t, jobID, "room-bad-length", "image/jpeg", int64(len(jpegBytes)))
+			presign := mustPresign(t, jobID, jobRoomID, "image/jpeg", int64(len(jpegBytes)))
 			shorter := jpegBytes[:len(jpegBytes)-1]
 			resp := putPresigned(t, presign, shorter, map[string]string{
 				"Content-Length": strconv.Itoa(len(shorter)),
@@ -284,7 +292,7 @@ func TestImages(t *testing.T) {
 		}
 		for _, tt := range tests {
 			t.Run(tt.name, func(t *testing.T) {
-				presign := mustPresign(t, jobID, "room-mismatch", "image/jpeg", int64(len(jpegBytes)))
+				presign := mustPresign(t, jobID, jobRoomID, "image/jpeg", int64(len(jpegBytes)))
 				img := getImageRow(t, tenantID, presign.ImageID)
 				putObjectDirect(t, img.ObjectKey, tt.contentType, tt.data)
 
@@ -297,7 +305,7 @@ func TestImages(t *testing.T) {
 	})
 
 	t.Run("presign upload confirm list download and delete", func(t *testing.T) {
-		presign := mustPresign(t, jobID, "room-1", "image/jpeg", int64(len(jpegBytes)))
+		presign := mustPresign(t, jobID, jobRoomID, "image/jpeg", int64(len(jpegBytes)))
 		img := getImageRow(t, tenantID, presign.ImageID)
 		assert.Equal(t, "PENDING", img.UploadStatus)
 		assert.Equal(t, int64(len(jpegBytes)), img.ExpectedSize.Int64)
@@ -338,7 +346,7 @@ func TestImages(t *testing.T) {
 		var confirmed map[string]interface{}
 		readJSON(t, confirm, &confirmed)
 		assert.Equal(t, presign.ImageID, confirmed["id"])
-		assert.Equal(t, "room-1", confirmed["room_id"])
+		assert.Equal(t, jobRoomID, confirmed["room_id"])
 		assert.Equal(t, "image/jpeg", confirmed["content_type"])
 		assert.NotEmpty(t, confirmed["url"])
 		assert.NotEmpty(t, confirmed["created_at"])
@@ -411,6 +419,13 @@ func TestImages(t *testing.T) {
 		})
 		kitchenID := appendImageTestRoom(t, exportJobID, "Kitchen")
 		bathID := appendImageTestRoom(t, exportJobID, "Bath")
+		lineItemID := mustCreate(t, http.MethodPost, "/api/v1/jobs/"+exportJobID+"/line-items", map[string]interface{}{
+			"item_name": "Kitchen Scope",
+			"item_data": map[string]interface{}{
+				kitchenID: map[string]interface{}{"count": "10 SF", "booleans": map[string]interface{}{}, "selections": map[string]interface{}{}},
+			},
+		})
+		require.NotEmpty(t, lineItemID)
 
 		kitchenBytes := []byte("kitchen jpeg bytes")
 		kitchenImage := uploadAndConfirmImage(
@@ -496,6 +511,13 @@ func TestImages(t *testing.T) {
 			Key:    aws.String(kitchenImage.storedImage.ObjectKey),
 		})
 		assert.Error(t, err, "deleting a room must delete its image objects")
+
+		remainingItems := doRequest(t, http.MethodGet, "/api/v1/jobs/"+exportJobID+"/line-items", nil)
+		defer remainingItems.Body.Close()
+		require.Equal(t, http.StatusOK, remainingItems.StatusCode)
+		var items []json.RawMessage
+		readJSON(t, remainingItems, &items)
+		assert.Empty(t, items, "deleting the only room value must remove the empty line item")
 
 		afterDelete := doRequest(
 			t,

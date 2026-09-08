@@ -36,6 +36,7 @@ type lineItemValue struct {
 // store implementation backed by a single database transaction.
 type jobReportStore interface {
 	GetJob(context.Context, *store.GetJobParams) (*store.Job, error)
+	ListRoomsByJob(context.Context, *store.ListRoomsByJobParams) ([]*store.Room, error)
 	ListLineItemsByJob(context.Context, *store.ListLineItemsByJobParams) ([]*store.LineItem, error)
 	ListImagesForJobReport(context.Context, *store.ListImagesForJobReportParams) ([]*store.Image, error)
 	CountRecentPendingImagesByJob(context.Context, *store.CountRecentPendingImagesByJobParams) (int64, error)
@@ -56,9 +57,7 @@ func NewJobReportService(store jobReportStore, clock func() time.Time) *JobRepor
 	return &JobReportService{store: store, clock: clock}
 }
 
-// jobReportRoom is the server-side representation of one entry in a job's
-// rooms JSONB array. It is intentionally separate from store-facing structs so
-// the report builder owns its own shape.
+// jobReportRoom is the report-owned representation of a relational Room.
 type jobReportRoom struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
@@ -187,6 +186,10 @@ func (s *JobReportService) Compose(ctx context.Context, jobID, tenantID, timeZon
 		}
 		return nil, fmt.Errorf("get job %s: %w", jobID, err)
 	}
+	rooms, err := s.store.ListRoomsByJob(ctx, &store.ListRoomsByJobParams{JobID: jid, TenantID: tid})
+	if err != nil {
+		return nil, fmt.Errorf("list rooms for job %s: %w", jobID, err)
+	}
 
 	pendingCount, err := s.store.CountRecentPendingImagesByJob(ctx, &store.CountRecentPendingImagesByJobParams{
 		JobID:     jid,
@@ -220,7 +223,7 @@ func (s *JobReportService) Compose(ctx context.Context, jobID, tenantID, timeZon
 		return nil, fmt.Errorf("get tenant %s: %w", tenantID, err)
 	}
 
-	composition, err := buildJobReportComposition(job, lineItems, images, readings, tenant, generatedAt, loc, jobID)
+	composition, err := buildJobReportComposition(job, rooms, lineItems, images, readings, tenant, generatedAt, loc, jobID)
 	if err != nil {
 		return nil, fmt.Errorf("build job report composition for job %s: %w", jobID, err)
 	}
@@ -240,6 +243,7 @@ func jobReportLoadLocation(timeZone string) (*time.Location, error) {
 
 func buildJobReportComposition(
 	job *store.Job,
+	rooms []*store.Room,
 	lineItems []*store.LineItem,
 	images []*store.Image,
 	readings []*store.DailyHumidityReading,
@@ -248,17 +252,18 @@ func buildJobReportComposition(
 	loc *time.Location,
 	rawJobID string,
 ) (*JobReportComposition, error) {
-	jobDetails, err := buildJobReportJobDetails(job)
+	roomSections := toReportRooms(rooms)
+	jobDetails, err := buildJobReportJobDetails(job, roomSections)
 	if err != nil {
 		return nil, err
 	}
 
-	demoSheet, err := buildJobReportDemoSheet(job, lineItems)
+	demoSheet, err := buildJobReportDemoSheet(roomSections, lineItems)
 	if err != nil {
 		return nil, err
 	}
 
-	photos, err := buildJobReportPhotos(images, job, loc)
+	photos, err := buildJobReportPhotos(images, roomSections, loc)
 	if err != nil {
 		return nil, err
 	}
@@ -285,20 +290,15 @@ func buildJobReportComposition(
 	return composition, nil
 }
 
-func parseJobRooms(job *store.Job) ([]jobReportRoom, error) {
-	var rooms []jobReportRoom
-	if err := json.Unmarshal(job.Rooms, &rooms); err != nil {
-		return nil, fmt.Errorf("decode rooms: %w", err)
+func toReportRooms(rooms []*store.Room) []jobReportRoom {
+	result := make([]jobReportRoom, 0, len(rooms))
+	for _, room := range rooms {
+		result = append(result, jobReportRoom{ID: room.ID.String(), Name: room.Name})
 	}
-	return rooms, nil
+	return result
 }
 
-func buildJobReportJobDetails(job *store.Job) (JobReportJobDetails, error) {
-	rooms, err := parseJobRooms(job)
-	if err != nil {
-		return JobReportJobDetails{}, err
-	}
-
+func buildJobReportJobDetails(job *store.Job, rooms []jobReportRoom) (JobReportJobDetails, error) {
 	return JobReportJobDetails{
 		InsuredName:      jobReportInsuredName(job),
 		InsuredPhone:     jobReportJobField(job.InsuredPhone),
@@ -317,12 +317,7 @@ func buildJobReportJobDetails(job *store.Job) (JobReportJobDetails, error) {
 	}, nil
 }
 
-func buildJobReportDemoSheet(job *store.Job, items []*store.LineItem) (JobReportDemoSheet, error) {
-	rooms, err := parseJobRooms(job)
-	if err != nil {
-		return JobReportDemoSheet{}, err
-	}
-
+func buildJobReportDemoSheet(rooms []jobReportRoom, items []*store.LineItem) (JobReportDemoSheet, error) {
 	type parsedItem struct {
 		name   string
 		values map[string]lineItemValue
@@ -404,14 +399,9 @@ func jobReportAllRoomsEmpty(rooms []JobReportRoom) bool {
 	return true
 }
 
-func buildJobReportPhotos(images []*store.Image, job *store.Job, loc *time.Location) (*JobReportPhotos, error) {
+func buildJobReportPhotos(images []*store.Image, rooms []jobReportRoom, loc *time.Location) (*JobReportPhotos, error) {
 	if len(images) == 0 {
 		return nil, nil
-	}
-
-	rooms, err := parseJobRooms(job)
-	if err != nil {
-		return nil, err
 	}
 
 	knownRoomIDs := make(map[string]struct{}, len(rooms))
@@ -422,8 +412,9 @@ func buildJobReportPhotos(images []*store.Image, job *store.Job, loc *time.Locat
 	imagesByRoomID := make(map[string][]*store.Image)
 	var orphanImages []*store.Image
 	for _, image := range images {
-		if _, known := knownRoomIDs[image.RoomID]; known {
-			imagesByRoomID[image.RoomID] = append(imagesByRoomID[image.RoomID], image)
+		roomID := image.RoomID.String()
+		if _, known := knownRoomIDs[roomID]; known {
+			imagesByRoomID[roomID] = append(imagesByRoomID[roomID], image)
 		} else {
 			orphanImages = append(orphanImages, image)
 		}

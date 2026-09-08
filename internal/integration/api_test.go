@@ -218,7 +218,9 @@ func buildApp(pool *pgxpool.Pool, queries *store.Queries, renderer service.JobRe
 	api.GET("/me", userH.GetMe)
 	api.PATCH("/me", userH.UpdateMe)
 
-	jobH := handler.NewJobHandler(service.NewJobService(queries, objects))
+	jobService := service.NewJobService(queries, objects)
+	jobService.SetRoomMutator(store.NewRoomMutationStore(pool))
+	jobH := handler.NewJobHandler(jobService)
 	api.GET("/jobs", jobH.List)
 	api.POST("/jobs", jobH.Create)
 	api.GET("/jobs/:id", jobH.Get)
@@ -355,6 +357,8 @@ func readJSON(t *testing.T, resp *http.Response, v interface{}) {
 func TestAPI(t *testing.T) {
 	var jobID string
 	var jobID2 string
+	var room1ID string
+	var room2ID string
 	var lineItemID string
 
 	// ---- Health ----
@@ -476,6 +480,7 @@ func TestAPI(t *testing.T) {
 		assert.Equal(t, "123 Main St", job["property_address"])
 		assert.Equal(t, tenantID, job["tenant_id"])
 		assert.Equal(t, userID, job["created_by"])
+		assert.Equal(t, []interface{}{}, job["rooms"])
 	})
 
 	t.Run("GET /jobs/:id returns the created job", func(t *testing.T) {
@@ -491,6 +496,7 @@ func TestAPI(t *testing.T) {
 		assert.Equal(t, "John", job["insured_first_name"])
 		assert.Equal(t, "Doe", job["insured_last_name"])
 		assert.Equal(t, "123 Main St", job["property_address"])
+		assert.Equal(t, []interface{}{}, job["rooms"])
 	})
 
 	t.Run("GET /jobs returns list with one job", func(t *testing.T) {
@@ -502,6 +508,7 @@ func TestAPI(t *testing.T) {
 		readJSON(t, resp, &jobs)
 		require.Len(t, jobs, 1)
 		assert.Equal(t, jobID, jobs[0]["id"])
+		assert.Equal(t, []interface{}{}, jobs[0]["rooms"])
 	})
 
 	t.Run("PATCH /jobs/:id updates fields", func(t *testing.T) {
@@ -543,6 +550,7 @@ func TestAPI(t *testing.T) {
 		room := rooms[0].(map[string]interface{})
 		assert.Equal(t, "Living Room", room["name"])
 		assert.NotEmpty(t, room["id"])
+		room1ID = room["id"].(string)
 	})
 
 	t.Run("PATCH /jobs/:id appends a second room", func(t *testing.T) {
@@ -560,6 +568,15 @@ func TestAPI(t *testing.T) {
 		rooms, ok := job["rooms"].([]interface{})
 		require.True(t, ok, "rooms should be an array")
 		assert.Len(t, rooms, 2)
+		room2ID = rooms[1].(map[string]interface{})["id"].(string)
+	})
+
+	t.Run("PATCH /jobs/:id rejects a blank room name", func(t *testing.T) {
+		resp := doRequest(t, http.MethodPatch, "/api/v1/jobs/"+jobID, map[string]interface{}{
+			"room": map[string]string{"name": "  "},
+		})
+		defer resp.Body.Close()
+		assert.Equal(t, http.StatusBadRequest, resp.StatusCode)
 	})
 
 	t.Run("GET /jobs with pagination", func(t *testing.T) {
@@ -613,7 +630,7 @@ func TestAPI(t *testing.T) {
 		resp := doRequest(t, http.MethodPost, "/api/v1/jobs/"+jobID+"/line-items", map[string]interface{}{
 			"item_name": "Tear Out Drywall - SF",
 			"item_data": map[string]interface{}{
-				"room-1": map[string]interface{}{"count": "24 SF", "booleans": map[string]interface{}{}, "selections": map[string]interface{}{}},
+				room1ID: map[string]interface{}{"count": "24 SF", "booleans": map[string]interface{}{}, "selections": map[string]interface{}{}},
 			},
 		})
 		defer resp.Body.Close()
@@ -631,13 +648,24 @@ func TestAPI(t *testing.T) {
 		assert.Equal(t, jobID, item["job_id"])
 	})
 
+	t.Run("POST /jobs/:id/line-items rejects an unknown room", func(t *testing.T) {
+		resp := doRequest(t, http.MethodPost, "/api/v1/jobs/"+jobID+"/line-items", map[string]interface{}{
+			"item_name": "Unknown Room Item",
+			"item_data": map[string]interface{}{
+				"00000000-0000-0000-0000-000000000001": map[string]interface{}{"count": "1 SF", "booleans": map[string]interface{}{}, "selections": map[string]interface{}{}},
+			},
+		})
+		defer resp.Body.Close()
+		assert.Equal(t, http.StatusNotFound, resp.StatusCode)
+	})
+
 	t.Run("POST /jobs/:id/line-items creates a second line item", func(t *testing.T) {
 		require.NotEmpty(t, jobID)
 
 		resp := doRequest(t, http.MethodPost, "/api/v1/jobs/"+jobID+"/line-items", map[string]interface{}{
 			"item_name": "Baseboard - LF",
 			"item_data": map[string]interface{}{
-				"room-1": map[string]interface{}{"count": "12 LF", "booleans": map[string]interface{}{}, "selections": map[string]interface{}{}},
+				room1ID: map[string]interface{}{"count": "12 LF", "booleans": map[string]interface{}{}, "selections": map[string]interface{}{}},
 			},
 		})
 		defer resp.Body.Close()
@@ -659,7 +687,7 @@ func TestAPI(t *testing.T) {
 	t.Run("PUT /line-items/:id/values/:roomId replaces one room value", func(t *testing.T) {
 		require.NotEmpty(t, lineItemID)
 
-		resp := doRequest(t, http.MethodPut, "/api/v1/line-items/"+lineItemID+"/values/room-2", map[string]interface{}{
+		resp := doRequest(t, http.MethodPut, "/api/v1/line-items/"+lineItemID+"/values/"+room2ID, map[string]interface{}{
 			"count":      "36 SF",
 			"booleans":   map[string]interface{}{"After Hours": true},
 			"selections": map[string]interface{}{"Detach/Reset": "Detach"},
@@ -673,17 +701,17 @@ func TestAPI(t *testing.T) {
 		itemData, ok := item["item_data"].(map[string]interface{})
 		require.True(t, ok, "item_data should be a JSON object")
 
-		room1, ok := itemData["room-1"].(map[string]interface{})
-		require.True(t, ok, "room-1 value should be a JSON object")
+		room1, ok := itemData[room1ID].(map[string]interface{})
+		require.True(t, ok, "room 1 value should be a JSON object")
 		assert.Equal(t, "24 SF", room1["count"])
 
-		room2, ok := itemData["room-2"].(map[string]interface{})
-		require.True(t, ok, "room-2 value should be a JSON object")
+		room2, ok := itemData[room2ID].(map[string]interface{})
+		require.True(t, ok, "room 2 value should be a JSON object")
 		assert.Equal(t, "36 SF", room2["count"])
 		assert.Equal(t, map[string]interface{}{"After Hours": true}, room2["booleans"])
 		assert.Equal(t, map[string]interface{}{"Detach/Reset": "Detach"}, room2["selections"])
 
-		replaceResp := doRequest(t, http.MethodPut, "/api/v1/line-items/"+lineItemID+"/values/room-2", map[string]interface{}{
+		replaceResp := doRequest(t, http.MethodPut, "/api/v1/line-items/"+lineItemID+"/values/"+room2ID, map[string]interface{}{
 			"count":      "12 SF",
 			"booleans":   map[string]interface{}{},
 			"selections": map[string]interface{}{},
@@ -694,10 +722,10 @@ func TestAPI(t *testing.T) {
 		var replacedItem map[string]interface{}
 		readJSON(t, replaceResp, &replacedItem)
 		replacedData := replacedItem["item_data"].(map[string]interface{})
-		assert.Equal(t, "24 SF", replacedData["room-1"].(map[string]interface{})["count"])
+		assert.Equal(t, "24 SF", replacedData[room1ID].(map[string]interface{})["count"])
 		assert.Equal(t, map[string]interface{}{
 			"count": "12 SF", "booleans": map[string]interface{}{}, "selections": map[string]interface{}{},
-		}, replacedData["room-2"])
+		}, replacedData[room2ID])
 	})
 
 	t.Run("PUT /line-items/:id/values/:roomId rejects malformed values without changing data", func(t *testing.T) {
@@ -713,7 +741,7 @@ func TestAPI(t *testing.T) {
 		}
 		for _, tc := range invalidValues {
 			t.Run(tc.name, func(t *testing.T) {
-				resp := doRequest(t, http.MethodPut, "/api/v1/line-items/"+lineItemID+"/values/room-2", tc.body)
+				resp := doRequest(t, http.MethodPut, "/api/v1/line-items/"+lineItemID+"/values/"+room2ID, tc.body)
 				defer resp.Body.Close()
 				assert.Equal(t, http.StatusBadRequest, resp.StatusCode)
 			})
@@ -737,7 +765,7 @@ func TestAPI(t *testing.T) {
 		require.True(t, ok, "item_data should remain a JSON object")
 		assert.Equal(t, map[string]interface{}{
 			"count": "12 SF", "booleans": map[string]interface{}{}, "selections": map[string]interface{}{},
-		}, itemData["room-2"])
+		}, itemData[room2ID])
 	})
 
 	t.Run("DELETE /line-items/:id removes a line item", func(t *testing.T) {
@@ -775,6 +803,7 @@ func TestAPI(t *testing.T) {
 		duplicateJobID, ok := job["id"].(string)
 		require.True(t, ok, "id should be a string")
 		require.NotEmpty(t, duplicateJobID)
+		duplicateRoomID := appendImageTestRoom(t, duplicateJobID, "Duplicate Room")
 
 		roomA := map[string]interface{}{
 			"count":      "24 SF",
@@ -783,7 +812,7 @@ func TestAPI(t *testing.T) {
 		}
 		firstResp := doRequest(t, http.MethodPost, "/api/v1/jobs/"+duplicateJobID+"/line-items", map[string]interface{}{
 			"item_name": "X",
-			"item_data": map[string]interface{}{"roomA": roomA},
+			"item_data": map[string]interface{}{duplicateRoomID: roomA},
 		})
 		defer firstResp.Body.Close()
 		require.Equal(t, http.StatusCreated, firstResp.StatusCode)
@@ -824,7 +853,7 @@ func TestAPI(t *testing.T) {
 
 		itemData, ok := items[0]["item_data"].(map[string]interface{})
 		require.True(t, ok, "item_data should be a JSON object")
-		assert.Equal(t, roomA, itemData["roomA"])
+		assert.Equal(t, roomA, itemData[duplicateRoomID])
 		assert.NotContains(t, itemData, "job", "the rejected POST must not have merged its data")
 	})
 
@@ -832,12 +861,13 @@ func TestAPI(t *testing.T) {
 
 	t.Run("DELETE /jobs/:id permanently deletes the job and its line items", func(t *testing.T) {
 		require.NotEmpty(t, jobID2)
+		deleteRoomID := appendImageTestRoom(t, jobID2, "Delete Room")
 
 		// Give the job a line item so the FK cascade is exercised
 		createResp := doRequest(t, http.MethodPost, "/api/v1/jobs/"+jobID2+"/line-items", map[string]interface{}{
 			"item_name": "Tear Out Carpet - SF",
 			"item_data": map[string]interface{}{
-				"room-1": map[string]interface{}{"count": "40 SF", "booleans": map[string]interface{}{}, "selections": map[string]interface{}{}},
+				deleteRoomID: map[string]interface{}{"count": "40 SF", "booleans": map[string]interface{}{}, "selections": map[string]interface{}{}},
 			},
 		})
 		defer createResp.Body.Close()

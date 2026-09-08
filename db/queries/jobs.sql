@@ -74,15 +74,6 @@ WHERE id = sqlc.arg('id')
   AND tenant_id = sqlc.arg('tenant_id')
 RETURNING water_category;
 
--- name: AppendRoom :one
-UPDATE jobs
-SET
-  rooms      = rooms || $3::jsonb,
-  updated_at = NOW()
-WHERE id = $1
-  AND tenant_id = $2
-RETURNING *;
-
 -- name: DeleteJob :one
 WITH current_report AS (
   SELECT object_key FROM job_reports

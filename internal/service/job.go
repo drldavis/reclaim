@@ -2,7 +2,6 @@ package service
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -26,14 +25,19 @@ type jobStore interface {
 	UpdateJobStatus(context.Context, *store.UpdateJobStatusParams) (*store.Job, error)
 	UpdateJobFields(context.Context, *store.UpdateJobFieldsParams) (*store.Job, error)
 	UpdateJobWaterCategory(context.Context, *store.UpdateJobWaterCategoryParams) (pgtype.Text, error)
-	AppendRoom(context.Context, *store.AppendRoomParams) (*store.Job, error)
-	RemoveRoom(context.Context, *store.RemoveRoomParams) (*store.Job, error)
 	DeleteJob(context.Context, *store.DeleteJobParams) (pgtype.Text, error)
-	DeleteImagesByRoom(context.Context, *store.DeleteImagesByRoomParams) ([]string, error)
+	ListRoomsByJob(context.Context, *store.ListRoomsByJobParams) ([]*store.Room, error)
+	ListRoomsByJobs(context.Context, *store.ListRoomsByJobsParams) ([]*store.Room, error)
+}
+
+type roomMutator interface {
+	CreateRoom(context.Context, pgtype.UUID, pgtype.UUID, string) error
+	DeleteRoom(context.Context, pgtype.UUID, pgtype.UUID, pgtype.UUID) ([]string, error)
 }
 
 type JobService struct {
 	q       jobStore
+	rooms   roomMutator
 	objects JobObjectStore
 }
 
@@ -44,6 +48,20 @@ const (
 
 func NewJobService(q jobStore, objects JobObjectStore) *JobService {
 	return &JobService{q: q, objects: objects}
+}
+
+func (s *JobService) SetRoomMutator(rooms roomMutator) {
+	s.rooms = rooms
+}
+
+type RoomResult struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
+type JobResult struct {
+	*store.Job
+	Rooms []RoomResult `json:"rooms"`
 }
 
 type JobParams struct {
@@ -70,7 +88,7 @@ type WaterCategoryResult struct {
 	WaterCategory *string `json:"water_category"`
 }
 
-func (s *JobService) ListJobs(ctx context.Context, tenantID, search string, limit, offset int32) ([]*store.Job, error) {
+func (s *JobService) ListJobs(ctx context.Context, tenantID, search string, limit, offset int32) ([]*JobResult, error) {
 	tid, err := parseUUID(tenantID)
 	if err != nil {
 		return nil, fmt.Errorf("%w: invalid tenantID", ErrNotFound)
@@ -87,7 +105,50 @@ func (s *JobService) ListJobs(ctx context.Context, tenantID, search string, limi
 	if jobs == nil {
 		jobs = []*store.Job{}
 	}
-	return jobs, nil
+	return s.decorateJobs(ctx, tid, jobs)
+}
+
+func roomResult(room *store.Room) RoomResult {
+	return RoomResult{ID: room.ID.String(), Name: room.Name}
+}
+
+func (s *JobService) decorateJobs(ctx context.Context, tenantID pgtype.UUID, jobs []*store.Job) ([]*JobResult, error) {
+	results := make([]*JobResult, len(jobs))
+	if len(jobs) == 0 {
+		return results, nil
+	}
+	ids := make([]pgtype.UUID, len(jobs))
+	for i, job := range jobs {
+		ids[i] = job.ID
+	}
+	rooms, err := s.q.ListRoomsByJobs(ctx, &store.ListRoomsByJobsParams{JobIds: ids, TenantID: tenantID})
+	if err != nil {
+		return nil, fmt.Errorf("list job rooms: %w", err)
+	}
+	byJob := make(map[string][]RoomResult, len(jobs))
+	for _, room := range rooms {
+		byJob[room.JobID.String()] = append(byJob[room.JobID.String()], roomResult(room))
+	}
+	for i, job := range jobs {
+		rooms := byJob[job.ID.String()]
+		if rooms == nil {
+			rooms = []RoomResult{}
+		}
+		results[i] = &JobResult{Job: job, Rooms: rooms}
+	}
+	return results, nil
+}
+
+func (s *JobService) decorateJob(ctx context.Context, tenantID pgtype.UUID, job *store.Job) (*JobResult, error) {
+	rooms, err := s.q.ListRoomsByJob(ctx, &store.ListRoomsByJobParams{JobID: job.ID, TenantID: tenantID})
+	if err != nil {
+		return nil, fmt.Errorf("list job rooms: %w", err)
+	}
+	result := &JobResult{Job: job, Rooms: make([]RoomResult, 0, len(rooms))}
+	for _, room := range rooms {
+		result.Rooms = append(result.Rooms, roomResult(room))
+	}
+	return result, nil
 }
 
 // buildSearchPatterns converts a raw user-typed search term into LIKE patterns,
@@ -115,7 +176,7 @@ func buildSearchPatterns(raw string) []string {
 	return patterns
 }
 
-func (s *JobService) CreateJob(ctx context.Context, tenantID, userID string, p JobParams) (*store.Job, error) {
+func (s *JobService) CreateJob(ctx context.Context, tenantID, userID string, p JobParams) (*JobResult, error) {
 	tid, err := parseUUID(tenantID)
 	if err != nil {
 		return nil, fmt.Errorf("%w: invalid tenantID", ErrNotFound)
@@ -151,10 +212,10 @@ func (s *JobService) CreateJob(ctx context.Context, tenantID, userID string, p J
 	if err != nil {
 		return nil, fmt.Errorf("insert job for tenant %s: %w", tenantID, err)
 	}
-	return job, nil
+	return s.decorateJob(ctx, tid, job)
 }
 
-func (s *JobService) GetJob(ctx context.Context, jobID, tenantID string) (*store.Job, error) {
+func (s *JobService) GetJob(ctx context.Context, jobID, tenantID string) (*JobResult, error) {
 	jid, err := parseUUID(jobID)
 	if err != nil {
 		return nil, fmt.Errorf("%w: invalid jobID", ErrNotFound)
@@ -170,10 +231,10 @@ func (s *JobService) GetJob(ctx context.Context, jobID, tenantID string) (*store
 		}
 		return nil, fmt.Errorf("get job %s: %w", jobID, err)
 	}
-	return job, nil
+	return s.decorateJob(ctx, tid, job)
 }
 
-func (s *JobService) UpdateJob(ctx context.Context, jobID, tenantID string, p JobParams) (*store.Job, error) {
+func (s *JobService) UpdateJob(ctx context.Context, jobID, tenantID string, p JobParams) (*JobResult, error) {
 	jid, err := parseUUID(jobID)
 	if err != nil {
 		return nil, fmt.Errorf("%w: invalid jobID", ErrNotFound)
@@ -200,7 +261,7 @@ func (s *JobService) UpdateJob(ctx context.Context, jobID, tenantID string, p Jo
 			}
 			return nil, fmt.Errorf("update job %s status: %w", jobID, err)
 		}
-		return job, nil
+		return s.decorateJob(ctx, tid, job)
 	}
 
 	dol, err := toDate(p.DateOfLoss)
@@ -233,7 +294,7 @@ func (s *JobService) UpdateJob(ctx context.Context, jobID, tenantID string, p Jo
 		}
 		return nil, fmt.Errorf("update job %s fields: %w", jobID, err)
 	}
-	return job, nil
+	return s.decorateJob(ctx, tid, job)
 }
 
 func (s *JobService) UpdateWaterCategory(
@@ -274,7 +335,10 @@ func (s *JobService) UpdateWaterCategory(
 	return &WaterCategoryResult{WaterCategory: waterCategory}, nil
 }
 
-func (s *JobService) AppendRoom(ctx context.Context, jobID, tenantID string, p AppendRoomParams) (*store.Job, error) {
+func (s *JobService) AppendRoom(ctx context.Context, jobID, tenantID string, p AppendRoomParams) (*JobResult, error) {
+	if s.rooms == nil {
+		return nil, fmt.Errorf("room mutation store is not configured")
+	}
 	jid, err := parseUUID(jobID)
 	if err != nil {
 		return nil, fmt.Errorf("%w: invalid jobID", ErrNotFound)
@@ -283,26 +347,24 @@ func (s *JobService) AppendRoom(ctx context.Context, jobID, tenantID string, p A
 	if err != nil {
 		return nil, fmt.Errorf("%w: invalid tenantID", ErrNotFound)
 	}
-	roomID := uuid.New().String()
-	roomJSON, err := json.Marshal([]map[string]string{{"id": roomID, "name": p.Name}})
-	if err != nil {
-		return nil, fmt.Errorf("marshal room for job %s: %w", jobID, err)
+	name := strings.TrimSpace(p.Name)
+	if name == "" {
+		return nil, fmt.Errorf("%w: room name is required", ErrValidation)
 	}
-	job, err := s.q.AppendRoom(ctx, &store.AppendRoomParams{
-		ID:       jid,
-		TenantID: tid,
-		Column3:  roomJSON,
-	})
+	err = s.rooms.CreateRoom(ctx, jid, tid, name)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, fmt.Errorf("job %s: %w", jobID, ErrNotFound)
 		}
 		return nil, fmt.Errorf("append room to job %s: %w", jobID, err)
 	}
-	return job, nil
+	return s.GetJob(ctx, jobID, tenantID)
 }
 
-func (s *JobService) RemoveRoom(ctx context.Context, jobID, tenantID, roomID string) (*store.Job, error) {
+func (s *JobService) RemoveRoom(ctx context.Context, jobID, tenantID, roomID string) (*JobResult, error) {
+	if s.rooms == nil {
+		return nil, fmt.Errorf("room mutation store is not configured")
+	}
 	jid, err := parseUUID(jobID)
 	if err != nil {
 		return nil, fmt.Errorf("%w: invalid jobID", ErrNotFound)
@@ -311,27 +373,16 @@ func (s *JobService) RemoveRoom(ctx context.Context, jobID, tenantID, roomID str
 	if err != nil {
 		return nil, fmt.Errorf("%w: invalid tenantID", ErrNotFound)
 	}
-	job, err := s.q.RemoveRoom(ctx, &store.RemoveRoomParams{
-		ID:       jid,
-		TenantID: tid,
-		RoomID:   roomID,
-	})
+	rid, err := parseUUID(roomID)
+	if err != nil {
+		return nil, fmt.Errorf("%w: invalid roomID", ErrNotFound)
+	}
+	objectKeys, err := s.rooms.DeleteRoom(ctx, jid, tid, rid)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
-			return nil, fmt.Errorf("job %s: %w", jobID, ErrNotFound)
+			return nil, fmt.Errorf("room %s: %w", roomID, ErrNotFound)
 		}
 		return nil, fmt.Errorf("remove room %s from job %s: %w", roomID, jobID, err)
-	}
-
-	objectKeys, err := s.q.DeleteImagesByRoom(ctx, &store.DeleteImagesByRoomParams{
-		JobID:    jid,
-		TenantID: tid,
-		RoomID:   roomID,
-	})
-	if err != nil {
-		slog.ErrorContext(ctx, "failed to delete room image rows",
-			"job_id", jobID, "tenant_id", tenantID, "room_id", roomID, "error", err)
-		return job, nil
 	}
 	for _, key := range objectKeys {
 		if err := s.objects.Delete(ctx, key); err != nil {
@@ -340,7 +391,7 @@ func (s *JobService) RemoveRoom(ctx context.Context, jobID, tenantID, roomID str
 				"key", key, "error", err)
 		}
 	}
-	return job, nil
+	return s.GetJob(ctx, jobID, tenantID)
 }
 
 func (s *JobService) DeleteJob(ctx context.Context, jobID, tenantID string) error {

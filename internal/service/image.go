@@ -103,9 +103,7 @@ type ImagePresignResult struct {
 
 // Presign creates the tenant-, job-, and user-bound pending row before minting
 // a direct PUT URL for its staging object key.
-// roomID is the client-generated room id from the job's rooms JSONB, or the
-// sentinel "job" for job-level images — it is intentionally not validated
-// against the job's rooms.
+// roomID must identify a Room owned by the requested Job and tenant.
 func (s *ImageService) Presign(ctx context.Context, tenantID, userID, jobID, roomID, contentType string, contentLength int64) (*ImagePresignResult, error) {
 	ext, ok := allowedImageContentTypes[contentType]
 	if !ok {
@@ -130,6 +128,10 @@ func (s *ImageService) Presign(ctx context.Context, tenantID, userID, jobID, roo
 	if err != nil {
 		return nil, fmt.Errorf("%w: invalid jobID", ErrNotFound)
 	}
+	rid, err := parseUUID(roomID)
+	if err != nil {
+		return nil, fmt.Errorf("%w: invalid roomID", ErrNotFound)
+	}
 
 	// Verify the job belongs to this tenant
 	if _, err := s.store.GetJob(ctx, &store.GetJobParams{ID: jid, TenantID: tid}); err != nil {
@@ -151,13 +153,16 @@ func (s *ImageService) Presign(ctx context.Context, tenantID, userID, jobID, roo
 		ID:           pgtype.UUID{Bytes: imageID, Valid: true},
 		TenantID:     tid,
 		JobID:        jid,
-		RoomID:       roomID,
+		RoomID:       rid,
 		ObjectKey:    key,
 		ContentType:  contentType,
 		CreatedBy:    uid,
 		ExpectedSize: pgtype.Int8{Int64: contentLength, Valid: true},
 	})
 	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, fmt.Errorf("room %s for job %s: %w", roomID, jobID, ErrNotFound)
+		}
 		return nil, fmt.Errorf("insert pending image for job %s: %w", jobID, err)
 	}
 
@@ -359,7 +364,7 @@ func (s *ImageService) toResult(ctx context.Context, img *store.Image) (*ImageRe
 	}
 	return &ImageResult{
 		ID:          uuid.UUID(img.ID.Bytes).String(),
-		RoomID:      img.RoomID,
+		RoomID:      uuid.UUID(img.RoomID.Bytes).String(),
 		URL:         url,
 		ContentType: img.ContentType,
 		CreatedAt:   img.CreatedAt.Time,

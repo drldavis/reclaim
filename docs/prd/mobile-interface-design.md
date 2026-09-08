@@ -131,7 +131,7 @@ type NewRoomFormValues = {
 // Item picker rendered as a bottom sheet; sheet visibility in local state.
 
 // On confirm:
-//   PATCH /jobs/{id}          — append room to rooms JSONB array
+//   PATCH /jobs/{id}          — append a relational room; response includes the ordered rooms array
 //   POST /jobs/{id}/line-items — one per selected item, with quantities[roomId] = ""
 //   router.back()             — return to job detail
 
@@ -147,7 +147,7 @@ type RoomViewScreenProps = void
 
 type RoomViewParams = {
   id: string      // jobId
-  roomId: string  // room UUID (references job.rooms[n].id)
+  roomId: string  // room UUID (references a room owned by the job)
 }
 
 function useRoomView(jobId: string, roomId: string): {

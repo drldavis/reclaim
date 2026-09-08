@@ -137,7 +137,7 @@ func confirmRaceImage(status string) *store.Image {
 		ID:           pgtype.UUID{Bytes: imageID, Valid: true},
 		TenantID:     pgtype.UUID{Bytes: tenantID, Valid: true},
 		JobID:        pgtype.UUID{Bytes: jobID, Valid: true},
-		RoomID:       "room-1",
+		RoomID:       pgtype.UUID{Bytes: uuid.MustParse("33333333-3333-3333-3333-333333333331"), Valid: true},
 		ObjectKey:    "images/tenant/job/image.jpg",
 		ContentType:  "image/jpeg",
 		CreatedAt:    pgtype.Timestamptz{Time: time.Now(), Valid: true},

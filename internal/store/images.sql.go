@@ -97,38 +97,6 @@ func (q *Queries) DeleteImage(ctx context.Context, arg *DeleteImageParams) error
 	return err
 }
 
-const deleteImagesByRoom = `-- name: DeleteImagesByRoom :many
-DELETE FROM images
-WHERE job_id = $1 AND tenant_id = $2 AND room_id = $3
-RETURNING object_key
-`
-
-type DeleteImagesByRoomParams struct {
-	JobID    pgtype.UUID `json:"job_id"`
-	TenantID pgtype.UUID `json:"tenant_id"`
-	RoomID   string      `json:"room_id"`
-}
-
-func (q *Queries) DeleteImagesByRoom(ctx context.Context, arg *DeleteImagesByRoomParams) ([]string, error) {
-	rows, err := q.db.Query(ctx, deleteImagesByRoom, arg.JobID, arg.TenantID, arg.RoomID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []string
-	for rows.Next() {
-		var object_key string
-		if err := rows.Scan(&object_key); err != nil {
-			return nil, err
-		}
-		items = append(items, object_key)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const deletePendingImage = `-- name: DeletePendingImage :execrows
 DELETE FROM images
 WHERE id = $1
@@ -214,7 +182,15 @@ INSERT INTO images (
   id, tenant_id, job_id, room_id, object_key, content_type, created_by,
   upload_status, expected_size
 )
-VALUES ($1, $2, $3, $4, $5, $6, $7, 'PENDING', $8)
+SELECT $1, $2, $3, $4, $5, $6, $7, 'PENDING', $8
+WHERE EXISTS (
+  SELECT 1
+  FROM rooms r
+  JOIN jobs j ON j.id = r.job_id
+  WHERE r.id = $4::uuid
+    AND r.job_id = $3
+    AND j.tenant_id = $2
+)
 RETURNING id, tenant_id, job_id, room_id, object_key, content_type, created_by, created_at, upload_status, expected_size
 `
 
@@ -222,7 +198,7 @@ type InsertPendingImageParams struct {
 	ID           pgtype.UUID `json:"id"`
 	TenantID     pgtype.UUID `json:"tenant_id"`
 	JobID        pgtype.UUID `json:"job_id"`
-	RoomID       string      `json:"room_id"`
+	RoomID       pgtype.UUID `json:"room_id"`
 	ObjectKey    string      `json:"object_key"`
 	ContentType  string      `json:"content_type"`
 	CreatedBy    pgtype.UUID `json:"created_by"`
@@ -254,6 +230,39 @@ func (q *Queries) InsertPendingImage(ctx context.Context, arg *InsertPendingImag
 		&i.ExpectedSize,
 	)
 	return &i, err
+}
+
+const listImageObjectKeysByRoom = `-- name: ListImageObjectKeysByRoom :many
+SELECT object_key
+FROM images
+WHERE job_id = $1 AND tenant_id = $2 AND room_id = $3
+FOR UPDATE
+`
+
+type ListImageObjectKeysByRoomParams struct {
+	JobID    pgtype.UUID `json:"job_id"`
+	TenantID pgtype.UUID `json:"tenant_id"`
+	RoomID   pgtype.UUID `json:"room_id"`
+}
+
+func (q *Queries) ListImageObjectKeysByRoom(ctx context.Context, arg *ListImageObjectKeysByRoomParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, listImageObjectKeysByRoom, arg.JobID, arg.TenantID, arg.RoomID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var object_key string
+		if err := rows.Scan(&object_key); err != nil {
+			return nil, err
+		}
+		items = append(items, object_key)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listImagesByJob = `-- name: ListImagesByJob :many
