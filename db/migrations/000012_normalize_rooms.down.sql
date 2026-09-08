@@ -2,6 +2,7 @@ BEGIN;
 
 TRUNCATE images;
 
+DROP INDEX IF EXISTS images_room_job_tenant_idx;
 ALTER TABLE images DROP CONSTRAINT images_room_job_fkey;
 ALTER TABLE images
   ALTER COLUMN room_id TYPE TEXT USING room_id::text;

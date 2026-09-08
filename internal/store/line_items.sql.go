@@ -12,17 +12,6 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-const deleteEmptyLineItemsByJob = `-- name: DeleteEmptyLineItemsByJob :exec
-DELETE FROM line_items
-WHERE job_id = $1
-  AND item_data = '{}'::jsonb
-`
-
-func (q *Queries) DeleteEmptyLineItemsByJob(ctx context.Context, jobID pgtype.UUID) error {
-	_, err := q.db.Exec(ctx, deleteEmptyLineItemsByJob, jobID)
-	return err
-}
-
 const deleteLineItem = `-- name: DeleteLineItem :exec
 DELETE FROM line_items WHERE id = $1
 `
@@ -127,11 +116,19 @@ func (q *Queries) ListLineItemsByJob(ctx context.Context, arg *ListLineItemsByJo
 }
 
 const removeLineItemRoomValue = `-- name: RemoveLineItemRoomValue :exec
+WITH deleted_items AS (
+  DELETE FROM line_items
+  WHERE job_id = $2
+    AND item_data ? $1::text
+    AND (item_data - $1::text) = '{}'::jsonb
+  RETURNING id
+)
 UPDATE line_items
 SET item_data = item_data - $1::text,
     updated_at = NOW()
 WHERE job_id = $2
   AND item_data ? $1::text
+  AND id NOT IN (SELECT id FROM deleted_items)
 `
 
 type RemoveLineItemRoomValueParams struct {

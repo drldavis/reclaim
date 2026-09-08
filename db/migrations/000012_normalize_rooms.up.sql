@@ -26,8 +26,7 @@ ALTER TABLE images
   ADD CONSTRAINT images_room_job_fkey
     FOREIGN KEY (room_id, job_id) REFERENCES rooms(id, job_id) ON DELETE CASCADE;
 
-DROP INDEX IF EXISTS images_tenant_id_idx;
-CREATE INDEX images_tenant_id_idx ON images(tenant_id);
+CREATE INDEX images_room_job_tenant_idx ON images(room_id, job_id, tenant_id);
 
 ALTER TABLE jobs DROP COLUMN rooms;
 

@@ -46,12 +46,8 @@ const (
 	maxSearchTokens = 10
 )
 
-func NewJobService(q jobStore, objects JobObjectStore) *JobService {
-	return &JobService{q: q, objects: objects}
-}
-
-func (s *JobService) SetRoomMutator(rooms roomMutator) {
-	s.rooms = rooms
+func NewJobService(q jobStore, rooms roomMutator, objects JobObjectStore) *JobService {
+	return &JobService{q: q, rooms: rooms, objects: objects}
 }
 
 type RoomResult struct {
@@ -336,9 +332,6 @@ func (s *JobService) UpdateWaterCategory(
 }
 
 func (s *JobService) AppendRoom(ctx context.Context, jobID, tenantID string, p AppendRoomParams) (*JobResult, error) {
-	if s.rooms == nil {
-		return nil, fmt.Errorf("room mutation store is not configured")
-	}
 	jid, err := parseUUID(jobID)
 	if err != nil {
 		return nil, fmt.Errorf("%w: invalid jobID", ErrNotFound)
@@ -362,9 +355,6 @@ func (s *JobService) AppendRoom(ctx context.Context, jobID, tenantID string, p A
 }
 
 func (s *JobService) RemoveRoom(ctx context.Context, jobID, tenantID, roomID string) (*JobResult, error) {
-	if s.rooms == nil {
-		return nil, fmt.Errorf("room mutation store is not configured")
-	}
 	jid, err := parseUUID(jobID)
 	if err != nil {
 		return nil, fmt.Errorf("%w: invalid jobID", ErrNotFound)

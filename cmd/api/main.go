@@ -156,8 +156,7 @@ func main() {
 	api.GET("/me", userHandler.GetMe)
 	api.PATCH("/me", userHandler.UpdateMe)
 
-	jobService := service.NewJobService(queries, r2Client)
-	jobService.SetRoomMutator(store.NewRoomMutationStore(pool))
+	jobService := service.NewJobService(queries, store.NewRoomMutationStore(pool), r2Client)
 	jobHandler := handler.NewJobHandler(jobService)
 	api.GET("/jobs", jobHandler.List)
 	api.POST("/jobs", jobHandler.Create)

@@ -426,6 +426,9 @@ func TestImages(t *testing.T) {
 			},
 		})
 		require.NotEmpty(t, lineItemID)
+		mustCreate(t, http.MethodPost, "/api/v1/jobs/"+exportJobID+"/line-items", map[string]interface{}{
+			"item_name": "PPE",
+		})
 
 		kitchenBytes := []byte("kitchen jpeg bytes")
 		kitchenImage := uploadAndConfirmImage(
@@ -515,9 +518,10 @@ func TestImages(t *testing.T) {
 		remainingItems := doRequest(t, http.MethodGet, "/api/v1/jobs/"+exportJobID+"/line-items", nil)
 		defer remainingItems.Body.Close()
 		require.Equal(t, http.StatusOK, remainingItems.StatusCode)
-		var items []json.RawMessage
+		var items []map[string]interface{}
 		readJSON(t, remainingItems, &items)
-		assert.Empty(t, items, "deleting the only room value must remove the empty line item")
+		require.Len(t, items, 1, "deleting a room must not remove unrelated empty line items")
+		assert.Equal(t, "PPE", items[0]["item_name"])
 
 		afterDelete := doRequest(
 			t,

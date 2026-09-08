@@ -58,7 +58,7 @@ func (*searchFakeStore) ListRoomsByJobs(context.Context, *store.ListRoomsByJobsP
 func listSearchPatterns(t *testing.T, raw string) []string {
 	t.Helper()
 	fakeStore := &searchFakeStore{}
-	svc := NewJobService(fakeStore, nil)
+	svc := NewJobService(fakeStore, nil, nil)
 
 	_, err := svc.ListJobs(context.Background(), searchTenantID, raw, 20, 0)
 	require.NoError(t, err)
