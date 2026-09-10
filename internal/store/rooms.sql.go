@@ -25,12 +25,11 @@ func (q *Queries) DeleteRoom(ctx context.Context, arg *DeleteRoomParams) error {
 	return err
 }
 
-const insertRoomAtEnd = `-- name: InsertRoomAtEnd :one
+const insertRoomAtEnd = `-- name: InsertRoomAtEnd :exec
 INSERT INTO rooms (job_id, name, sort_order)
 SELECT $1, $2, COALESCE(MAX(sort_order) + 1, 0)
 FROM rooms
 WHERE job_id = $1
-RETURNING id, job_id, name, sort_order, created_at
 `
 
 type InsertRoomAtEndParams struct {
@@ -38,17 +37,9 @@ type InsertRoomAtEndParams struct {
 	Name  string      `json:"name"`
 }
 
-func (q *Queries) InsertRoomAtEnd(ctx context.Context, arg *InsertRoomAtEndParams) (*Room, error) {
-	row := q.db.QueryRow(ctx, insertRoomAtEnd, arg.JobID, arg.Name)
-	var i Room
-	err := row.Scan(
-		&i.ID,
-		&i.JobID,
-		&i.Name,
-		&i.SortOrder,
-		&i.CreatedAt,
-	)
-	return &i, err
+func (q *Queries) InsertRoomAtEnd(ctx context.Context, arg *InsertRoomAtEndParams) error {
+	_, err := q.db.Exec(ctx, insertRoomAtEnd, arg.JobID, arg.Name)
+	return err
 }
 
 const listRoomsByJob = `-- name: ListRoomsByJob :many
@@ -65,15 +56,23 @@ type ListRoomsByJobParams struct {
 	TenantID pgtype.UUID `json:"tenant_id"`
 }
 
-func (q *Queries) ListRoomsByJob(ctx context.Context, arg *ListRoomsByJobParams) ([]*Room, error) {
+type ListRoomsByJobRow struct {
+	ID        pgtype.UUID        `json:"id"`
+	JobID     pgtype.UUID        `json:"job_id"`
+	Name      string             `json:"name"`
+	SortOrder int32              `json:"sort_order"`
+	CreatedAt pgtype.Timestamptz `json:"created_at"`
+}
+
+func (q *Queries) ListRoomsByJob(ctx context.Context, arg *ListRoomsByJobParams) ([]*ListRoomsByJobRow, error) {
 	rows, err := q.db.Query(ctx, listRoomsByJob, arg.JobID, arg.TenantID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []*Room
+	var items []*ListRoomsByJobRow
 	for rows.Next() {
-		var i Room
+		var i ListRoomsByJobRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.JobID,
@@ -105,15 +104,23 @@ type ListRoomsByJobsParams struct {
 	TenantID pgtype.UUID   `json:"tenant_id"`
 }
 
-func (q *Queries) ListRoomsByJobs(ctx context.Context, arg *ListRoomsByJobsParams) ([]*Room, error) {
+type ListRoomsByJobsRow struct {
+	ID        pgtype.UUID        `json:"id"`
+	JobID     pgtype.UUID        `json:"job_id"`
+	Name      string             `json:"name"`
+	SortOrder int32              `json:"sort_order"`
+	CreatedAt pgtype.Timestamptz `json:"created_at"`
+}
+
+func (q *Queries) ListRoomsByJobs(ctx context.Context, arg *ListRoomsByJobsParams) ([]*ListRoomsByJobsRow, error) {
 	rows, err := q.db.Query(ctx, listRoomsByJobs, arg.JobIds, arg.TenantID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []*Room
+	var items []*ListRoomsByJobsRow
 	for rows.Next() {
-		var i Room
+		var i ListRoomsByJobsRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.JobID,
@@ -152,7 +159,7 @@ func (q *Queries) LockJobForRoomMutation(ctx context.Context, arg *LockJobForRoo
 }
 
 const lockRoomForDeletion = `-- name: LockRoomForDeletion :one
-SELECT r.id, r.job_id, r.name, r.sort_order, r.created_at
+SELECT r.id
 FROM rooms r
 JOIN jobs j ON j.id = r.job_id
 WHERE r.id = $1
@@ -167,17 +174,11 @@ type LockRoomForDeletionParams struct {
 	TenantID pgtype.UUID `json:"tenant_id"`
 }
 
-func (q *Queries) LockRoomForDeletion(ctx context.Context, arg *LockRoomForDeletionParams) (*Room, error) {
+func (q *Queries) LockRoomForDeletion(ctx context.Context, arg *LockRoomForDeletionParams) (pgtype.UUID, error) {
 	row := q.db.QueryRow(ctx, lockRoomForDeletion, arg.ID, arg.JobID, arg.TenantID)
-	var i Room
-	err := row.Scan(
-		&i.ID,
-		&i.JobID,
-		&i.Name,
-		&i.SortOrder,
-		&i.CreatedAt,
-	)
-	return &i, err
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
 }
 
 const touchJob = `-- name: TouchJob :exec

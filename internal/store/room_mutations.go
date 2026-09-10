@@ -33,7 +33,7 @@ func (s *RoomMutationStore) CreateRoom(ctx context.Context, jobID, tenantID pgty
 	if _, err := q.LockJobForRoomMutation(ctx, &LockJobForRoomMutationParams{ID: jobID, TenantID: tenantID}); err != nil {
 		return err
 	}
-	if _, err := q.InsertRoomAtEnd(ctx, &InsertRoomAtEndParams{JobID: jobID, Name: name}); err != nil {
+	if err := q.InsertRoomAtEnd(ctx, &InsertRoomAtEndParams{JobID: jobID, Name: name}); err != nil {
 		return fmt.Errorf("insert room: %w", err)
 	}
 	if err := q.TouchJob(ctx, &TouchJobParams{ID: jobID, TenantID: tenantID}); err != nil {

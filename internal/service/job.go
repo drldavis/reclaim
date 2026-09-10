@@ -26,8 +26,8 @@ type jobStore interface {
 	UpdateJobFields(context.Context, *store.UpdateJobFieldsParams) (*store.Job, error)
 	UpdateJobWaterCategory(context.Context, *store.UpdateJobWaterCategoryParams) (pgtype.Text, error)
 	DeleteJob(context.Context, *store.DeleteJobParams) (pgtype.Text, error)
-	ListRoomsByJob(context.Context, *store.ListRoomsByJobParams) ([]*store.Room, error)
-	ListRoomsByJobs(context.Context, *store.ListRoomsByJobsParams) ([]*store.Room, error)
+	ListRoomsByJob(context.Context, *store.ListRoomsByJobParams) ([]*store.ListRoomsByJobRow, error)
+	ListRoomsByJobs(context.Context, *store.ListRoomsByJobsParams) ([]*store.ListRoomsByJobsRow, error)
 }
 
 type roomMutator interface {
@@ -104,8 +104,8 @@ func (s *JobService) ListJobs(ctx context.Context, tenantID, search string, limi
 	return s.decorateJobs(ctx, tid, jobs)
 }
 
-func roomResult(room *store.Room) RoomResult {
-	return RoomResult{ID: room.ID.String(), Name: room.Name}
+func roomResult(id pgtype.UUID, name string) RoomResult {
+	return RoomResult{ID: id.String(), Name: name}
 }
 
 func (s *JobService) decorateJobs(ctx context.Context, tenantID pgtype.UUID, jobs []*store.Job) ([]*JobResult, error) {
@@ -123,7 +123,7 @@ func (s *JobService) decorateJobs(ctx context.Context, tenantID pgtype.UUID, job
 	}
 	byJob := make(map[string][]RoomResult, len(jobs))
 	for _, room := range rooms {
-		byJob[room.JobID.String()] = append(byJob[room.JobID.String()], roomResult(room))
+		byJob[room.JobID.String()] = append(byJob[room.JobID.String()], roomResult(room.ID, room.Name))
 	}
 	for i, job := range jobs {
 		rooms := byJob[job.ID.String()]
@@ -142,7 +142,7 @@ func (s *JobService) decorateJob(ctx context.Context, tenantID pgtype.UUID, job 
 	}
 	result := &JobResult{Job: job, Rooms: make([]RoomResult, 0, len(rooms))}
 	for _, room := range rooms {
-		result.Rooms = append(result.Rooms, roomResult(room))
+		result.Rooms = append(result.Rooms, roomResult(room.ID, room.Name))
 	}
 	return result, nil
 }

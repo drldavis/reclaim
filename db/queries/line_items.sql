@@ -63,9 +63,9 @@ WITH deleted_items AS (
     AND (item_data - sqlc.arg('room_id')::text) = '{}'::jsonb
   RETURNING id
 )
-UPDATE line_items
-SET item_data = item_data - sqlc.arg('room_id')::text,
+UPDATE line_items AS li
+SET item_data = li.item_data - sqlc.arg('room_id')::text,
     updated_at = NOW()
-WHERE job_id = sqlc.arg('job_id')
-  AND item_data ? sqlc.arg('room_id')::text
-  AND id NOT IN (SELECT id FROM deleted_items);
+WHERE li.job_id = sqlc.arg('job_id')
+  AND li.item_data ? sqlc.arg('room_id')::text
+  AND li.id NOT IN (SELECT id FROM deleted_items);

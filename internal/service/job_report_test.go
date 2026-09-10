@@ -27,7 +27,7 @@ var jobReportTestNow = time.Date(2026, 9, 1, 18, 30, 0, 0, time.UTC)
 
 type jobReportFakeStore struct {
 	job       *store.Job
-	rooms     []*store.Room
+	rooms     []*store.ListRoomsByJobRow
 	lineItems []*store.LineItem
 	images    []*store.Image
 	readings  []*store.DailyHumidityReading
@@ -53,7 +53,7 @@ func (f *jobReportFakeStore) ListLineItemsByJob(_ context.Context, arg *store.Li
 	return f.lineItems, nil
 }
 
-func (f *jobReportFakeStore) ListRoomsByJob(_ context.Context, arg *store.ListRoomsByJobParams) ([]*store.Room, error) {
+func (f *jobReportFakeStore) ListRoomsByJob(_ context.Context, arg *store.ListRoomsByJobParams) ([]*store.ListRoomsByJobRow, error) {
 	if f.job == nil || arg.JobID != f.job.ID || arg.TenantID != f.job.TenantID {
 		return nil, pgx.ErrNoRows
 	}
@@ -605,10 +605,10 @@ func newJobReportTestStore(rooms string, lineItems []*store.LineItem, images []*
 	if err := json.Unmarshal([]byte(rooms), &roomInputs); err != nil {
 		panic(err)
 	}
-	roomRows := make([]*store.Room, 0, len(roomInputs))
+	roomRows := make([]*store.ListRoomsByJobRow, 0, len(roomInputs))
 	for index, room := range roomInputs {
 		roomID := testRoomUUID(room.ID)
-		roomRows = append(roomRows, &store.Room{
+		roomRows = append(roomRows, &store.ListRoomsByJobRow{
 			ID: pgtype.UUID{Bytes: roomID, Valid: true}, JobID: pgtype.UUID{Bytes: jobID, Valid: true},
 			Name: room.Name, SortOrder: int32(index),
 		})
