@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Pressable, TouchableOpacity, View } from 'react-native';
+import { Keyboard, Pressable, TouchableOpacity, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   BottomSheetBackdrop,
@@ -55,6 +55,12 @@ export function SelectItemSheet({
       else next.add(name);
       return next;
     });
+  }
+
+  function handleItemPress(name: string) {
+    toggleLocal(name);
+    setSearch('');
+    Keyboard.dismiss();
   }
 
   const handleDone = useCallback(async () => {
@@ -152,12 +158,12 @@ export function SelectItemSheet({
           const isSelected = localSelected.has(item.name);
           return (
             <Pressable
-              onPress={() => toggleLocal(item.name)}
+              onPress={() => handleItemPress(item.name)}
               className="px-4 py-5 border-b border-border"
             >
               <Checkbox
                 checked={isSelected}
-                onPress={() => toggleLocal(item.name)}
+                onPress={() => handleItemPress(item.name)}
                 label={item.name}
               />
             </Pressable>
