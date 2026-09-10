@@ -47,11 +47,11 @@ func (*searchFakeStore) DeleteJob(context.Context, *store.DeleteJobParams) (pgty
 	panic("unexpected DeleteJob")
 }
 
-func (*searchFakeStore) ListRoomsByJob(context.Context, *store.ListRoomsByJobParams) ([]*store.Room, error) {
+func (*searchFakeStore) ListRoomsByJob(context.Context, *store.ListRoomsByJobParams) ([]*store.ListRoomsByJobRow, error) {
 	panic("unexpected ListRoomsByJob")
 }
 
-func (*searchFakeStore) ListRoomsByJobs(context.Context, *store.ListRoomsByJobsParams) ([]*store.Room, error) {
+func (*searchFakeStore) ListRoomsByJobs(context.Context, *store.ListRoomsByJobsParams) ([]*store.ListRoomsByJobsRow, error) {
 	panic("unexpected ListRoomsByJobs")
 }
 

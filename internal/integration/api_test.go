@@ -233,6 +233,13 @@ func buildApp(pool *pgxpool.Pool, queries *store.Queries, renderer service.JobRe
 	api.PUT("/jobs/:jobId/humidity-readings/:readingId", humidityReadingsH.ReplaceReading)
 	api.DELETE("/jobs/:jobId/humidity-readings/:readingId", humidityReadingsH.DeleteReading)
 
+	moistureReadingsH := handler.NewMoistureReadingsHandler(
+		service.NewMoistureReadingsService(store.NewRoomMoistureReadingsStore(pool), time.Now),
+	)
+	api.GET("/jobs/:jobId/rooms/:roomId/moisture-readings", moistureReadingsH.Get)
+	api.PUT("/jobs/:jobId/rooms/:roomId/moisture-readings/:loggedDate", moistureReadingsH.ReplaceDay)
+	api.DELETE("/jobs/:jobId/rooms/:roomId/moisture-readings/:loggedDate", moistureReadingsH.DeleteDay)
+
 	liH := handler.NewLineItemHandler(service.NewLineItemService(queries))
 	api.GET("/jobs/:id/line-items", liH.List)
 	api.POST("/jobs/:id/line-items", liH.Create)

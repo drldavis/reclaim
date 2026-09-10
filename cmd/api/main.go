@@ -173,6 +173,13 @@ func main() {
 	api.PUT("/jobs/:jobId/humidity-readings/:readingId", humidityReadingsHandler.ReplaceReading)
 	api.DELETE("/jobs/:jobId/humidity-readings/:readingId", humidityReadingsHandler.DeleteReading)
 
+	moistureReadingsHandler := handler.NewMoistureReadingsHandler(
+		service.NewMoistureReadingsService(store.NewRoomMoistureReadingsStore(pool), time.Now),
+	)
+	api.GET("/jobs/:jobId/rooms/:roomId/moisture-readings", moistureReadingsHandler.Get)
+	api.PUT("/jobs/:jobId/rooms/:roomId/moisture-readings/:loggedDate", moistureReadingsHandler.ReplaceDay)
+	api.DELETE("/jobs/:jobId/rooms/:roomId/moisture-readings/:loggedDate", moistureReadingsHandler.DeleteDay)
+
 	lineItemHandler := handler.NewLineItemHandler(service.NewLineItemService(queries))
 	api.GET("/jobs/:id/line-items", lineItemHandler.List)
 	api.POST("/jobs/:id/line-items", lineItemHandler.Create)

@@ -45,11 +45,11 @@ func (*removeRoomFakeStore) DeleteJob(context.Context, *store.DeleteJobParams) (
 	panic("unexpected DeleteJob")
 }
 
-func (*removeRoomFakeStore) ListRoomsByJob(context.Context, *store.ListRoomsByJobParams) ([]*store.Room, error) {
+func (*removeRoomFakeStore) ListRoomsByJob(context.Context, *store.ListRoomsByJobParams) ([]*store.ListRoomsByJobRow, error) {
 	return nil, nil
 }
 
-func (*removeRoomFakeStore) ListRoomsByJobs(context.Context, *store.ListRoomsByJobsParams) ([]*store.Room, error) {
+func (*removeRoomFakeStore) ListRoomsByJobs(context.Context, *store.ListRoomsByJobsParams) ([]*store.ListRoomsByJobsRow, error) {
 	panic("unexpected ListRoomsByJobs")
 }
 

@@ -1,5 +1,5 @@
 -- name: ListRoomsByJob :many
-SELECT r.*
+SELECT r.id, r.job_id, r.name, r.sort_order, r.created_at
 FROM rooms r
 JOIN jobs j ON j.id = r.job_id
 WHERE r.job_id = $1
@@ -7,7 +7,7 @@ WHERE r.job_id = $1
 ORDER BY r.sort_order ASC;
 
 -- name: ListRoomsByJobs :many
-SELECT r.*
+SELECT r.id, r.job_id, r.name, r.sort_order, r.created_at
 FROM rooms r
 JOIN jobs j ON j.id = r.job_id
 WHERE r.job_id = ANY(sqlc.arg('job_ids')::uuid[])
@@ -21,12 +21,11 @@ WHERE id = $1
   AND tenant_id = $2
 FOR UPDATE;
 
--- name: InsertRoomAtEnd :one
+-- name: InsertRoomAtEnd :exec
 INSERT INTO rooms (job_id, name, sort_order)
 SELECT sqlc.arg('job_id'), sqlc.arg('name'), COALESCE(MAX(sort_order) + 1, 0)
 FROM rooms
-WHERE job_id = sqlc.arg('job_id')
-RETURNING *;
+WHERE job_id = sqlc.arg('job_id');
 
 -- name: TouchJob :exec
 UPDATE jobs
@@ -35,7 +34,7 @@ WHERE id = $1
   AND tenant_id = $2;
 
 -- name: LockRoomForDeletion :one
-SELECT r.*
+SELECT r.id
 FROM rooms r
 JOIN jobs j ON j.id = r.job_id
 WHERE r.id = $1

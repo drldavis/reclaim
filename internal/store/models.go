@@ -74,11 +74,12 @@ type LineItem struct {
 }
 
 type Room struct {
-	ID        pgtype.UUID        `json:"id"`
-	JobID     pgtype.UUID        `json:"job_id"`
-	Name      string             `json:"name"`
-	SortOrder int32              `json:"sort_order"`
-	CreatedAt pgtype.Timestamptz `json:"created_at"`
+	ID               pgtype.UUID        `json:"id"`
+	JobID            pgtype.UUID        `json:"job_id"`
+	Name             string             `json:"name"`
+	SortOrder        int32              `json:"sort_order"`
+	CreatedAt        pgtype.Timestamptz `json:"created_at"`
+	MoistureReadings json.RawMessage    `json:"moisture_readings"`
 }
 
 type Tenant struct {

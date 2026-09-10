@@ -36,7 +36,7 @@ type lineItemValue struct {
 // store implementation backed by a single database transaction.
 type jobReportStore interface {
 	GetJob(context.Context, *store.GetJobParams) (*store.Job, error)
-	ListRoomsByJob(context.Context, *store.ListRoomsByJobParams) ([]*store.Room, error)
+	ListRoomsByJob(context.Context, *store.ListRoomsByJobParams) ([]*store.ListRoomsByJobRow, error)
 	ListLineItemsByJob(context.Context, *store.ListLineItemsByJobParams) ([]*store.LineItem, error)
 	ListImagesForJobReport(context.Context, *store.ListImagesForJobReportParams) ([]*store.Image, error)
 	CountRecentPendingImagesByJob(context.Context, *store.CountRecentPendingImagesByJobParams) (int64, error)
@@ -243,7 +243,7 @@ func jobReportLoadLocation(timeZone string) (*time.Location, error) {
 
 func buildJobReportComposition(
 	job *store.Job,
-	rooms []*store.Room,
+	rooms []*store.ListRoomsByJobRow,
 	lineItems []*store.LineItem,
 	images []*store.Image,
 	readings []*store.DailyHumidityReading,
@@ -290,7 +290,7 @@ func buildJobReportComposition(
 	return composition, nil
 }
 
-func toReportRooms(rooms []*store.Room) []jobReportRoom {
+func toReportRooms(rooms []*store.ListRoomsByJobRow) []jobReportRoom {
 	result := make([]jobReportRoom, 0, len(rooms))
 	for _, room := range rooms {
 		result = append(result, jobReportRoom{ID: room.ID.String(), Name: room.Name})

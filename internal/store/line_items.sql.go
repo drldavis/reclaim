@@ -123,12 +123,12 @@ WITH deleted_items AS (
     AND (item_data - $1::text) = '{}'::jsonb
   RETURNING id
 )
-UPDATE line_items
-SET item_data = item_data - $1::text,
+UPDATE line_items AS li
+SET item_data = li.item_data - $1::text,
     updated_at = NOW()
-WHERE job_id = $2
-  AND item_data ? $1::text
-  AND id NOT IN (SELECT id FROM deleted_items)
+WHERE li.job_id = $2
+  AND li.item_data ? $1::text
+  AND li.id NOT IN (SELECT id FROM deleted_items)
 `
 
 type RemoveLineItemRoomValueParams struct {
