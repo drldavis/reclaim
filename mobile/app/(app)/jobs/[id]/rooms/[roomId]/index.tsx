@@ -4,23 +4,25 @@ import { ActivityIndicator, Alert, Pressable, ScrollView, View } from "react-nat
 import { Ionicons } from "@expo/vector-icons";
 import * as ImagePicker from "expo-image-picker";
 import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
-import { CameraCaptureModal } from "../../../../../components/CameraCaptureModal";
-import { LineItemSheet } from "../../../../../components/LineItemSheet";
-import { PhotoGrid } from "../../../../../components/PhotoGrid";
-import { PhotoViewer } from "../../../../../components/PhotoViewer";
-import { useRoomView, type RoomViewItem } from "../../../../../lib/hooks/useRoomView";
+import { CameraCaptureModal } from "../../../../../../components/CameraCaptureModal";
+import { LineItemSheet } from "../../../../../../components/LineItemSheet";
+import { PhotoGrid } from "../../../../../../components/PhotoGrid";
+import { PhotoViewer } from "../../../../../../components/PhotoViewer";
+import { useRoomView, type RoomViewItem } from "../../../../../../lib/hooks/useRoomView";
 import {
   useRoomPhotos,
   type UploadAsset,
-} from "../../../../../lib/hooks/useRoomPhotos";
-import type { ImageRecord } from "../../../../../lib/imageApi";
-import { useTheme } from "../../../../../lib/theme-context";
+} from "../../../../../../lib/hooks/useRoomPhotos";
+import { useMoistureReadings } from "../../../../../../lib/hooks/useMoistureReadings";
+import type { ImageRecord } from "../../../../../../lib/imageApi";
+import { formatShortDate } from "../../../../../../lib/dates";
+import { useTheme } from "../../../../../../lib/theme-context";
 import {
   ROOM_ITEMS,
   findCatalogItem,
   unitForValue,
-} from "../../../../../lib/catalogItems";
-import { SelectItemSheet } from "../../../../../components/SelectItemSheet";
+} from "../../../../../../lib/catalogItems";
+import { SelectItemSheet } from "../../../../../../components/SelectItemSheet";
 import {
   BackButton,
   Button,
@@ -28,7 +30,7 @@ import {
   ListItem,
   Separator,
   Text,
-} from "../../../../../components/ui";
+} from "../../../../../../components/ui";
 
 const PICKER_OPTIONS = {
   mediaTypes: ["images"],
@@ -85,6 +87,18 @@ export default function RoomViewScreen() {
     discardFailedUpload,
     deletePhoto,
   } = useRoomPhotos(jobId ?? "", roomId ?? "");
+  const moistureReadings = useMoistureReadings(jobId ?? "", roomId ?? "");
+
+  let moistureReadingsSubtitle = "0 days · No readings yet";
+  if (moistureReadings.isLoading && !moistureReadings.data) {
+    moistureReadingsSubtitle = "Loading…";
+  } else if (!moistureReadings.data) {
+    moistureReadingsSubtitle = "Could not load";
+  } else if (moistureReadings.data.latest_logged_date) {
+    const dayLabel = moistureReadings.data.day_count === 1 ? "day" : "days";
+    const latestDate = formatShortDate(moistureReadings.data.latest_logged_date);
+    moistureReadingsSubtitle = `${moistureReadings.data.day_count} ${dayLabel} · Latest ${latestDate}`;
+  }
 
   const [sheetVisible, setSheetVisible] = useState(false);
   const [sheetItem, setSheetItem] = useState<RoomViewItem | null>(null);
@@ -234,6 +248,35 @@ export default function RoomViewScreen() {
       />
 
       <ScrollView contentContainerStyle={{ paddingBottom: 40 }}>
+        {/* MOISTURE READINGS */}
+        <View className="px-4 pt-4">
+          <Text className="text-micro font-semibold text-hint uppercase tracking-widest mb-2">
+            Moisture Readings
+          </Text>
+          <ListCard>
+            <ListItem
+              title="Moisture Readings"
+              subtitle={moistureReadingsSubtitle}
+              onPress={() =>
+                router.push(`/jobs/${jobId}/rooms/${roomId}/moisture-readings`)
+              }
+              accessibilityLabel={`Open Moisture Readings. ${moistureReadingsSubtitle}`}
+              className="bg-card"
+            />
+          </ListCard>
+          {moistureReadings.error ? (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="self-start mt-1"
+              onPress={() => void moistureReadings.refetch()}
+              accessibilityLabel="Retry moisture readings"
+            >
+              Try Again
+            </Button>
+          ) : null}
+        </View>
+
         {/* LINE ITEMS */}
         <View className="px-4 pt-4">
           <Text className="text-micro font-semibold text-hint uppercase tracking-widest mb-2">
