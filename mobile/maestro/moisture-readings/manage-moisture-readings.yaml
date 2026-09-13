@@ -1,0 +1,88 @@
+appId: construction.reclaim
+---
+# Starts with a signed-in app and a disposable Room whose only saved Day is the
+# device-local day before today. That fixture has two Drywall rows in order:
+# 18.25% and an explicit null percentage. Supply JOB_ID, ROOM_ID, TODAY_DISPLAY
+# ("September 11, 2026"), TODAY_SHORT ("Sep 11, 2026"), and
+# FIXTURE_SHORT ("Sep 10, 2026").
+- launchApp:
+    stopApp: true
+- openLink: "reclaim:///jobs/${JOB_ID}/rooms/${ROOM_ID}"
+- runFlow:
+    when:
+      visible: "Open in.*Reclaim.*"
+    commands:
+      - tapOn: "Open"
+
+- extendedWaitUntil:
+    visible: "Open Moisture Readings. 1 day · Latest ${FIXTURE_SHORT}"
+    timeout: 30000
+- tapOn: "Open Moisture Readings.*"
+- assertVisible: "${FIXTURE_SHORT} moisture reading 1. Drywall. 18.25 percent"
+- assertVisible: "${FIXTURE_SHORT} moisture reading 2. Drywall. No percentage"
+
+- tapOn: "Add moisture readings"
+- assertVisible: "${TODAY_DISPLAY}"
+- assertVisible: "Drywall"
+- assertNotVisible: "18.25"
+- tapOn: "Percentage 1"
+- inputText: "22.5"
+
+# A dirty draft cannot be abandoned through navigation without confirmation.
+- tapOn: "Back"
+- assertVisible: "Discard changes?"
+- tapOn: "Keep Editing"
+- assertVisible: "${TODAY_DISPLAY}"
+- assertVisible: "22.5"
+
+# Nor can changing its date silently replace the draft.
+- tapOn: "Reading date"
+- swipe:
+    start: "57%,83%"
+    end: "57%,88%"
+    duration: 600
+- tapOn: "Done"
+- assertVisible: "Discard changes?"
+- tapOn: "Keep Editing"
+- assertVisible: "${TODAY_DISPLAY}"
+- assertVisible: "22.5"
+
+- tapOn: "Save moisture readings"
+- extendedWaitUntil:
+    visible: "${TODAY_SHORT} moisture reading 1. Drywall. 22.5 percent"
+    timeout: 30000
+- assertVisible: "${TODAY_SHORT}"
+- assertVisible: "${FIXTURE_SHORT}"
+
+# Edit one duplicate row without changing its sibling.
+- tapOn: "${TODAY_SHORT} moisture reading 1.*"
+- tapOn: "Edit material"
+- eraseText
+- inputText: "Wet Drywall"
+- tapOn: "Save moisture reading"
+- extendedWaitUntil:
+    visible: "${TODAY_SHORT} moisture reading 1. Wet Drywall. 22.5 percent"
+    timeout: 30000
+- assertVisible: "${TODAY_SHORT} moisture reading 2. Drywall. No percentage"
+
+# Deleting a sibling keeps the Day; deleting its final row removes the Day.
+- tapOn: "${TODAY_SHORT} moisture reading 2.*"
+- tapOn: "Delete moisture reading"
+- tapOn: "Delete"
+- extendedWaitUntil:
+    notVisible: "${TODAY_SHORT} moisture reading 2.*"
+    timeout: 30000
+- assertVisible: "${TODAY_SHORT} moisture reading 1.*"
+
+- tapOn: "${TODAY_SHORT} moisture reading 1.*"
+- tapOn: "Delete moisture reading"
+- tapOn: "Delete"
+- extendedWaitUntil:
+    notVisible: "${TODAY_SHORT}"
+    timeout: 30000
+- assertVisible: "${FIXTURE_SHORT} moisture reading 1.*"
+
+- tapOn: "Room"
+- extendedWaitUntil:
+    visible: "Open Moisture Readings. 1 day · Latest ${FIXTURE_SHORT}"
+    timeout: 30000

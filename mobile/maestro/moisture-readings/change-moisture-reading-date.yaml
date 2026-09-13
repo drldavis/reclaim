@@ -1,0 +1,76 @@
+appId: construction.reclaim
+---
+# Starts with a signed-in app and a disposable Room whose only saved Day is two
+# device-local calendar days before today. Supply JOB_ID, ROOM_ID,
+# TODAY_DISPLAY, YESTERDAY_DISPLAY, and FIXTURE_DISPLAY as long-form dates.
+# The day-wheel coordinates are calibrated for reclaim-REC-42 on
+# 4B287AE7-A840-4068-9A73-4A7D6AD824B7 (iOS 26.3).
+- launchApp:
+    stopApp: true
+- openLink: "reclaim:///jobs/${JOB_ID}/rooms/${ROOM_ID}"
+- runFlow:
+    when:
+      visible: "Open in.*Reclaim.*"
+    commands:
+      - tapOn: "Open"
+
+- extendedWaitUntil:
+    visible: "Open Moisture Readings.*"
+    timeout: 30000
+- tapOn: "Open Moisture Readings.*"
+- tapOn: "Add moisture readings"
+- assertVisible: "${TODAY_DISPLAY}"
+- tapOn:
+    text: "Material 1"
+    index: 1
+- eraseText
+- inputText: "Changed Draft"
+
+# Select unsaved yesterday, then cancel the discard dialog. Both the original
+# date and draft must remain.
+- tapOn: "Reading date"
+- swipe:
+    start: "57%,83%"
+    end: "57%,88%"
+    duration: 600
+- tapOn: "Done"
+- assertVisible: "Discard changes?"
+- tapOn: "Keep Editing"
+- assertVisible: "${TODAY_DISPLAY}"
+- assertVisible: "Changed Draft"
+
+# Repeat and accept discard. Yesterday is reseeded from saved history, with
+# copied materials and cleared percentages, and its date remains editable.
+- tapOn: "Reading date"
+- swipe:
+    start: "57%,83%"
+    end: "57%,88%"
+    duration: 600
+- tapOn: "Done"
+- tapOn: "Discard Changes"
+- assertVisible: "${YESTERDAY_DISPLAY}"
+- assertVisible: "Drywall"
+- assertNotVisible: "Changed Draft"
+- assertNotVisible: "18.25"
+
+# Dirty yesterday and select the existing fixture one wheel step earlier.
+- tapOn:
+    text: "Material 1"
+    index: 1
+- eraseText
+- inputText: "Yesterday Draft"
+- tapOn: "Reading date"
+- swipe:
+    start: "57%,83%"
+    end: "57%,88%"
+    duration: 600
+- tapOn: "Done"
+- assertVisible: "Discard changes?"
+- tapOn: "Discard Changes"
+- assertVisible: "${FIXTURE_DISPLAY}"
+- assertVisible: "18.25"
+- assertNotVisible: "Yesterday Draft"
+
+# Selecting an existing Day locks the date for the rest of this screen visit.
+- tapOn: "Reading date"
+- assertNotVisible: "Done"

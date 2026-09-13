@@ -8,10 +8,19 @@ type ListItemProps = {
   leading?: React.ReactNode;
   trailing?: React.ReactNode;
   onPress?: () => void;
+  accessibilityLabel?: string;
   className?: string;
 };
 
-export function ListItem({ title, subtitle, leading, trailing, onPress, className }: ListItemProps) {
+export function ListItem({
+  title,
+  subtitle,
+  leading,
+  trailing,
+  onPress,
+  accessibilityLabel,
+  className,
+}: ListItemProps) {
   const sharedClassName = `flex-row items-center py-3 px-4 ${className ?? ''}`;
 
   const inner = (
@@ -35,7 +44,12 @@ export function ListItem({ title, subtitle, leading, trailing, onPress, classNam
   }
 
   return (
-    <TouchableOpacity className={sharedClassName} activeOpacity={0.7} onPress={onPress}>
+    <TouchableOpacity
+      className={sharedClassName}
+      activeOpacity={0.7}
+      onPress={onPress}
+      accessibilityLabel={accessibilityLabel}
+    >
       {inner}
     </TouchableOpacity>
   );
