@@ -1,7 +1,8 @@
 import { useNavigation, usePreventRemove } from '@react-navigation/native';
+import { useHeaderHeight } from '@react-navigation/elements';
 import { Stack } from 'expo-router';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react';
-import { Alert, ScrollView, View } from 'react-native';
+import { Alert, KeyboardAvoidingView, Platform, ScrollView, View } from 'react-native';
 import { Controller, type FieldPath, useForm, useFormState, useWatch } from 'react-hook-form';
 import { ApiError } from '../lib/api';
 import { resolveCalendarDay, resolveDeviceTimeZone } from '../lib/dates';
@@ -35,6 +36,7 @@ type HumidityReadingFormProps = {
 
 export function HumidityReadingForm({ jobId, reading, onSaved }: HumidityReadingFormProps) {
   const navigation = useNavigation();
+  const headerHeight = useHeaderHeight();
   const isEdit = reading !== undefined;
   const readingsQuery = useHumidityReadings(jobId);
   const createReading = useCreateHumidityReading(jobId);
@@ -190,64 +192,70 @@ export function HumidityReadingForm({ jobId, reading, onSaved }: HumidityReading
           gestureEnabled: !isBusy,
         }}
       />
-      <ScrollView
+      <KeyboardAvoidingView
         className="flex-1 bg-background"
-        contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 40 }}
-        keyboardShouldPersistTaps="handled"
-        keyboardDismissMode="on-drag"
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        keyboardVerticalOffset={headerHeight}
       >
-        <View className="pt-4">
-          <Controller
-            control={control}
-            name="loggedDate"
-            render={({ field: { value, onChange, onBlur }, fieldState: { error } }) => (
-              <DateInput
-                label="Reading date"
-                value={value}
-                onChange={(nextValue) => {
-                  clearErrors('loggedDate');
-                  setFormError(null);
-                  onChange(nextValue);
-                }}
-                onBlur={onBlur}
-                error={error?.message}
-                disabled={isBusy}
-                maximumDate={new Date()}
-                clearable={false}
-              />
-            )}
-          />
-        </View>
-
-        {HUMIDITY_READING_LOCATIONS.map(({ key }) => (
-          <HumidityReadingGroup
-            key={key}
-            location={key}
-            control={control}
-            clearErrors={clearErrors}
-            disabled={isBusy}
-          />
-        ))}
-
-        {formError ? (
-          <Text accessibilityRole="alert" className="text-caption text-destructive mt-4">
-            {formError}
-          </Text>
-        ) : null}
-
-        {isEdit ? (
-          <View className="mt-8">
-            <Button
-              variant="destructive"
-              onPress={confirmDelete}
-              disabled={isBusy}
-              accessibilityLabel="Delete Reading"
-            >
-              Delete Reading
-            </Button>
+        <ScrollView
+          className="flex-1"
+          contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 40 }}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
+        >
+          <View className="pt-4">
+            <Controller
+              control={control}
+              name="loggedDate"
+              render={({ field: { value, onChange, onBlur }, fieldState: { error } }) => (
+                <DateInput
+                  label="Reading date"
+                  value={value}
+                  onChange={(nextValue) => {
+                    clearErrors('loggedDate');
+                    setFormError(null);
+                    onChange(nextValue);
+                  }}
+                  onBlur={onBlur}
+                  error={error?.message}
+                  disabled={isBusy}
+                  maximumDate={new Date()}
+                  clearable={false}
+                />
+              )}
+            />
           </View>
-        ) : null}
-      </ScrollView>
+
+          {HUMIDITY_READING_LOCATIONS.map(({ key }) => (
+            <HumidityReadingGroup
+              key={key}
+              location={key}
+              control={control}
+              clearErrors={clearErrors}
+              disabled={isBusy}
+            />
+          ))}
+
+          {formError ? (
+            <Text accessibilityRole="alert" className="text-caption text-destructive mt-4">
+              {formError}
+            </Text>
+          ) : null}
+
+          {isEdit ? (
+            <View className="mt-8">
+              <Button
+                variant="destructive"
+                onPress={confirmDelete}
+                disabled={isBusy}
+                accessibilityLabel="Delete Reading"
+              >
+                Delete Reading
+              </Button>
+            </View>
+          ) : null}
+        </ScrollView>
+      </KeyboardAvoidingView>
     </>
   );
 }

@@ -1,11 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import DateTimePicker, { DateTimePickerEvent } from '@react-native-community/datetimepicker';
 import { Keyboard, Platform, Pressable, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { BottomSheetBackdrop, BottomSheetModal, BottomSheetView } from '@gorhom/bottom-sheet';
-import type { BottomSheetBackdropProps } from '@gorhom/bottom-sheet';
 import { useColorScheme } from 'nativewind';
-import { useTheme } from '../../lib/theme-context';
 import { Input } from './input';
 import { Text } from './text';
 
@@ -48,16 +44,10 @@ export function DateInput({
   maximumDate,
   clearable = true,
 }: DateInputProps) {
-  const t = useTheme();
   const { colorScheme } = useColorScheme();
-  const { bottom } = useSafeAreaInsets();
-  const sheetRef = useRef<BottomSheetModal>(null);
   const keyboardHideSubscriptionRef = useRef<ReturnType<typeof Keyboard.addListener> | null>(null);
-  // iOS: the spinner edits a draft; any dismissal commits it, unless Clear ran.
   const [draft, setDraft] = useState<Date>(new Date());
-  const clearedRef = useRef(false);
-  // Android: the native dialog manages its own lifecycle, so keep the old flow.
-  const [showAndroidPicker, setShowAndroidPicker] = useState(false);
+  const [isPickerVisible, setPickerVisible] = useState(false);
 
   useEffect(
     () => () => {
@@ -66,59 +56,48 @@ export function DateInput({
     [],
   );
 
-  const presentSheet = () => {
-    sheetRef.current?.present();
-  };
-
   const handlePress = () => {
     if (disabled) return;
     if (Platform.OS === 'android') {
-      setShowAndroidPicker(true);
+      setPickerVisible(true);
       return;
     }
-    clearedRef.current = false;
     setDraft(parsePickerDate(value));
 
     if (!Keyboard.isVisible()) {
-      presentSheet();
+      setPickerVisible(true);
       return;
     }
 
-    // BottomSheetModal's interactive keyboard handling can leave a dynamically
-    // sized sheet in a temporary position. Wait until the form keyboard is gone
-    // before presenting this picker, which has no text input of its own.
+    // Let the text keyboard finish closing before the inline picker expands the
+    // form. Running both layout changes together can leave the picker partially
+    // outside the visible scroll area.
     keyboardHideSubscriptionRef.current?.remove();
     keyboardHideSubscriptionRef.current = Keyboard.addListener('keyboardDidHide', () => {
       keyboardHideSubscriptionRef.current?.remove();
       keyboardHideSubscriptionRef.current = null;
-      presentSheet();
+      setPickerVisible(true);
     });
     Keyboard.dismiss();
   };
 
   const handleAndroidChange = (_event: DateTimePickerEvent, selectedDate?: Date) => {
-    setShowAndroidPicker(false);
+    setPickerVisible(false);
     if (selectedDate) onChange(toIsoDate(selectedDate));
     onBlur?.();
   };
 
   const handleClear = () => {
-    clearedRef.current = true;
     onChange('');
-    sheetRef.current?.dismiss();
-  };
-
-  const handleDismiss = () => {
-    if (!clearedRef.current) onChange(toIsoDate(draft));
+    setPickerVisible(false);
     onBlur?.();
   };
 
-  const renderBackdrop = useCallback(
-    (props: BottomSheetBackdropProps) => (
-      <BottomSheetBackdrop {...props} disappearsOnIndex={-1} appearsOnIndex={0} pressBehavior="close" />
-    ),
-    [],
-  );
+  const handleDone = () => {
+    onChange(toIsoDate(draft));
+    setPickerVisible(false);
+    onBlur?.();
+  };
 
   const displayValue = formatDisplayDate(value);
 
@@ -130,7 +109,7 @@ export function DateInput({
         accessibilityRole="button"
         accessibilityLabel={error ? `${label ?? 'Date'}. ${error}` : label}
         accessibilityValue={{ text: displayValue }}
-        accessibilityState={{ disabled }}
+        accessibilityState={{ disabled, expanded: isPickerVisible }}
       >
         <Input
           label={label}
@@ -143,7 +122,7 @@ export function DateInput({
           accessibilityState={{ disabled }}
         />
       </Pressable>
-      {Platform.OS === 'android' && showAndroidPicker && (
+      {Platform.OS === 'android' && isPickerVisible && (
         <DateTimePicker
           mode="date"
           display="spinner"
@@ -152,44 +131,43 @@ export function DateInput({
           maximumDate={maximumDate}
         />
       )}
-      {Platform.OS === 'ios' && (
-        <BottomSheetModal
-          ref={sheetRef}
-          accessible={false}
-          enableDynamicSizing
-          onDismiss={handleDismiss}
-          backdropComponent={renderBackdrop}
-          enablePanDownToClose
-          backgroundStyle={{ backgroundColor: t.card }}
-          handleIndicatorStyle={{ backgroundColor: t.mutedForeground }}
-        >
-          <BottomSheetView style={{ paddingBottom: Math.max(bottom, 24) }}>
-            <View className="flex-row items-center justify-between px-4 pb-1">
-              {clearable ? (
-                <Pressable onPress={handleClear} hitSlop={8} disabled={!value} className={value ? '' : 'opacity-0'}>
-                  <Text className="text-body text-destructive">Clear</Text>
-                </Pressable>
-              ) : (
-                <View className="w-11" />
-              )}
-              {label ? <Text className="text-body font-semibold">{label}</Text> : null}
-              <Pressable onPress={() => sheetRef.current?.dismiss()} hitSlop={8}>
-                <Text className="text-body font-semibold text-primary">Done</Text>
+      {Platform.OS === 'ios' && isPickerVisible && (
+        <View className="mt-2 overflow-hidden rounded-xl border border-border bg-card">
+          <View className="flex-row items-center justify-between px-4 pt-3 pb-1">
+            {clearable ? (
+              <Pressable
+                onPress={handleClear}
+                hitSlop={8}
+                disabled={!value}
+                className={value ? '' : 'opacity-0'}
+              >
+                <Text className="text-body text-destructive">Clear</Text>
               </Pressable>
-            </View>
-            <DateTimePicker
-              mode="date"
-              display="spinner"
-              value={draft}
-              maximumDate={maximumDate}
-              onChange={(_event: DateTimePickerEvent, selectedDate?: Date) => {
-                if (selectedDate) setDraft(selectedDate);
-              }}
-              themeVariant={colorScheme === 'dark' ? 'dark' : 'light'}
-              style={{ alignSelf: 'center' }}
-            />
-          </BottomSheetView>
-        </BottomSheetModal>
+            ) : (
+              <View className="w-11" />
+            )}
+            {label ? <Text className="text-body font-semibold">{label}</Text> : null}
+            <Pressable
+              onPress={handleDone}
+              hitSlop={8}
+              accessibilityRole="button"
+              accessibilityLabel={`Done selecting ${label ?? 'date'}`}
+            >
+              <Text className="text-body font-semibold text-primary">Done</Text>
+            </Pressable>
+          </View>
+          <DateTimePicker
+            mode="date"
+            display="spinner"
+            value={draft}
+            maximumDate={maximumDate}
+            onChange={(_event: DateTimePickerEvent, selectedDate?: Date) => {
+              if (selectedDate) setDraft(selectedDate);
+            }}
+            themeVariant={colorScheme === 'dark' ? 'dark' : 'light'}
+            style={{ alignSelf: 'center' }}
+          />
+        </View>
       )}
     </>
   );

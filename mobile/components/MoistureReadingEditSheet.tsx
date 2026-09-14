@@ -7,8 +7,8 @@ import {
   BottomSheetView,
 } from '@gorhom/bottom-sheet';
 import type { BottomSheetBackdropProps, BottomSheetFooterProps } from '@gorhom/bottom-sheet';
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, Pressable, View } from 'react-native';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { Alert, Platform, Pressable, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { resolveDeviceTimeZone } from '../lib/dates';
 import { useDeleteMoistureReadingDay } from '../lib/hooks/useDeleteMoistureReadingDay';
@@ -20,7 +20,7 @@ import {
   type MoistureReadingDraft,
 } from '../lib/moistureReadings';
 import { useTheme } from '../lib/theme-context';
-import { Button, Text, formatDisplayDate } from './ui';
+import { Button, NumericKeyboardAccessory, Text, formatDisplayDate } from './ui';
 
 type MoistureReadingEditSheetProps = {
   jobId: string;
@@ -47,6 +47,7 @@ export function MoistureReadingEditSheet({
   onClose,
 }: MoistureReadingEditSheetProps) {
   const ref = useRef<BottomSheetModal>(null);
+  const percentageInputAccessoryViewID = `moisture-edit-${useId()}-accessory`;
   const colors = useTheme();
   const { bottom } = useSafeAreaInsets();
   const saveDay = useSaveMoistureReadingDay(jobId, roomId);
@@ -273,6 +274,9 @@ export function MoistureReadingEditSheet({
               editable={!isWorking}
               accessibilityLabel="Edit percentage"
               keyboardType="decimal-pad"
+              inputAccessoryViewID={
+                Platform.OS === 'ios' ? percentageInputAccessoryViewID : undefined
+              }
               placeholder="Optional"
               style={inputStyle(percentageError)}
               placeholderTextColor={colors.foregroundHint}
@@ -282,6 +286,10 @@ export function MoistureReadingEditSheet({
                 {percentageError}
               </Text>
             ) : null}
+            <NumericKeyboardAccessory
+              nativeID={percentageInputAccessoryViewID}
+              accessibilityLabel="Done editing moisture percentage"
+            />
           </View>
 
           {formError ? (
