@@ -343,7 +343,6 @@ Create:
    - copy material/order/duplicates, clear percentages, and assign a new UUID to every
      copied row using an injected ID factory;
    - create one blank UUID-backed row when History is empty;
-   - add, immutably update, and remove rows by ID; and
    - build a canonical request or field-addressable validation errors.
 4. Reuse `resolveCalendarDay` and `resolveDeviceTimeZone`. Client validation rejects a
    missing, future, or invalid date; blank material; invalid percentage;
@@ -376,8 +375,8 @@ Through the pure public helpers:
 - Closest-earlier and earliest-fallback selection use calendar date, not array order.
 - Carry-forward preserves material order and duplicates, copies rows with empty prior
   percentages, clears all percentages, and assigns distinct deterministic test IDs.
-- Selecting an existing Day preserves its IDs/values and reports a locked date.
-- Adding, updating, and removing target only the requested stable row ID.
+- Selecting an existing Day preserves its IDs/values and reports that the Day exists
+  so the interface can apply the context-specific date lock.
 - Request construction trims material, preserves order/IDs, maps blank percentage to
   `null`, and accepts 0/100 and up to two decimals.
 - Validation rejects future/impossible dates, empty rows, blank materials, malformed
@@ -438,14 +437,17 @@ Modify:
    selectable.
 4. Build `MoistureReadingsForm` using React Hook Form and a field array:
    - default to device-local today;
+   - when that initial today already exists, load its saved group but keep the date
+     picker enabled so another date remains reachable; lock after saving or after the
+     user explicitly selects an existing date;
    - pass `maximumDate={new Date()}` and `clearable={false}` to `DateInput`, matching
      the existing Humidity Reading convention so future dates are not selectable and
      an empty date cannot be created from the UI;
    - seed from saved History via the domain helper defined earlier in this step;
    - support Add Material and row removal;
-   - before every change away from a dirty currently-unsaved date, ask whether to
-     discard the draft regardless of whether the destination date is saved or
-     unsaved; Cancel preserves both current date and draft;
+   - before every date change that would replace a dirty draft, ask whether to discard
+     it regardless of whether the current or destination date is saved or unsaved;
+     Cancel preserves both current date and draft;
    - after discard confirmation, reseed a destination date that is unsaved from saved
      History, or load a destination date that already exists and disable further date
      changes for the rest of that screen visit;
@@ -510,7 +512,9 @@ Modify:
 - The Room summary is derived from the same canonical History response as the History
   screen; no duplicate summary state is introduced.
 - Date strings are never passed through timestamp conversion for display or ordering.
-- The selected existing date cannot be changed during that Day-editor visit.
+- An existing date explicitly selected in the picker cannot be changed during that
+  Day-editor visit; an existing today loaded automatically remains switchable until
+  it is saved or another existing date is explicitly selected.
 - Abandoned drafts never influence later carry-forward.
 - Failed saves/deletes retain the last successful cached History and the user's local
   inputs. `AuthError` still belongs to the root session flow.
@@ -594,8 +598,9 @@ rather than mock-heavy component tests.
 | Excess decimal precision or exponent | Reject before numeric conversion can round or normalize it. |
 | Future date | Reject on client and server using the supplied IANA timezone. |
 | Date picker | Set `maximumDate` and `clearable={false}` so future and empty dates are not selectable; still reject invalid/empty dates in request helpers. |
+| Initial today already exists | Load today's saved group but keep the picker enabled so earlier dates remain reachable; lock after save or explicit selection of an existing date. |
 | Existing date selected from a clean draft | Load complete saved Day and lock the date for that visit. |
-| Dirty unsaved date changed to any destination | Confirm discard before changing state. Cancel preserves the current date/draft; acceptance then either reseeds an unsaved destination or loads and locks a saved destination. |
+| Dirty date changed to any destination | Confirm discard before changing state. Cancel preserves the current date/draft; acceptance then either reseeds an unsaved destination or loads and locks a saved destination. |
 | Final saved row removed | Delete the complete Day rather than persist an empty array. |
 | Final unsaved row removed | Block save until a material row exists; do not create/delete server state. |
 | Retried identical `PUT` | Preserve client UUIDs and resulting document. |

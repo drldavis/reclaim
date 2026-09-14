@@ -185,9 +185,10 @@ func TestMoistureReadingsServiceValidatesDateInRequesterTimeZone(t *testing.T) {
 
 func TestMoistureReadingsServiceValidatesRows(t *testing.T) {
 	tests := []struct {
-		name     string
-		readings json.RawMessage
-		wantOK   bool
+		name        string
+		readings    json.RawMessage
+		wantOK      bool
+		wantMessage string
 	}{
 		{name: "explicit null", readings: validMoistureReadings(), wantOK: true},
 		{name: "bounds and two decimals", readings: moistureReadingArray(moistureTestRowOneID, "Drywall", "100.00"), wantOK: true},
@@ -201,7 +202,7 @@ func TestMoistureReadingsServiceValidatesRows(t *testing.T) {
 		]`)},
 		{name: "blank material", readings: moistureReadingArray(moistureTestRowOneID, "   ", "1")},
 		{name: "numeric string", readings: moistureReadingArray(moistureTestRowOneID, "Drywall", `"12"`)},
-		{name: "below zero", readings: moistureReadingArray(moistureTestRowOneID, "Drywall", "-0.01")},
+		{name: "below zero", readings: moistureReadingArray(moistureTestRowOneID, "Drywall", "-0.01"), wantMessage: "percentage must be between 0 and 100"},
 		{name: "above one hundred", readings: moistureReadingArray(moistureTestRowOneID, "Drywall", "100.01")},
 		{name: "exponent", readings: moistureReadingArray(moistureTestRowOneID, "Drywall", "1e1")},
 		{name: "excess precision", readings: moistureReadingArray(moistureTestRowOneID, "Drywall", "12.345")},
@@ -221,6 +222,9 @@ func TestMoistureReadingsServiceValidatesRows(t *testing.T) {
 				return
 			}
 			require.ErrorIs(t, err, ErrValidation)
+			if tt.wantMessage != "" {
+				require.ErrorContains(t, err, tt.wantMessage)
+			}
 			history, getErr := svc.Get(context.Background(), moistureTestJobID, moistureTestRoomID, moistureTestTenantID)
 			require.NoError(t, getErr)
 			assert.Empty(t, history.Days)

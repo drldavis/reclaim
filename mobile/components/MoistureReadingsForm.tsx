@@ -52,6 +52,9 @@ export function MoistureReadingsForm({
   );
   const saveDay = useSaveMoistureReadingDay(jobId, roomId);
   const deleteDay = useDeleteMoistureReadingDay(jobId, roomId);
+  // An existing today is loaded on entry but remains switchable so users can
+  // backfill another date. Choosing an existing date explicitly locks it.
+  const [dateLocked, setDateLocked] = useState(false);
   const [currentDayExists, setCurrentDayExists] = useState(initialSeed.existingDay);
   const [formError, setFormError] = useState<string | null>(null);
 
@@ -76,6 +79,7 @@ export function MoistureReadingsForm({
     (loggedDate: string) => {
       const seed = seedMoistureReadingDraft(history, loggedDate, randomUUID);
       reset(seed.draft);
+      setDateLocked(seed.existingDay);
       setCurrentDayExists(seed.existingDay);
       setFormError(null);
       clearErrors();
@@ -146,6 +150,7 @@ export function MoistureReadingsForm({
           request: result.request,
         });
         reset(moistureReadingDayToDraft(savedDay));
+        setDateLocked(true);
         setCurrentDayExists(true);
         onSaved();
       } catch (error) {
@@ -214,7 +219,7 @@ export function MoistureReadingsForm({
                 onChange={handleDateChange}
                 onBlur={onBlur}
                 error={error?.message}
-                disabled={currentDayExists || isBusy}
+                disabled={dateLocked || isBusy}
                 maximumDate={new Date()}
                 clearable={false}
               />
