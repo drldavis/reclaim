@@ -13,11 +13,13 @@ import {
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useMe } from "../../lib/hooks/useMe";
+import { API_ORIGIN } from "../../lib/config";
 import { logger } from "../../lib/logger";
 import { useTheme } from "../../lib/theme-context";
 import { BackButton, FieldRow, ListCard, Text } from "../../components/ui";
 
 const SUPPORT_EMAIL = "support@reclaim.construction";
+const PRIVACY_POLICY_URL = `${API_ORIGIN}/privacy`;
 
 const version = Constants.expoConfig?.version ?? "1.0.0";
 const build = Constants.expoConfig?.ios?.buildNumber ?? "0";
@@ -176,6 +178,19 @@ export default function SettingsScreen() {
 
         <SectionLabel>Support</SectionLabel>
         <ListCard>
+          <ActionRow
+            icon="shield-checkmark-outline"
+            label="Privacy Policy"
+            onPress={() => {
+              Linking.openURL(PRIVACY_POLICY_URL).catch((error) => {
+                logger.error("failed to open privacy policy", error);
+                Alert.alert(
+                  "Privacy Policy",
+                  `Visit ${PRIVACY_POLICY_URL}`,
+                );
+              });
+            }}
+          />
           <ActionRow
             icon="bug"
             label="Report a Bug"

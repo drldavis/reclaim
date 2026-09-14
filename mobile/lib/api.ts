@@ -1,8 +1,9 @@
 import { useAuth } from '@clerk/clerk-expo';
 import { File, type Directory } from 'expo-file-system';
 import { useRef } from 'react';
+import { API_ORIGIN } from './config';
 
-const BASE_URL = `${process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:8080'}/api/v1`;
+const BASE_URL = `${API_ORIGIN}/api/v1`;
 
 export class AuthError extends Error {
   constructor(message = 'Session expired') {
