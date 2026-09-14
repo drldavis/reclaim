@@ -66,6 +66,12 @@ func runMigrations(databaseURL string) {
 	slog.Info("migrations applied")
 }
 
+func registerPublicRoutes(e *echo.Echo) {
+	e.GET("/health", handler.Health)
+	e.GET("/privacy", handler.PrivacyPolicy)
+	e.GET("/welcome", handler.Welcome)
+}
+
 func main() {
 	// Load .env.local in dev (no-op if file doesn't exist)
 	if err := godotenv.Load(".env.local"); err != nil && !os.IsNotExist(err) {
@@ -138,8 +144,7 @@ func main() {
 	e.Use(echomiddleware.Recover())
 
 	// Unprotected routes
-	e.GET("/health", handler.Health)
-	e.GET("/welcome", handler.Welcome)
+	registerPublicRoutes(e)
 
 	// Protected routes — everything under /api/v1 requires a valid Clerk JWT
 	api := e.Group("/api/v1")
