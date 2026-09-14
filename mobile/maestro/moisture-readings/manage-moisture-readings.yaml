@@ -54,6 +54,14 @@ appId: construction.reclaim
 - assertVisible: "${TODAY_SHORT}"
 - assertVisible: "${FIXTURE_SHORT}"
 
+# Reopening after today is saved still allows switching to a backfill date.
+- tapOn: "Add moisture readings"
+- assertVisible: "${TODAY_DISPLAY}"
+- tapOn: "Reading date"
+- assertVisible: "Done"
+- tapOn: "Done"
+- tapOn: "Back"
+
 # Edit one duplicate row without changing its sibling.
 - tapOn: "${TODAY_SHORT} moisture reading 1.*"
 - tapOn: "Edit material"

@@ -379,11 +379,14 @@ func decodeMoisturePercentage(raw json.RawMessage) (*json.Number, error) {
 	if err := decodeSingleJSONNumber(raw, &number); err != nil {
 		return nil, errors.New("percentage must be a number or null")
 	}
+	value, err := strconv.ParseFloat(number.String(), 64)
+	if err == nil && value < 0 {
+		return nil, errors.New("percentage must be between 0 and 100")
+	}
 	if !moisturePercentagePattern.MatchString(number.String()) {
 		return nil, errors.New("percentage must have no more than two decimal places")
 	}
-	value, err := strconv.ParseFloat(number.String(), 64)
-	if err != nil || value < 0 || value > 100 {
+	if err != nil || value > 100 {
 		return nil, errors.New("percentage must be between 0 and 100")
 	}
 	canonical := json.Number(number.String())

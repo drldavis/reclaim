@@ -138,39 +138,6 @@ export function seedMoistureReadingDraft(
   };
 }
 
-export function addMoistureReadingDraftRow(
-  draft: MoistureReadingDraft,
-  id: string,
-): MoistureReadingDraft {
-  return {
-    ...draft,
-    readings: [...draft.readings, { id, material: '', percentage: '' }],
-  };
-}
-
-export function updateMoistureReadingDraftRow(
-  draft: MoistureReadingDraft,
-  rowID: string,
-  changes: Partial<Pick<MoistureReadingDraftRow, 'material' | 'percentage'>>,
-): MoistureReadingDraft {
-  return {
-    ...draft,
-    readings: draft.readings.map((reading) =>
-      reading.id === rowID ? { ...reading, ...changes } : reading,
-    ),
-  };
-}
-
-export function removeMoistureReadingDraftRow(
-  draft: MoistureReadingDraft,
-  rowID: string,
-): MoistureReadingDraft {
-  return {
-    ...draft,
-    readings: draft.readings.filter((reading) => reading.id !== rowID),
-  };
-}
-
 export function buildMoistureReadingDayRequest(
   draft: MoistureReadingDraft,
   options: BuildMoistureReadingDayRequestOptions,
@@ -207,14 +174,16 @@ export function buildMoistureReadingDayRequest(
     const rawPercentage = reading.percentage.trim();
     let percentage: number | null = null;
     if (rawPercentage) {
-      if (!ORDINARY_PERCENTAGE.test(rawPercentage)) {
+      const numericPercentage = Number(rawPercentage);
+      if (numericPercentage < 0) {
+        errors[`readings.${index}.percentage`] = 'Percentage must be between 0 and 100.';
+      } else if (!ORDINARY_PERCENTAGE.test(rawPercentage)) {
         errors[`readings.${index}.percentage`] =
           'Enter a number like 12 or 12.5, with no more than two decimal places.';
+      } else if (!Number.isFinite(numericPercentage) || numericPercentage > 100) {
+        errors[`readings.${index}.percentage`] = 'Percentage must be between 0 and 100.';
       } else {
-        percentage = Number(rawPercentage);
-        if (!Number.isFinite(percentage) || percentage < 0 || percentage > 100) {
-          errors[`readings.${index}.percentage`] = 'Percentage must be between 0 and 100.';
-        }
+        percentage = numericPercentage;
       }
     }
 

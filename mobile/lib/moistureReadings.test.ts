@@ -1,9 +1,6 @@
 import {
-  addMoistureReadingDraftRow,
   buildMoistureReadingDayRequest,
-  removeMoistureReadingDraftRow,
   seedMoistureReadingDraft,
-  updateMoistureReadingDraftRow,
   type MoistureReadingDraft,
   type MoistureReadingHistory,
 } from './moistureReadings';
@@ -109,7 +106,7 @@ describe('seedMoistureReadingDraft', () => {
     expect(result.existingDay).toBe(false);
   });
 
-  it('loads an existing day with stable IDs and values and locks its date', () => {
+  it('loads an existing day with stable IDs and values', () => {
     const result = seedMoistureReadingDraft(
       history([
         {
@@ -134,27 +131,6 @@ describe('seedMoistureReadingDraft', () => {
       },
       existingDay: true,
     });
-  });
-});
-
-describe('moisture reading draft rows', () => {
-  it('adds, updates, and removes only the requested stable row', () => {
-    const original = draft();
-    const added = addMoistureReadingDraftRow(original, ROW_TWO_ID);
-    const updated = updateMoistureReadingDraftRow(added, ROW_TWO_ID, {
-      material: 'Stud',
-      percentage: '12.5',
-    });
-    const removed = removeMoistureReadingDraftRow(updated, ROW_ONE_ID);
-
-    expect(original.readings).toEqual([{ id: ROW_ONE_ID, material: 'Drywall', percentage: '' }]);
-    expect(updated.readings).toEqual([
-      { id: ROW_ONE_ID, material: 'Drywall', percentage: '' },
-      { id: ROW_TWO_ID, material: 'Stud', percentage: '12.5' },
-    ]);
-    expect(removed.readings).toEqual([
-      { id: ROW_TWO_ID, material: 'Stud', percentage: '12.5' },
-    ]);
   });
 });
 
@@ -252,7 +228,7 @@ describe('buildMoistureReadingDayRequest', () => {
       'below range',
       draft({ readings: [{ id: ROW_ONE_ID, material: 'Drywall', percentage: '-0.01' }] }),
       'readings.0.percentage',
-      'Enter a number like 12 or 12.5, with no more than two decimal places.',
+      'Percentage must be between 0 and 100.',
     ],
     [
       'above range',
