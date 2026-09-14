@@ -1,6 +1,6 @@
-import { InputAccessoryView, Keyboard, Platform, Pressable, View } from 'react-native';
+import { Platform, View } from 'react-native';
 import type { HumidityReadingField, HumidityReadingLocation } from '../lib/humidityReadings';
-import { Input, Text } from './ui';
+import { Input, NumericKeyboardAccessory } from './ui';
 
 type HumidityReadingInputProps = {
   location: HumidityReadingLocation;
@@ -53,20 +53,10 @@ export function HumidityReadingInput({
         autoCorrect={false}
         inputAccessoryViewID={Platform.OS === 'ios' ? inputAccessoryViewID : undefined}
       />
-      {Platform.OS === 'ios' ? (
-        <InputAccessoryView nativeID={inputAccessoryViewID}>
-          <View className="flex-row justify-end border-t border-border bg-card px-4 py-2.5">
-            <Pressable
-              onPress={Keyboard.dismiss}
-              hitSlop={8}
-              accessibilityRole="button"
-              accessibilityLabel={`Done editing ${accessibilityLabel}`}
-            >
-              <Text className="text-body font-semibold text-primary">Done</Text>
-            </Pressable>
-          </View>
-        </InputAccessoryView>
-      ) : null}
+      <NumericKeyboardAccessory
+        nativeID={inputAccessoryViewID}
+        accessibilityLabel={`Done editing ${accessibilityLabel}`}
+      />
     </View>
   );
 }

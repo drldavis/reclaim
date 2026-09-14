@@ -1,7 +1,8 @@
-import React, { useRef } from "react";
-import { InputAccessoryView, Keyboard, Platform, Pressable, View } from "react-native";
+import React, { useId, useRef } from "react";
+import { Platform, Pressable } from "react-native";
 import { BottomSheetTextInput } from "@gorhom/bottom-sheet";
 import { useTheme } from "../../lib/theme-context";
+import { NumericKeyboardAccessory } from "./numeric-keyboard-accessory";
 import { Text } from "./text";
 
 type QuantityInputProps = {
@@ -11,9 +12,6 @@ type QuantityInputProps = {
   isDirty?: boolean;
   unit?: string | null;
 };
-
-// iOS numeric keypad has no return key, so attach a toolbar with a Done button.
-const ACCESSORY_ID = "quantity-input-done";
 
 // Uses BottomSheetTextInput so the parent sheet's keyboard handling engages
 // (a plain TextInput leaves the keyboard covering the sheet). This means
@@ -27,6 +25,7 @@ export function QuantityInput({
 }: QuantityInputProps): React.JSX.Element {
   const colors = useTheme();
   const inputRef = useRef<React.ComponentRef<typeof BottomSheetTextInput>>(null);
+  const inputAccessoryViewID = `quantity-${useId()}-accessory`;
   return (
     <Pressable
       onPress={() => inputRef.current?.focus()}
@@ -46,28 +45,21 @@ export function QuantityInput({
         value={value}
         onChangeText={onChangeText}
         onBlur={onBlur}
+        accessibilityLabel="Quantity"
         placeholder="—"
         placeholderTextColor={colors.mutedForeground}
-        keyboardType="numeric"
+        keyboardType="decimal-pad"
         autoCapitalize="none"
         autoCorrect={false}
-        inputAccessoryViewID={Platform.OS === "ios" ? ACCESSORY_ID : undefined}
+        inputAccessoryViewID={Platform.OS === "ios" ? inputAccessoryViewID : undefined}
       />
       {unit && value.trim() !== "" && (
         <Text className="text-footnote text-muted-foreground">{unit}</Text>
       )}
-      {Platform.OS === "ios" && (
-        <InputAccessoryView nativeID={ACCESSORY_ID}>
-          <View
-            className="flex-row justify-end border-t border-border bg-card"
-            style={{ paddingHorizontal: 16, paddingVertical: 10 }}
-          >
-            <Pressable onPress={Keyboard.dismiss} hitSlop={8}>
-              <Text className="text-body font-semibold text-primary">Done</Text>
-            </Pressable>
-          </View>
-        </InputAccessoryView>
-      )}
+      <NumericKeyboardAccessory
+        nativeID={inputAccessoryViewID}
+        accessibilityLabel="Done editing quantity"
+      />
     </Pressable>
   );
 }

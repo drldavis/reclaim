@@ -1,8 +1,9 @@
 import { useNavigation, usePreventRemove } from '@react-navigation/native';
+import { useHeaderHeight } from '@react-navigation/elements';
 import { randomUUID } from 'expo-crypto';
 import { Stack } from 'expo-router';
 import { useCallback, useLayoutEffect, useMemo, useState } from 'react';
-import { Alert, ScrollView, View } from 'react-native';
+import { Alert, KeyboardAvoidingView, Platform, ScrollView, View } from 'react-native';
 import {
   Controller,
   type FieldPath,
@@ -44,6 +45,7 @@ export function MoistureReadingsForm({
   onSaved,
 }: MoistureReadingsFormProps) {
   const navigation = useNavigation();
+  const headerHeight = useHeaderHeight();
   const timeZone = useMemo(resolveDeviceTimeZone, []);
   const today = useMemo(() => resolveCalendarDay(new Date(), timeZone), [timeZone]);
   const initialSeed = useMemo(
@@ -202,63 +204,69 @@ export function MoistureReadingsForm({
   return (
     <>
       <Stack.Screen options={{ gestureEnabled: !isBusy }} />
-      <ScrollView
+      <KeyboardAvoidingView
         className="flex-1 bg-background"
-        contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 40 }}
-        keyboardShouldPersistTaps="handled"
-        keyboardDismissMode="on-drag"
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        keyboardVerticalOffset={headerHeight}
       >
-        <View className="pt-4 mb-5">
-          <Controller
-            control={control}
-            name="loggedDate"
-            render={({ field: { value, onBlur }, fieldState: { error } }) => (
-              <DateInput
-                label="Reading date"
-                value={value}
-                onChange={handleDateChange}
-                onBlur={onBlur}
-                error={error?.message}
-                disabled={dateLocked || isBusy}
-                maximumDate={new Date()}
-                clearable={false}
-              />
-            )}
-          />
-        </View>
-
-        <MoistureReadingFields
-          control={control}
-          fields={fields}
-          disabled={isBusy}
-          onRemove={(index) => {
-            clearErrors();
-            setFormError(null);
-            remove(index);
-          }}
-        />
-
-        <Button
-          variant="outline"
-          size="sm"
-          className="self-start mt-4"
-          onPress={() => {
-            clearErrors();
-            setFormError(null);
-            append({ id: randomUUID(), material: '', percentage: '' });
-          }}
-          disabled={isBusy}
-          accessibilityLabel="Add material"
+        <ScrollView
+          className="flex-1"
+          contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 40 }}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
         >
-          + Add Material
-        </Button>
+          <View className="pt-4 mb-5">
+            <Controller
+              control={control}
+              name="loggedDate"
+              render={({ field: { value, onBlur }, fieldState: { error } }) => (
+                <DateInput
+                  label="Reading date"
+                  value={value}
+                  onChange={handleDateChange}
+                  onBlur={onBlur}
+                  error={error?.message}
+                  disabled={dateLocked || isBusy}
+                  maximumDate={new Date()}
+                  clearable={false}
+                />
+              )}
+            />
+          </View>
 
-        {formError ? (
-          <Text accessibilityRole="alert" className="text-caption text-destructive mt-4">
-            {formError}
-          </Text>
-        ) : null}
-      </ScrollView>
+          <MoistureReadingFields
+            control={control}
+            fields={fields}
+            disabled={isBusy}
+            onRemove={(index) => {
+              clearErrors();
+              setFormError(null);
+              remove(index);
+            }}
+          />
+
+          <Button
+            variant="outline"
+            size="sm"
+            className="self-start mt-4"
+            onPress={() => {
+              clearErrors();
+              setFormError(null);
+              append({ id: randomUUID(), material: '', percentage: '' });
+            }}
+            disabled={isBusy}
+            accessibilityLabel="Add material"
+          >
+            + Add Material
+          </Button>
+
+          {formError ? (
+            <Text accessibilityRole="alert" className="text-caption text-destructive mt-4">
+              {formError}
+            </Text>
+          ) : null}
+        </ScrollView>
+      </KeyboardAvoidingView>
     </>
   );
 }

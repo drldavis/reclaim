@@ -11,6 +11,7 @@ export { Input } from './input';
 export { useHeaderTextActionOptions } from './header-action';
 export { ListCard } from './list-card';
 export { ListItem } from './list-item';
+export { NumericKeyboardAccessory } from './numeric-keyboard-accessory';
 export { QuantityInput } from './quantity-input';
 export { Radio } from './radio';
 export { Separator } from './separator';
