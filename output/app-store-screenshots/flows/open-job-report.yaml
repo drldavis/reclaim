@@ -1,0 +1,4 @@
+appId: construction.reclaim
+---
+- tapOn: "View"
+- waitForAnimationToEnd

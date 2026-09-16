@@ -1,0 +1,6 @@
+appId: construction.reclaim
+---
+- tapOn: "Open"
+- extendedWaitUntil:
+    visible: "Sign In"
+    timeout: 30000

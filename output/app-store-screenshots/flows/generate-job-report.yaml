@@ -1,0 +1,7 @@
+appId: construction.reclaim
+---
+- tapOn: "Generate"
+- extendedWaitUntil:
+    visible: "Regenerate"
+    timeout: 60000
+

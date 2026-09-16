@@ -1,0 +1,6 @@
+appId: construction.reclaim
+---
+- tapOn: "http://localhost:8081"
+- extendedWaitUntil:
+    visible: "Jobs"
+    timeout: 30000

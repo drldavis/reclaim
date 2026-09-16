@@ -1,0 +1,9 @@
+appId: construction.reclaim
+---
+- scrollUntilVisible:
+    element:
+      text: "Sep 15, 2026"
+    direction: DOWN
+    centerElement: true
+    speed: 40
+

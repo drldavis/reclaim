@@ -1,6 +1,6 @@
 ---
 name: readability-review
-description: Reviews nontrivial code changes from the caller inward for clear interfaces, coherent vocabulary, explicit data flow, and single responsibilities. Use once before handing completed implementation work back to the user, especially for hooks, stateful UI, API boundaries, refactors, or whenever readability, naming, code quality, or style matters.
+description: Review code from the caller inward for clear interfaces, coherent vocabulary, explicit data flow, and single responsibilities. Use only when the user explicitly requests a readability review.
 ---
 
 # Readability Review
@@ -73,4 +73,4 @@ return { roomPhotos };
 
 ## Completion gate
 
-Run this review once at handoff, after implementation and automated checks. Do not report a nontrivial implementation as complete until the review has no unresolved readability findings. Do not rerun it solely because the work is being committed or pushed. Report that the review ran, along with any intentional tradeoffs. This review supplements tests and lint; passing automated checks does not satisfy it.
+When explicitly requested, run this review after implementation and automated checks. Do not report the requested review as complete until it has no unresolved readability findings. Report that the review ran, along with any intentional tradeoffs. This review supplements tests and lint; passing automated checks does not satisfy it.

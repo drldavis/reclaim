@@ -1,0 +1,7 @@
+appId: com.apple.mobilesafari
+---
+- swipe:
+    start: "50%,80%"
+    end: "50%,70%"
+    duration: 500
+- waitForAnimationToEnd

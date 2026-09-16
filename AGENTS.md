@@ -11,7 +11,9 @@ This file provides guidance to Codex (Codex.ai/code) when working with code in t
 
 ## Code Quality, Readability, and Style
 
-The canonical standards and review workflow live in `.agents/skills/readability-review/SKILL.md`. For every nontrivial code change, read and run that skill once before handing the completed work back to the user. Do not rerun it solely for a commit or push.
+For every substantial code change, run the `implementation-reviewer` agent directly in a fresh context before handing the completed work back to the user. Do not use the `claude-handoff` skill. Give the reviewer the exact review scope, the relevant requirements and implementation plan, the diff and changed files, and the verification results. The review is read-only: assess its findings and resolve every material issue before reporting the work complete. If the resulting fixes are themselves substantial, request another cold review. Do not rerun a review solely because the work is being committed or pushed.
+
+Do not run the `readability-review` skill automatically. Use it only when the user explicitly requests a readability review.
 
 At a high level, design interfaces from the caller inward, use one precise term and representation for each concept, separate transport from state transitions and presentation, preserve stable identity, and keep secondary failures from rewriting the truth of successful primary operations.
 

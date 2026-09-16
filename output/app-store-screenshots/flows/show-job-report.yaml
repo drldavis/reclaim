@@ -1,0 +1,8 @@
+appId: construction.reclaim
+---
+- scrollUntilVisible:
+    element:
+      text: "Regenerate"
+    direction: DOWN
+    centerElement: true
+    speed: 40
