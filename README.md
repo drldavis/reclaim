@@ -38,9 +38,9 @@ there is no shared test password. Worktrunk helpers additionally use
 
 The App Store screenshot set uses fictional demo records and AI-generated
 job-site photos. See [the screenshot provenance](output/app-store-screenshots/README.md).
-The production mobile environment contains only a public Clerk publishable key
-and API URL; it does not grant access to customer records. Use your own services
-for development, and keep passwords, backend keys, reports from real customers,
-and local environment files out of Git.
+This application is retired. Its original Clerk publishable key has been removed
+from the public source and history. The production environment contains a removal
+marker, not a usable key. Use your own services for development, and keep keys,
+passwords, reports from real customers, and local environment files out of Git.
 
 [Product overview](docs/prd/OVERVIEW.md) · [Technical design](docs/prd/tech_spec.md)
