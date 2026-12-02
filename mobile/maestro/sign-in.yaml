@@ -4,7 +4,7 @@
 #
 # Usage:
 #   maestro --device <UDID> test maestro/sign-in.yaml \
-#     -e EMAIL=claude_clerk_test@test.com -e PASSWORD=<see repo CLAUDE.md>
+#     -e "EMAIL=$EMAIL" -e "PASSWORD=$PASSWORD"
 # Always run through the Maestro CLI with an explicit simulator UDID.
 appId: construction.reclaim
 ---

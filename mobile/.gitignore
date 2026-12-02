@@ -47,3 +47,6 @@ yarn-error.*
 
 # screenshot verification output (ephemeral)
 /screenshots
+
+# Private environment backups made by with-prod-env.sh
+.env*.bak

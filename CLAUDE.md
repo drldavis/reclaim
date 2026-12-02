@@ -16,11 +16,9 @@ At a high level, design interfaces from the caller inward, use one precise term 
 
 ## Logging in for testing
 
-Use the following credentials if you ever need to login to the dev app:
-
-email: claude_clerk_test@test.com
-
-password: REMOVED_TEST_PASSWORD
+Create a test user in your own Clerk development instance. Store `EMAIL` and
+`PASSWORD` in the ignored `mobile/.env.development` file or supply them through
+your shell. Never commit test-account credentials.
 
 ## Planning Docs
 

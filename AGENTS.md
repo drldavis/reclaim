@@ -32,11 +32,9 @@ Tests should build confidence in observable behavior, not mirror the implementat
 
 ## Logging in for testing
 
-Use the following credentials if you ever need to login to the dev app:
-
-email: claude_clerk_test@test.com
-
-password: REMOVED_TEST_PASSWORD
+Create a test user in your own Clerk development instance. Store `EMAIL` and
+`PASSWORD` in the ignored `mobile/.env.development` file or supply them through
+your shell. Never commit test-account credentials.
 
 Before creating sign-in automation, reuse `mobile/maestro/sign-in.yaml` with these values supplied as its `EMAIL` and `PASSWORD` environment variables. Create a custom sign-in flow only after confirming the existing flow cannot cover the needed state, and explain the reason in the task update.
 

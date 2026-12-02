@@ -1,9 +1,8 @@
 name: Deploy
 
+# This application is retired; publishing source must not redeploy it.
 on:
-  push:
-    branches:
-      - main
+  workflow_dispatch:
 
 jobs:
   deploy:

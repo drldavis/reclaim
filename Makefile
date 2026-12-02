@@ -31,7 +31,10 @@ test-integration:
 	go test -tags=integration -v -count=1 -timeout=120s ./internal/integration/...
 
 sign-in:
-	cd mobile && set -a; . ./.env.development; set +a; maestro --device "$$SIMULATOR_UDID" test maestro/sign-in.yaml -e EMAIL=claude_clerk_test@test.com -e PASSWORD=REMOVED_TEST_PASSWORD
+	@set -eu; cd mobile; set -a; . ./.env.development; set +a; \
+		: "$${EMAIL:?Set EMAIL in mobile/.env.development}"; \
+		: "$${PASSWORD:?Set PASSWORD in mobile/.env.development}"; \
+		maestro --device "$$SIMULATOR_UDID" test maestro/sign-in.yaml -e "EMAIL=$$EMAIL" -e "PASSWORD=$$PASSWORD"
 
 release-ios:
 	cd mobile && ./scripts/release-ios.sh

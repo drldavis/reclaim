@@ -16,6 +16,12 @@ set -a
 . ./.env.development
 set +a
 
+# Validate private sign-in configuration before starting any services.
+if [ "${SKIP_SIGN_IN:-}" != "1" ] && [ "${SKIP_SIGN_IN:-}" != "true" ] && command -v maestro >/dev/null 2>&1; then
+  : "${EMAIL:?Set EMAIL in mobile/.env.development or SKIP_SIGN_IN=1}"
+  : "${PASSWORD:?Set PASSWORD in mobile/.env.development or SKIP_SIGN_IN=1}"
+fi
+
 # If Metro is already serving on this worktree's port, reuse it instead of
 # starting a second instance that would fail to bind or fight for the port.
 if curl -fsS "http://localhost:$RCT_METRO_PORT/status" 2>/dev/null | grep -q "packager-status:running"; then
@@ -63,12 +69,10 @@ npm run ai-launch
 # Run the Maestro sign-in flow so the app ends the cold start signed in.
 # The flow assumes a signed-out state (fresh install or after sign-out); if the
 # app is already signed in, Maestro fails at the Email tap. Set SKIP_SIGN_IN=1
-# to skip this step, or set EMAIL/PASSWORD to override the test defaults.
+# to skip this step. Supply EMAIL/PASSWORD in the ignored .env.development file.
 if [ "${SKIP_SIGN_IN:-}" != "1" ] && [ "${SKIP_SIGN_IN:-}" != "true" ]; then
   if command -v maestro >/dev/null 2>&1; then
     echo "Running Maestro sign-in flow..."
-    EMAIL="${EMAIL:-claude_clerk_test@test.com}"
-    PASSWORD="${PASSWORD:-REMOVED_TEST_PASSWORD}"
     maestro --device "$SIMULATOR_UDID" test maestro/sign-in.yaml \
       -e "EMAIL=$EMAIL" -e "PASSWORD=$PASSWORD"
   else
